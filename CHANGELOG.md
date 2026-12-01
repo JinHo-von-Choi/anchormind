@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-01
+
 ### Added
 
 - `MEMENTO_TRUSTED_PROXIES`. 소켓 상대 주소가 이 대역에 들 때만 `X-Forwarded-For`와 `X-Forwarded-Proto`를 읽는다. 서버 포트에 직접 닿은 요청은 헤더와 관계없이 소켓 주소로 판정한다.
