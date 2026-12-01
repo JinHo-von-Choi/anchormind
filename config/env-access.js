@@ -29,34 +29,10 @@ export const ENV_ACCESS = Object.freeze([
     reason: "CLI 진입점이다. 명령에 따라 환경을 읽고 로그 출력 위치(MEMENTO_LOG_STDERR)를 정한다. 환경 전체는 훅 원격 주소 해석과 admin 명령에 넘긴다."
   },
   {
-    file  : "lib/admin/ApiKeyStore.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_API_KEY_DELETE_GUARD"],
-    reason: "키 삭제 보호 스위치다. 삭제 요청마다 읽어 운영 중 토글을 반영한다."
-  },
-  {
-    file  : "lib/admin/admin-metrics.js",
-    kind  : "startup",
+    file  : "lib/cli/_database-url.js",
+    kind  : "cli",
     vars  : ["(env)"],
-    reason: "관리 지표 표본 수집 여부(readAdminMetricsSampling)를 적재 때 한 번 정한다."
-  },
-  {
-    file  : "lib/cli/backfill.js",
-    kind  : "cli",
-    vars  : ["DATABASE_URL", "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"],
-    reason: "DATABASE_URL이 없으면 POSTGRES_* 값으로 조립해 process.env에 쓴다. 이후 DB 모듈이 읽는다."
-  },
-  {
-    file  : "lib/cli/cleanup.js",
-    kind  : "cli",
-    vars  : ["DATABASE_URL", "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"],
-    reason: "DATABASE_URL이 없으면 POSTGRES_* 값으로 조립해 process.env에 쓴다. 이후 DB 모듈이 읽는다."
-  },
-  {
-    file  : "lib/cli/migrate.js",
-    kind  : "cli",
-    vars  : ["DATABASE_URL", "POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"],
-    reason: "DATABASE_URL이 없으면 POSTGRES_* 값으로 조립해 process.env에 쓴다. 이후 DB 모듈이 읽는다."
+    reason: "migrate, backfill, cleanup 명령이 부른다. DATABASE_URL이 없으면 POSTGRES_* 값으로 조립해 process.env에 쓴다. 이후 DB 모듈이 읽는다."
   },
   ...["inspect", "recall", "remember", "session", "stats"].map((name) => ({
     file  : `lib/cli/${name}.js`,
@@ -71,153 +47,15 @@ export const ENV_ACCESS = Object.freeze([
     reason: "업데이트 확인에 쓰는 GitHub 토큰과, 설치 방식을 다시 판정할 때 넘기는 환경이다."
   },
   {
-    file  : "lib/compression.js",
-    kind  : "startup",
-    vars  : ["MIN_COMPRESS_SIZE", "COMPRESSION_LEVEL"],
-    reason: "응답 압축 임계와 수준을 적재 때 한 번 고정한다."
-  },
-  {
-    file  : "lib/handlers/_common.js",
-    kind  : "runtime",
-    vars  : ["(env)"],
-    reason: "CORS 모드(readCorsMode)를 요청마다 읽는다."
-  },
-  {
-    file  : "lib/handlers/_rotate-ratelimit.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_ROTATE_RATE_LIMIT_PER_MIN"],
-    reason: "세션 회전의 분당 제한을 호출 때마다 읽는다."
-  },
-  {
-    file  : "lib/handlers/health-handler.js",
-    kind  : "runtime",
-    vars  : ["WORKER_ID"],
-    reason: "헬스 응답에 워커 식별자를 싣는다."
-  },
-  {
-    file  : "lib/handlers/oauth-handler.js",
-    kind  : "runtime",
-    vars  : ["(env)"],
-    reason: "OAuth redirect 검사 모드(readOauthRedirectCheck)를 요청마다 읽는다."
-  },
-  {
-    file  : "lib/handlers/sse-handler.js",
-    kind  : "runtime",
-    vars  : ["(env)"],
-    reason: "레거시 SSE 쿼리 키 모드(readSseQueryKey)를 요청마다 읽는다."
-  },
-  {
     file  : "lib/env-file.js",
     kind  : "runtime",
     vars  : ["DOTENV_CONFIG_PATH", "(dynamic)"],
     reason: ".env 적재기다. 읽을 파일 경로(DOTENV_CONFIG_PATH)를 보고, 파일에 적힌 이름의 변수가 비어 있을 때만 채운다."
   },
   {
-    file  : "lib/jsonrpc.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN", "(env)"],
-    reason: "도구 인자 검증 모드와 알 수 없는 필드 허용 여부를 호출마다 읽는다."
-  },
-  {
     file  : "lib/llm/util/cli-env.js",
     kind  : "runtime",
     vars  : ["(env)"],
     reason: "CLI provider에 넘길 환경을 호출 시점의 환경에서 만든다(env 인자의 기본값)."
-  },
-  {
-    file  : "lib/logger.js",
-    kind  : "startup",
-    vars  : ["NODE_ENV", "LOG_LEVEL"],
-    reason: "로거 구성을 적재 때 한 번 고정한다."
-  },
-  {
-    file  : "lib/memory/processors/EpisodeContinuityService.js",
-    kind  : "startup",
-    vars  : ["EPISODE_CONTINUITY_CACHE_TTL_MS"],
-    reason: "에피소드 연속성 캐시의 TTL을 적재 때 한 번 고정한다."
-  },
-  {
-    file  : "lib/memory/processors/MemoryRecaller.js",
-    kind  : "runtime",
-    vars  : ["ENABLE_SPREADING_ACTIVATION"],
-    reason: "확산 활성화 스위치다. recall마다 읽어 런타임 토글을 반영한다."
-  },
-  {
-    file  : "lib/memory/processors/MemoryRememberer.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_REMEMBER_ATOMIC"],
-    reason: "remember 원자화 스위치다. 호출마다 읽는다."
-  },
-  {
-    file  : "lib/memory/read/QueryProfile.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_QUERY_PROFILE_ENABLED"],
-    reason: "질의 프로파일 스위치다. 호출마다 읽는다."
-  },
-  {
-    file  : "lib/memory/signals/CaseRewardBackprop.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_CASE_BACKPROP_ENABLED"],
-    reason: "사례 보상 역전파 스위치다. 호출마다 평가해 런타임 토글을 즉시 반영하며 시험도 이 동작에 기댄다."
-  },
-  {
-    file  : "lib/memory/signals/MemoryEvaluator.js",
-    kind  : "startup",
-    vars  : ["EVALUATOR_MAX_QUEUE"],
-    reason: "평가 대기열의 최대 길이를 적재 때 한 번 고정한다."
-  },
-  {
-    file  : "lib/memory/signals/SearchParamAdaptor.js",
-    kind  : "runtime",
-    vars  : ["MEMENTO_RECALL_MIN_SIM_FLOOR"],
-    reason: "검색 유사도 하한을 조정할 때마다 읽는다."
-  },
-  {
-    file  : "lib/memory/write/BatchRememberProcessor.js",
-    kind  : "startup",
-    vars  : ["BATCH_REMEMBER_MAX_TOTAL_CHARS"],
-    reason: "배치 저장의 총 문자 수 상한을 적재 때 한 번 고정한다."
-  },
-  {
-    file  : "lib/memory/write/ConflictResolver.js",
-    kind  : "runtime",
-    vars  : ["ENABLE_RECONSOLIDATION"],
-    reason: "링크 재조정 스위치다. 호출마다 읽어 런타임 토글을 반영한다."
-  },
-  {
-    file  : "lib/metrics.js",
-    kind  : "startup",
-    vars  : ["(env)"],
-    reason: "기본 지표 수집 여부(readMetricsDefault)를 적재 때 한 번 정한다."
-  },
-  {
-    file  : "lib/tools/db.js",
-    kind  : "runtime",
-    vars  : ["BATCH_DATABASE_URL", "(env)"],
-    reason: "배치 풀 URL은 풀을 만들 때, 벡터 색인 강제 여부(readVectorForceIndex)는 질의 때 읽는다."
-  },
-  {
-    file  : "lib/tools/memory.js",
-    kind  : "runtime",
-    vars  : ["ENABLE_RECONSOLIDATION"],
-    reason: "링크 재조정 스위치다. tool_feedback 처리마다 읽는다."
-  },
-  {
-    file  : "lib/tools/update-tools.js",
-    kind  : "runtime",
-    vars  : ["GITHUB_TOKEN"],
-    reason: "업데이트 확인 도구가 호출될 때마다 GitHub 토큰을 읽는다."
-  },
-  {
-    file  : "lib/updater/install-detector.js",
-    kind  : "runtime",
-    vars  : ["(env)"],
-    reason: "설치 방식 판정에 쓰는 환경이다. 호출자가 env를 주입하지 않으면 현재 환경을 쓴다."
-  },
-  {
-    file  : "lib/updater/update-executor.js",
-    kind  : "runtime",
-    vars  : ["UPDATE_REQUIRE_SIGNED_TAG"],
-    reason: "서명된 태그 요구 여부를 업데이트 실행 때마다 읽는다."
   }
 ]);

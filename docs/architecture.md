@@ -136,7 +136,11 @@ server.js  (HTTP 서버)
             │   ├── EmbeddingWorker.js    Redis 큐 기반 비동기 임베딩 생성 워커 (EventEmitter)
             │   ├── EmbeddingCache.js     쿼리 임베딩 Redis 캐시 (emb:q:{sha256 앞 16자} 키, TTL 1시간, 장애 격리)
             │   ├── MorphemeIndex.js      형태소 기반 L3 폴백 인덱스
-            │   ├── MorphemeTokenizer.js  로컬 CPU 형태소 분석기. 유니코드 스크립트 런 분할 후 언어별 라우팅: 한글 garu-ko(filterHangulMorphemes 조사·어미·단음절 필터), 영어 natural PorterStemmer, 중국어 @node-rs/jieba, 일본어 kuromoji(enableKuromoji=false 시 생략). MorphemeIndex.tokenize()가 위임하며 기본 경로(MEMENTO_MORPHEME_TOKENIZER=local)에서 LLM 서브프로세스를 대체한다. 벤치마크: 1.06ms/call, 상주 RSS +28.9MB.
+            │   ├── embedding.js  임베딩 생성(OpenAI 호환 API 또는 로컬 transformers). 옛 경로 lib/tools/embedding.js는 9.0.0까지 다시 내보낸다.
+            │   ├── LocalTransformersEmbedder.js  로컬 transformers 임베딩 생성기
+            │   ├── transformers-runtime.js  @huggingface/transformers(선택 설치) 적재와 모델 캐시 경로(MEMENTO_MODEL_CACHE_DIR)
+            │   ├── porter-stemmer.js  영어 Porter 어간 추출
+            │   ├── MorphemeTokenizer.js  로컬 CPU 형태소 분석기. 유니코드 스크립트 런 분할 후 언어별 라우팅: 한글 garu-ko(filterHangulMorphemes 조사·어미·단음절 필터), 영어 Porter 어간 추출(porter-stemmer.js), 중국어 @node-rs/jieba, 일본어 kuromoji(enableKuromoji=false 시 생략). MorphemeIndex.tokenize()가 위임하며 기본 경로(MEMENTO_MORPHEME_TOKENIZER=local)에서 LLM 서브프로세스를 대체한다. 벤치마크: 1.06ms/call, 상주 RSS +28.9MB.
             │   └── LexicalTokens.js      본문 어휘 채널의 토큰화(MorphemeTokenizer 토큰을 소문자화, 어미 조각 제거)와 tsquery 생성(작은따옴표 감싸기, OR 결합)
             ├── signals/                  신호 레이어 모듈
             │   ├── SpreadingActivation.js contextText 기반 비동기 활성화 전파 (ACT-R 모델, keywords GIN seed → 1-hop 그래프 확산, 10분 TTL 캐시)
@@ -335,7 +339,6 @@ lib/tools/
 ├── tool-error.js 도구 응답의 오류 문구 변환. 의도한 업무 오류는 그대로, 드라이버·운영체제·실행 오류는 고정 문구로 바꾸고, 저장소 CHECK 제약 위반은 파라미터 이름과 허용 값을 담은 `INVALID_ARGUMENT` 안내로 바꾼다
 ├── db.js        PostgreSQL 연결 풀, 에이전트 세션 변수 설정 쿼리 헬퍼 (MCP 미노출). getPrimaryPool(), getBatchPool(), queryWithAgentVector(). `opts.lock`을 주면 같은 트랜잭션에서 잠금 문장을 먼저 실행하고 잠근 id를 $1로 갱신 문장을 실행한다
 ├── lock-retry.js 교착(40P01)과 잠금 대기 상한(55P03)으로 끝난 트랜잭션의 재실행(`MEMENTO_DB_LOCK_RETRY_MAX`)과 `memento_db_deadlock_retries_total`, `memento_db_write_failures_total` 지표
-├── embedding.js OpenAI 텍스트 임베딩 생성
 ├── stats.js     접근 통계 수집 및 저장
 ├── pool-gate.js 백그라운드 작업의 Primary 풀 점유 상한 관리
 ├── serverTime.js 서버 시각 헬퍼
@@ -1370,9 +1373,9 @@ ModeRegistry.resolve(mode)
 
 ### LocalTransformersEmbedder
 
-`lib/embeddings/normalize.js`는 L2 정규화(`normalizeL2`)를 담은 말단 모듈이며 `lib/tools/embedding.js`와 `LocalTransformersEmbedder`가 공유한다. `lib/tools/embedding.js`는 `normalizeL2`를 재export한다.
+`lib/memory/embedding/normalize.js`는 L2 정규화(`normalizeL2`)를 담은 말단 모듈이며 `lib/memory/embedding/embedding.js`와 `LocalTransformersEmbedder`가 공유한다. `lib/memory/embedding/embedding.js`는 `normalizeL2`를 재export한다.
 
-`lib/embeddings/LocalTransformersEmbedder.js`. `@huggingface/transformers` 라이브러리를 사용하는 로컬 임베딩 생성기. `getLocalEmbedder(modelId, dimensions)` 팩토리가 modelId별 싱글톤 인스턴스를 반환한다.
+`lib/memory/embedding/LocalTransformersEmbedder.js`. `@huggingface/transformers` 라이브러리를 사용하는 로컬 임베딩 생성기. `getLocalEmbedder(modelId, dimensions)` 팩토리가 modelId별 싱글톤 인스턴스를 반환한다.
 
 - `EMBEDDING_PROVIDER=transformers` 환경변수로 활성화
 - 기본 모델: `Xenova/multilingual-e5-small` (384차원, Q8 quantized, ~60MB)
@@ -1394,7 +1397,7 @@ LocalTransformersEmbedder.embed(text) / embedBatch(texts)
     └── L2 normalize → number[] / number[][] 변환
 ```
 
-`lib/tools/embedding.js`의 `generateBatchEmbeddings`는 transformers provider 사용 시 `batchSize` 단위 청크로 `embedBatch`를 호출한다.
+`lib/memory/embedding/embedding.js`의 `generateBatchEmbeddings`는 transformers provider 사용 시 `batchSize` 단위 청크로 `embedBatch`를 호출한다.
 
 상세 전환 절차: [docs/embedding-local.md](embedding-local.md)
 
@@ -1572,7 +1575,7 @@ SQL 타입 주의: `fragments.id`는 `frag-{16자 hex}` TEXT 타입이므로 mul
 
 `RememberPostProcessor`는 형태소 등록을 fire-and-forget으로 비동기 처리한다. 등록 완료 시 `fragments.morpheme_indexed = true`로 갱신한다.
 
-형태소 추출은 `MorphemeTokenizer.tokenize()`가 담당한다(기본 `MEMENTO_MORPHEME_TOKENIZER=local`). 유니코드 스크립트 런을 분할하여 언어별 분석기로 라우팅한다: 한글 garu-ko(`filterHangulMorphemes`로 조사·어미·단음절 제거), 영어 natural PorterStemmer, 중국어 @node-rs/jieba, 일본어 kuromoji(`MEMENTO_ENABLE_KUROMOJI=false` 시 생략). `MEMENTO_MORPHEME_TOKENIZER=llm` 설정 시 기존 `_tokenizeViaLLM()` 경로로 전환한다.
+형태소 추출은 `MorphemeTokenizer.tokenize()`가 담당한다(기본 `MEMENTO_MORPHEME_TOKENIZER=local`). 유니코드 스크립트 런을 분할하여 언어별 분석기로 라우팅한다: 한글 garu-ko(`filterHangulMorphemes`로 조사·어미·단음절 제거), 영어 Porter 어간 추출(porter-stemmer.js), 중국어 @node-rs/jieba, 일본어 kuromoji(`MEMENTO_ENABLE_KUROMOJI=false` 시 생략). `MEMENTO_MORPHEME_TOKENIZER=llm` 설정 시 기존 `_tokenizeViaLLM()` 경로로 전환한다.
 
 `getOrRegisterEmbeddings`는 누락 형태소 전체를 `generateBatchEmbeddings` 1회 + multi-row INSERT(`ON CONFLICT DO NOTHING`) 1회로 처리한다. 청크: 200건 또는 256KB 누적 중 먼저 도달. 배치 실패 시 `_parseBadIndexes` 정규식으로 문제 항목 격리 후 나머지 재시도, 인덱스 미명시 에러는 `_fallbackSingleRegister` 단건 경로.
 

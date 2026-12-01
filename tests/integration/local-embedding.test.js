@@ -29,11 +29,11 @@ const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
 describe("LocalTransformersEmbedder — 실제 모델 로드", { skip: !ENABLED, timeout: 300_000 }, () => {
 
   describe("Xenova/multilingual-e5-small (기본값)", () => {
-    /** @type {import("../../lib/embeddings/LocalTransformersEmbedder.js").LocalTransformersEmbedder} */
+    /** @type {import("../../lib/memory/embedding/LocalTransformersEmbedder.js").LocalTransformersEmbedder} */
     let embedder;
 
     before(async () => {
-      const { getLocalEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+      const { getLocalEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
       embedder = getLocalEmbedder(MODEL_ID, DIMS);
       await embedder.init();   // 모델 다운로드/로드 비용을 before 단계에서 흡수
     });
@@ -72,7 +72,7 @@ describe("LocalTransformersEmbedder — 실제 모델 로드", { skip: !ENABLED,
 
   describe("차원 가드", () => {
     it("modelId=e5-small, dimensions=1024 지정 시 차원 불일치 에러 throw", async () => {
-      const { LocalTransformersEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+      const { LocalTransformersEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
       const badEmbedder = new LocalTransformersEmbedder({ modelId: MODEL_ID, dimensions: 1024 });
       await assert.rejects(
         () => badEmbedder.embed("차원 불일치 테스트"),
@@ -84,7 +84,7 @@ describe("LocalTransformersEmbedder — 실제 모델 로드", { skip: !ENABLED,
 
   describe("싱글톤 캐싱", () => {
     it("같은 modelId로 getLocalEmbedder 두 번 호출 시 동일 인스턴스 반환", async () => {
-      const { getLocalEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+      const { getLocalEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
       const inst1 = getLocalEmbedder(MODEL_ID, DIMS);
       const inst2 = getLocalEmbedder(MODEL_ID, DIMS);
       assert.strictEqual(inst1, inst2, "동일 modelId에 대해 동일 인스턴스여야 한다");
@@ -92,11 +92,11 @@ describe("LocalTransformersEmbedder — 실제 모델 로드", { skip: !ENABLED,
   });
 
   describe("생성된 벡터 품질 스팟 체크", () => {
-    /** @type {import("../../lib/embeddings/LocalTransformersEmbedder.js").LocalTransformersEmbedder} */
+    /** @type {import("../../lib/memory/embedding/LocalTransformersEmbedder.js").LocalTransformersEmbedder} */
     let embedder;
 
     before(async () => {
-      const { getLocalEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+      const { getLocalEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
       embedder = getLocalEmbedder(MODEL_ID, DIMS);
       await embedder.init();
     });

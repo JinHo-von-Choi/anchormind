@@ -13,7 +13,7 @@
  */
 
 import pg from "pg";
-import { normalizeL2 } from "../lib/tools/embedding.js";
+import { normalizeL2 } from "../lib/memory/embedding/embedding.js";
 
 const pool   = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const SCHEMA = "agent_memory";

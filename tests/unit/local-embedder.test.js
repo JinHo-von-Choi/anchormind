@@ -35,7 +35,7 @@ describe("LocalTransformersEmbedder", () => {
   });
 
   test("init() 호출 시 pipeline이 로드되고 _pipeline이 설정된다", async () => {
-    const { LocalTransformersEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+    const { LocalTransformersEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
     const embedder = new LocalTransformersEmbedder({ modelId: "test-model", dimensions: 4 });
 
@@ -53,7 +53,7 @@ describe("LocalTransformersEmbedder", () => {
   });
 
   test("embed() 결과는 L2 norm ~1.0이어야 한다", async () => {
-    const { LocalTransformersEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+    const { LocalTransformersEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
     const embedder = new LocalTransformersEmbedder({ modelId: "norm-test", dimensions: 3 });
     embedder._pipeline = async (_text, _opts) => ({
@@ -66,7 +66,7 @@ describe("LocalTransformersEmbedder", () => {
   });
 
   test("벡터 차원 불일치 시 Error를 던진다", async () => {
-    const { LocalTransformersEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+    const { LocalTransformersEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
     const embedder = new LocalTransformersEmbedder({ modelId: "mismatch-test", dimensions: 8 });
     /** 차원이 4인 벡터를 반환하도록 mock */
@@ -84,7 +84,7 @@ describe("LocalTransformersEmbedder", () => {
   });
 
   test("init()은 중복 호출해도 pipeline을 한 번만 로드한다", async () => {
-    const { LocalTransformersEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+    const { LocalTransformersEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
     const embedder    = new LocalTransformersEmbedder({ modelId: "idempotent-test", dimensions: 2 });
     let   loadCount   = 0;
@@ -109,7 +109,7 @@ describe("LocalTransformersEmbedder", () => {
      * 모듈 캐시가 유지되므로 동일 import()는 동일 _singletons Map을 공유한다.
      * 서로 다른 모델 이름을 사용하여 캐시 충돌을 방지한다.
      */
-    const { getLocalEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+    const { getLocalEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
     const a = getLocalEmbedder("singleton-model-X", 384);
     const b = getLocalEmbedder("singleton-model-X", 384);
@@ -120,7 +120,7 @@ describe("LocalTransformersEmbedder", () => {
   });
 
   test("getLocalEmbedder: 첫 획득 인스턴스의 modelId/dimensions가 올바르다", async () => {
-    const { getLocalEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+    const { getLocalEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
     const embedder = getLocalEmbedder("check-props-model", 1024);
     assert.strictEqual(embedder.modelId, "check-props-model");

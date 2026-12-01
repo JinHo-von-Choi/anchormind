@@ -102,7 +102,7 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_AUTH_DISABLED | false | When `true`, completely disables authentication and processes all requests with master privileges. Development/testing only. Only effective when `MEMENTO_ACCESS_KEY` is unset |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | Query time limit (ms) for user request paths. 0 means unlimited. Not applied to system and admin maintenance paths |
 | REQUEST_TIMEOUT_MS | 60000 | Request receive limit (ms). 0 means unlimited |
-| MEMENTO_CONFIG_STRICT | false | Reports problems in numeric, enumerated and boolean environment variables as one startup log line. A non-numeric value falls back to the default; a non-integer or out-of-range value is used as given and only reported (`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX` and `MEMENTO_LEXICAL_TIMEOUT_MS` fall back to the default when out of range). A whitespace-only value counts as unset. When `true`, startup stops with exit code 78 if any problem is found |
+| MEMENTO_CONFIG_STRICT | false | Reports problems in numeric, enumerated and boolean environment variables, and variables that are no longer read (`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`), as one startup log line. A non-numeric value falls back to the default; a non-integer or out-of-range value is used as given and only reported (`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX` and `MEMENTO_LEXICAL_TIMEOUT_MS` fall back to the default when out of range). A whitespace-only value counts as unset. When `true`, startup stops with exit code 78 if any problem is found |
 | MEMENTO_DB_REQUIRE_RLS | false | When `true`, checks the primary and batch database roles and their effective row security before accepting requests. A failed or unverifiable preflight exits with code 78. See the [row-level security procedure](operations/row-level-security.md) after separating roles |
 | MEMENTO_ADMIN_LEGACY_ASSETS | true | Uses admin assets that older instances can serve. Set to `false` to enable the lightweight assets once every instance serves the new assets |
 | KEEP_ALIVE_TIMEOUT_MS | 75000 | Keep-Alive connection lifetime (ms). Match the proxy setting |
@@ -126,6 +126,7 @@ The kind is determined automatically from the code and must match the registry.
 | WORKER_ID | single | workerId shown in the health response |
 | SESSION_TTL_MINUTES | 43200 | Session TTL (minutes). Default 30 days. Sliding window: TTL resets on every tool call |
 | LOG_DIR | ./logs | Winston log file directory |
+| MEMENTO_REPORT_DIR | docs/reports | Directory for the tool feedback report (`tool-feedback-report.md`) written by the consolidation cycle. A relative path is resolved from the working directory |
 | ALLOWED_ORIGINS | (none) | Allowed Origins list. Comma-separated. When unset, all Origins are allowed (MCP client compatibility takes precedence) |
 | ADMIN_ALLOWED_ORIGINS | (none) | Admin console allowed Origins list. When unset, all Origins are allowed |
 | ENABLE_OPENAPI | false | When `true`, enables the `GET /openapi.json` endpoint. Returns different specs based on authentication level (master key: all paths included, API key: permission-filtered tool list) |
@@ -174,7 +175,6 @@ The kind is determined automatically from the code and must match the registry.
 | QUOTA_NEAR_LIMIT_MARGIN | 10 | Remaining-quota threshold at which `QuotaChecker.check()` switches to the precise FOR UPDATE check. The transaction lock is only acquired when `remaining` is at or below this value; above it, the check passes using the 10-second TTL cache (getUsage) without locking |
 | ENABLE_RECONSOLIDATION | false | Enable ReconsolidationEngine. When true, tool_feedback and contradicts detection dynamically update fragment_links weight/confidence |
 | ENABLE_SPREADING_ACTIVATION | false | Enable SpreadingActivation. When true, the contextText parameter in recall proactively activates related fragments. Recommended to measure latency impact before enabling |
-| ENABLE_PATTERN_ABSTRACTION | (unused) | Reserved for pattern abstraction. No code reads this variable, so setting it has no effect |
 | MEMENTO_METRICS_DEFAULT | (none) | Set to `off` to skip prom-client default metrics (CPU, memory, …). Any other value keeps collection on |
 | MEMENTO_ADMIN_AUTH_BACKOFF | `on` | When `on` (the default), after 5 consecutive admin authentication failures each further failure delays the next attempt by 1, 2, 4 seconds and so on up to 60 seconds. Only `off` disables it. Failures are counted per client address and only that address is delayed. An installation that trusts forwarded headers through `TRUST_PROXY_HOPS` alone lets a client that reaches the port directly choose its address, so there failures are counted together and all attempts are delayed. While the delay is active even the correct master key receives 429 (Retry-After) for the delay duration on `POST /auth` and the admin API routes. The admin UI shell and the image paths keep returning 401 while the delay is active. Existing cookie sessions are not affected. Failed Bearer requests against admin routes that present a key other than the master key, such as an ordinary API key, count as failures. After 60 seconds without a failure the counter starts over, and a successful authentication also clears it. Failure records are written regardless of this value, and the state lives in process memory |
 | MEMENTO_ADMIN_METRICS_SAMPLING | (none) | Set to `off` to disable admin console metric sampling. Any other value keeps sampling on |
@@ -193,7 +193,6 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_REMEMBER_DUPLICATE_GUARD | false | When `true`, a remember call that resolves to an existing fragment returns `existing` and `duplicate` (same_scope, other_workspace, closed, unknown) without post-processing, TTL changes or re-indexing of that fragment. When two identical stores race, the existing row can still have its importance raised to the larger value and its access time refreshed by the insert's conflict path. A same-scope hit (same workspace or a global fragment) carries `duplicate_of` (the existing fragment id) in the response regardless of this value. `other_workspace` only occurs under key-scope detection (`MEMENTO_DEDUP_SCOPE=key` or while the key-scope index remains) |
 | MEMENTO_API_KEY_DELETE_GUARD | true | Refuses API key deletion with 409 while the key still owns fragments or link reconsolidation records. `false` deletes without the check |
 | MEMENTO_CASE_BACKPROP_ENABLED | false | When true, enables CaseRewardBackprop. For each verification event (`verification_passed` +0.15, `verification_failed` -0.10) it adds delta x evidence confidence to the importance of the `supports` and `produced_by` evidence fragments linked to that event. Evidence of other events in the same case and `contradicts` evidence is left alone, and evidence with confidence 0.5 or less (evidence produced by inferred fragments) does not get `quality_verified`. When disabled the call is a no-op (no DB or metric effect) |
-| MEMENTO_STORAGE | pgvector | Storage backend name. Currently `pgvector` only; this value does not affect behavior. |
 | MEMENTO_LEXICAL_CHANNEL | on | Content lexical channel switch. With `on`, every write path that stores content (remember, batch_remember, amend that changes content, reflect, import, split) writes the morpheme tokens of the content (MorphemeTokenizer Hangul morphemes, English stems, Han and kana tokens, lowercased, with ending fragments removed, plus numbers of 3 or more digits) joined by spaces into `fragments.content_tokens` (migration 053, `to_tsvector('simple', ...)`) in the same statement. Only the first 2000 characters are tokenized, and content with a run of more than 200 Hangul, Han or kana characters without whitespace is not tokenized and stays NULL (`memento_lexical_tokenize_skipped_total{reason="long_run"}`). If the column check query fails, the write goes on without tokens (`reason="probe_error"`). batch_remember tokenizes before it opens its transaction. On the read side the channel runs only for searches opened by recall (internal searches of the write paths such as conflict detection and auto linking never call it). It tokenizes the query the same way, builds an OR tsquery of at most 32 tokens (each token wrapped in single quotes, single quotes and backslashes doubled), reads up to 400 rows whose `content_tokens` match within the key, workspace and agent scope and the search filters (type, topic, caseId, resolutionStatus, phase, affect, isAnchor, timeRange, superseded inclusion), and adds the top 200 of those by `ts_rank_cd` to RRF as the `lexical` layer (weight `lexicalWeightFactor`). The 400 rows are the first matches found, in no particular order, so with many matches the ranking is decided within that sample. No global document frequency statistics are used, so data of other keys does not affect the ranking. A query that exceeds `MEMENTO_LEXICAL_TIMEOUT_MS` is cancelled and the channel is left out of that request only (`memento_lexical_channel_skipped_total{reason}`). The channel contributes to the ranking only through the RRF input and does not change the recall final score. With embeddings off, lexical candidates that no other layer returned are appended to the result. Rows whose `content_tokens` is NULL (existing rows not filled yet) are left out; `scripts/backfill-content-tokens.mjs` fills them. The channel takes part only while a valid GIN index on `content_tokens` exists (found by definition, not by name; default name `idx_fragments_content_tokens`, built by `scripts/ops/online-index.mjs`); without the column, or with the index missing or invalid, it does not take part (one warning each, state read again every 60 seconds). While the column exists the write paths store tokens regardless of the index. garu-ko emits no single-syllable morphemes, so words that split only into single syllables (for example 이어하기, 백필) get no tokens and cannot be found through this channel. The fill ratio is `memento_lexical_tokens_coverage_ratio` and `memento_lexical_tokens_missing` (no labels). With `off` both the channel and the writes are off. Rows stored or changed while `off` keep NULL or the tokens of the previous content, so run the backfill with `--restart` when turning it back on. Read at call time Candidates found only by the lexical channel (not by any other channel) are ranked and budgeted after every candidate of the other channels, including keyword matches, so they never push those results out of the top and only fill the remaining slots. |
 | MEMENTO_LEXICAL_TIMEOUT_MS | 120 | Time limit of one content lexical query (ms, the `statement_timeout` of the query transaction). When exceeded, the lexical channel is left out of that request and counted in `memento_lexical_channel_skipped_total{reason="timeout"}`. Only integers from 10 to 10000 are accepted; anything else uses the default. Read at call time |
 | MEMENTO_TOKEN_COUNTER | js | `js` or `native`. Native mode uses the Node-API addon to count cl100k_base tokens and falls back to JS if the addon is unavailable. Read at startup. |
@@ -208,7 +207,7 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_LINK_SUGGEST_MIN_OVERLAP | 0.4 | Minimum keyword overlap (0-1) for a reflect link suggestion. Below it nothing is suggested. 0 suggests the best candidate even with no overlap |
 | MEMENTO_LINK_SUGGEST_MIN_MARGIN | 0 | Minimum score gap (0-1) between the best and second candidate. A smaller gap is ambiguous and is not suggested. 0 disables the check |
 | MEMENTO_LINK_SUGGEST_MAX | 3 | Maximum reflect link suggestions per group. 0 means no limit |
-| MEMENTO_MORPHEME_TOKENIZER | local | Morpheme tokenizer path. `local` (default): routes to per-language CPU analyzers — garu-ko (Korean), natural PorterStemmer (English), @node-rs/jieba (Chinese), kuromoji (Japanese). `llm`: falls back to the LLM subprocess path (`MorphemeIndex._tokenizeViaLLM()`). |
+| MEMENTO_MORPHEME_TOKENIZER | local | Morpheme tokenizer path. `local` (default): routes to per-language CPU analyzers — garu-ko (Korean), built-in Porter stemmer (English), @node-rs/jieba (Chinese), kuromoji (Japanese). `llm`: falls back to the LLM subprocess path (`MorphemeIndex._tokenizeViaLLM()`). |
 | MEMENTO_ENABLE_KUROMOJI | true | When `false`, skips loading the kuromoji Japanese analyzer, saving ~269MB resident memory. Useful for deployments with no Japanese fragments. Synced with `config/memory.js` `morphemeIndex.enableKuromoji`. |
 | MEMENTO_FEEDBACK_SAMPLING | true | Attaches a `feedback_sampled` hint to successful remember/amend/forget responses with a fixed probability (`config/memory.js` `feedback.sampling.enabled`). When `false`, no hint is attached |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | Discards a split child that carries none of the parent's subject anchors (`fragmentSplit.requireSubjectAnchor`). When `false`, the subject check is skipped |
@@ -286,8 +285,6 @@ All flags default to `false` / noop. For phased activation, follow the recommend
 | MEMENTO_SYMBOLIC_CBR_FILTER | false | 5 | Applies symbolic filter to CaseRecall |
 | MEMENTO_SYMBOLIC_PROACTIVE_GATE | false | 6 | ProactiveRecall polarity gate |
 | MEMENTO_SYMBOLIC_RULE_VERSION | v1 | - | Rule package version identifier (fragment_claims.rule_version column) |
-| MEMENTO_SYMBOLIC_TIMEOUT_MS | 50 | - | Symbolic evaluation timeout setting (ms). No code currently reads this value |
-| MEMENTO_SYMBOLIC_MAX_CANDIDATES | 32 | - | Symbolic candidate count cap setting. No code currently reads this value |
 
 The `api_keys.symbolic_hard_gate` column (migration-033) enables per-key hard gate switching. Defaults to false. When set to true, PolicyRules violations or high-confidence `sensitive.*` detections (`MEMENTO_SENSITIVE_SCAN`) cause the remember() call to be rejected with a JSON-RPC **protocol-level** error `-32003` (not an MCP tool error; `error.data.violations: string[]` included). Master keys (keyId=NULL) are excluded. Cache TTL is 30 seconds. The value is changed through the ACCESS POLICY card in the admin console key detail or `PATCH /v1/internal/model/nothing/keys/:id/policy`; the change clears this process's cache, and a lookup already in flight can still write the old value, so it is effective within about 30 seconds at the latest.
 
@@ -684,6 +681,7 @@ Admin accounts (local accounts with password and TOTP, database sessions) work w
 | EMBEDDING_BASE_URL | (none) | OpenAI-compatible endpoint URL when `EMBEDDING_PROVIDER=custom` |
 | EMBEDDING_MODEL | (provider default) | Embedding model to use. Provider-specific default applied when omitted |
 | EMBEDDING_DIMENSIONS | (provider default) | Embedding vector dimensions. Must match the DB schema's vector dimension |
+| MEMENTO_MODEL_CACHE_DIR | (user cache) | Directory for model files downloaded by local embedding, the in-process reranker and the in-process NLI. When empty, a cache an earlier version left inside `node_modules` is used first, otherwise `$XDG_CACHE_HOME/anchormind/models` (default `~/.cache/anchormind/models`). These three features need the optional package `@huggingface/transformers`; without it the server prints the install command at startup and turns only that feature off |
 | EMBEDDING_STORAGE | vector | Storage type of the embedding columns: `vector` (float32) or `halfvec` (float16). `halfvec` cuts the HNSW index and storage to about half with practically the same search results. Above 2000 dimensions the columns are `halfvec` regardless. After changing it, convert the columns with `node scripts/post-migrate-flexible-embedding-dims.js` before starting; with the same dimensions the values are carried over, so nothing is re-embedded. The tables are locked while they are converted, so stop the server first |
 | MEMENTO_VECTOR_PREWARM_MINUTES | 10 | Interval (minutes) at which the HNSW vector indexes are read back into the DB shared buffers with `pg_prewarm`. On a DB that shares its buffers with other services this keeps the first semantic search from slowing down after the index was evicted. Pages already in the buffers are not read from disk. `0` disables it; without the `pg_prewarm` extension it warns once and turns itself off |
 | MEMENTO_EMBEDDING_MEMORY_CACHE_SIZE | 512 | Number of query embeddings kept in process memory in front of Redis (LRU). Repeated queries and re-embedding of the same text skip the Redis round trip. An entry lives for 1 hour and one 1024-dimension vector takes about 4 KB. It works with Redis disabled. `0` disables it |
@@ -1118,7 +1116,7 @@ For details, see [docs/embedding-local.md](embedding-local.md).
 
 ### Commercial APIs (Custom Adapter Required)
 
-Cohere, Voyage AI, Mistral, Jina AI, and Nomic are either incompatible with the OpenAI SDK or have separate API structures. Replace the `generateEmbedding` function in `lib/tools/embedding.js` with the examples below.
+Cohere, Voyage AI, Mistral, Jina AI, and Nomic are either incompatible with the OpenAI SDK or have separate API structures. Replace the `generateEmbedding` function in `lib/memory/embedding/embedding.js` with the examples below.
 
 #### Cohere
 
@@ -1127,7 +1125,7 @@ npm install cohere-ai
 ```
 
 ```js
-// lib/tools/embedding.js -- replace generateEmbedding
+// lib/memory/embedding/embedding.js -- replace generateEmbedding
 import { CohereClient } from "cohere-ai";
 
 const cohere = new CohereClient({ token: process.env.COHERE_API_KEY });
@@ -1158,7 +1156,7 @@ EMBEDDING_DIMENSIONS=1536
 #### Voyage AI
 
 ```js
-// lib/tools/embedding.js -- replace generateEmbedding
+// lib/memory/embedding/embedding.js -- replace generateEmbedding
 export async function generateEmbedding(text) {
   const res = await fetch("https://api.voyageai.com/v1/embeddings", {
     method:  "POST",
@@ -1191,7 +1189,7 @@ EMBEDDING_DIMENSIONS=1024
 OpenAI SDK compatible, so just swap the `baseURL`.
 
 ```js
-// lib/tools/embedding.js -- replace generateEmbedding
+// lib/memory/embedding/embedding.js -- replace generateEmbedding
 import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -1220,7 +1218,7 @@ EMBEDDING_DIMENSIONS=1024
 Free tier: 100 RPM / 1M tokens/month.
 
 ```js
-// lib/tools/embedding.js -- replace generateEmbedding
+// lib/memory/embedding/embedding.js -- replace generateEmbedding
 export async function generateEmbedding(text) {
   const res = await fetch("https://api.jina.ai/v1/embeddings", {
     method:  "POST",
@@ -1256,7 +1254,7 @@ EMBEDDING_DIMENSIONS=1024
 Free tier: 1M tokens/month. OpenAI SDK compatible, so applicable via `baseURL` change.
 
 ```js
-// lib/tools/embedding.js -- replace generateEmbedding
+// lib/memory/embedding/embedding.js -- replace generateEmbedding
 import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -1512,6 +1510,8 @@ Generates the questions a user is likely to ask when recalling a fragment and in
 | `adoptLimit` | `MEMENTO_SYNTHETIC_QUERY_ADOPT` | `5` | Max fragments whose rank auxiliary hits may change per search (newly joined plus raised) |
 | `similarityDecay` | - | `0.85` | Decay applied to auxiliary hit similarity |
 | `llmTimeoutMs` | `MEMENTO_SYNTHETIC_QUERY_TIMEOUT_MS` | `20000` | Generation call timeout |
+
+It is off by default because of cost and data flow. When on, each eligible fragment costs one call to the LLM chain, and the fragment content goes to that provider. On the 100-question goldset in isolated mode (embedding `Xenova/bge-m3`), turning it on raised Recall@1 from 97% to 99% and MRR from 0.981 to 0.990. That run made 100 LLM calls for 100 fragments and produced 272 queries.
 
 The two switches are independent: generation can be off while stored vectors are still searched, and vice versa.
 

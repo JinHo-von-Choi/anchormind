@@ -14,11 +14,11 @@ let release;
 const generated = new Promise(resolve => { started = resolve; });
 const resume = new Promise(resolve => { release = resolve; });
 const realGenerator = await import("../../lib/memory/embedding/SyntheticQueryGenerator.js");
-const realEmbedding = await import("../../lib/tools/embedding.js");
+const realEmbedding = await import("../../lib/memory/embedding/embedding.js");
 mock.module("../../lib/memory/embedding/SyntheticQueryGenerator.js", {
   namedExports: { ...realGenerator, generateQueries: async () => { started(); await resume; return { queries: ["old question"] }; } }
 });
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     ...realEmbedding,
     generateEmbedding: async () => Array(vectorDimensions).fill(0.01),

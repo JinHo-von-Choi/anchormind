@@ -13,7 +13,7 @@ import { fileURLToPath }      from "node:url";
 /* ── 동작 테스트용 모듈 mock (반드시 worker import 전에 등록) ── */
 const generateEmbedding = mock.fn(async () => [0.1, 0.2, 0.3]);
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     generateEmbedding,
     generateBatchEmbeddings: mock.fn(async (texts) => texts.map(() => [0.1, 0.2, 0.3])),

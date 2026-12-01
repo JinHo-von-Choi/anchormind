@@ -102,7 +102,7 @@
 | MEMENTO_AUTH_DISABLED | false | `true`로 설정 시 인증을 완전히 비활성화하여 모든 요청을 master 권한으로 처리. 개발·시험 전용이며 이 선언이 없으면 키 없는 기동 자체가 거부된다. `MEMENTO_ACCESS_KEY`가 비어 있을 때만 유효 |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | 사용자 요청 경로의 질의 시간 상한(ms). 0은 무제한. system·admin 유지보수 경로에는 적용하지 않는다 |
 | REQUEST_TIMEOUT_MS | 60000 | 요청 수신 상한(ms). 0은 무제한 |
-| MEMENTO_CONFIG_STRICT | false | 숫자·열거·불리언 환경 변수의 값 문제를 기동 시 한 줄로 기록한다. 숫자가 아닌 값은 기본값으로 돌아가고, 정수가 아니거나 허용 범위 밖인 값은 그대로 쓰며 기록만 한다(`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX`, `MEMENTO_LEXICAL_TIMEOUT_MS`는 범위 밖이어도 기본값). 공백만 있는 값은 미설정과 같다. `true`면 문제가 있을 때 종료 코드 78로 멈춘다 |
+| MEMENTO_CONFIG_STRICT | false | 숫자·열거·불리언 환경 변수의 값 문제와, 처리를 지운 변수(`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`)가 남아 있는지를 기동 시 한 줄로 기록한다. 숫자가 아닌 값은 기본값으로 돌아가고, 정수가 아니거나 허용 범위 밖인 값은 그대로 쓰며 기록만 한다(`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX`, `MEMENTO_LEXICAL_TIMEOUT_MS`는 범위 밖이어도 기본값). 공백만 있는 값은 미설정과 같다. `true`면 문제가 있을 때 종료 코드 78로 멈춘다 |
 | MEMENTO_DB_REQUIRE_RLS | false | `true`이면 주 DB와 배치 DB의 런타임 역할과 RLS 정책을 수신 시작 전에 검사한다. 검사 실패 또는 확인 불가는 종료 코드 78이다. 역할을 분리한 다음 [행 수준 보안 적용 절차](operations/row-level-security.md)를 따른다 |
 | MEMENTO_ADMIN_LEGACY_ASSETS | true | 구버전과 호환되는 관리자 콘솔 자산을 사용한다. 모든 인스턴스가 새 자산을 제공하면 `false`로 경량 자산을 사용한다 |
 | KEEP_ALIVE_TIMEOUT_MS | 75000 | Keep-Alive 연결 유지 시간(ms). 프록시 설정과 맞춘다 |
@@ -126,6 +126,7 @@
 | WORKER_ID | single | health 응답의 workerId 표기 |
 | SESSION_TTL_MINUTES | 43200 | 세션 유효 시간 (분). 기본값 30일. 슬라이딩 윈도우 방식으로 도구 사용 시마다 갱신 |
 | LOG_DIR | ./logs | Winston 로그 파일 저장 디렉토리 |
+| MEMENTO_REPORT_DIR | docs/reports | 정리 주기가 만드는 도구 피드백 보고서(`tool-feedback-report.md`)를 쓰는 디렉터리. 상대 경로는 작업 디렉터리 기준이다 |
 | ALLOWED_ORIGINS | (없음) | 허용할 Origin 목록. 쉼표로 구분. 미설정 시 모든 Origin 허용 (MCP 클라이언트 호환성 우선) |
 | ADMIN_ALLOWED_ORIGINS | (없음) | Admin 콘솔 허용 Origin 목록. 미설정 시 모든 Origin 허용 |
 | ENABLE_OPENAPI | false | `true`로 설정 시 `GET /openapi.json` 엔드포인트 활성화. 인증 레벨에 따라 다른 스펙 반환 (master key: 전체 경로 포함, API key: 권한 필터된 도구 목록) |
@@ -174,7 +175,6 @@
 | QUOTA_NEAR_LIMIT_MARGIN | 10 | `QuotaChecker.check()`가 FOR UPDATE 정밀 검사로 전환하는 잔여 할당량 임계치. `remaining`이 이 값 이하일 때만 트랜잭션 락을 획득하며, 그 이상이면 10초 TTL 캐시(getUsage) 결과로 락 없이 통과한다 |
 | ENABLE_RECONSOLIDATION | false | ReconsolidationEngine 활성화. true 시 tool_feedback과 contradicts 감지 시 fragment_links weight/confidence를 동적 갱신한다 |
 | ENABLE_SPREADING_ACTIVATION | false | SpreadingActivation 활성화. true 시 recall의 contextText 파라미터로 관련 파편을 선제적 활성화한다. 레이턴시 영향 측정 후 활성화 권장 |
-| ENABLE_PATTERN_ABSTRACTION | (미사용) | 패턴 추상화 예약 변수. 현재 코드에서 읽지 않으므로 설정해도 동작에 영향이 없다 |
 | MEMENTO_METRICS_DEFAULT | (없음) | `off`로 설정하면 prom-client 기본 메트릭(CPU·메모리 등) 수집을 생략한다. 그 외 값은 수집 활성 |
 | MEMENTO_ADMIN_AUTH_BACKOFF | `on` | `on`(기본)이면 관리 인증이 연속 5회 실패한 뒤 이어지는 실패마다 다음 시도를 1, 2, 4초 순으로 최대 60초까지 늦춘다. `off`만 끈다. 실패는 요청 주소마다 세고 그 주소의 시도만 늦춘다. 다만 `TRUST_PROXY_HOPS`만으로 전달 헤더를 믿는 설치는 직접 접속한 클라이언트가 주소를 고를 수 있으므로 실패를 한데 세고 모든 시도를 늦춘다. 지연 중에는 올바른 마스터 키도 지연 시간 동안 `POST /auth`와 관리 API 경로에서 429(Retry-After)를 받는다. 관리 UI 셸과 이미지 경로는 지연 중에도 계속 401을 돌려준다. 이미 발급된 쿠키 세션은 영향받지 않는다. 관리 경로에 일반 API 키 등 마스터 키가 아닌 Bearer를 보내 실패한 요청도 실패로 센다. 마지막 실패로부터 60초 동안 실패가 없으면 누적이 새로 시작되고, 인증에 성공해도 지워진다. 실패 기록은 이 값과 무관하게 남고 상태는 프로세스 메모리에 있다 |
 | MEMENTO_ADMIN_METRICS_SAMPLING | (없음) | `off`로 설정하면 admin 콘솔 메트릭 샘플링을 비활성화한다. 그 외 값은 샘플링 활성 |
@@ -193,7 +193,6 @@
 | MEMENTO_REMEMBER_DUPLICATE_GUARD | false | `true`면 remember 중복 적중 시 기존 파편에 후처리, TTL 조정, 재색인을 하지 않고 `existing`, `duplicate`(same_scope, other_workspace, closed, unknown)로 알린다. 동일한 저장 두 건이 경합하면 먼저 들어간 행이 삽입의 충돌 경로에서 importance가 더 큰 값으로 올라가고 접근 시각이 갱신될 수 있다. 같은 범위(같은 workspace 또는 전역 파편) 적중은 이 값과 무관하게 응답에 `duplicate_of`(기존 파편 id)를 싣는다. `other_workspace`는 키 범위 판정(`MEMENTO_DEDUP_SCOPE=key` 또는 키 범위 색인이 남은 상태)에서만 나온다 |
 | MEMENTO_API_KEY_DELETE_GUARD | true | API 키 삭제 전에 그 키의 파편과 재공고화 이력을 확인하고, 있으면 409로 거부한다. `false`면 확인 없이 삭제 |
 | MEMENTO_CASE_BACKPROP_ENABLED | false | true 시 CaseRewardBackprop 활성화. 검증 이벤트(`verification_passed` +0.15, `verification_failed` -0.10)마다 그 이벤트에 연결된 `supports`, `produced_by` 근거 파편의 importance에 delta x 근거 confidence를 더한다. 같은 사례의 다른 이벤트 근거와 `contradicts` 근거는 바꾸지 않고, confidence 0.5 이하(검증 전 추론 파편이 낸 근거) 근거는 `quality_verified`를 받지 않는다. 비활성 시 호출 자체가 no-op(DB·메트릭 영향 0) |
-| MEMENTO_STORAGE | pgvector | 저장소 백엔드 이름. 현재 `pgvector` 하나이며 이 값은 동작에 영향을 주지 않는다. |
 | MEMENTO_LEXICAL_CHANNEL | on | 본문 어휘 채널 스위치. `on`이면 본문을 쓰는 저장 경로(remember, batch_remember, 본문을 바꾸는 amend, reflect, 가져오기, 분할)가 본문의 형태소 토큰(MorphemeTokenizer의 한글 형태소, 영문 어간, 한자, 가나 토큰을 소문자로 정리하고 어미 조각을 뺀 것과 3자리 이상 숫자)을 공백으로 이어 `fragments.content_tokens`(마이그레이션 053, `to_tsvector('simple', ...)`)에 같은 문장으로 기록한다. 토큰화는 본문 앞 2000자만 하고, 공백 없이 200자를 넘게 이어진 한글, 한자, 가나 연속이 있는 본문은 토큰화하지 않고 NULL로 둔다(`memento_lexical_tokenize_skipped_total{reason="long_run"}`). 열 확인 질의가 실패하면 토큰 없이 저장한다(`reason="probe_error"`). batch_remember는 트랜잭션을 열기 전에 토큰화한다. 검색 쪽은 recall이 연 검색에서만 동작한다(충돌 탐지, 자동 링크 같은 저장 경로의 내부 검색은 부르지 않는다). 질의를 같은 방법으로 토큰화해 최대 32개 토큰의 OR tsquery(토큰마다 작은따옴표로 감싸고 작은따옴표와 역슬래시는 두 번 쓴다)를 만들고, 키, workspace, agent 범위와 검색 필터(type, topic, caseId, resolutionStatus, phase, affect, isAnchor, timeRange, superseded 포함 여부) 안에서 `content_tokens`가 일치하는 행을 400건까지 읽은 뒤 그 안에서 `ts_rank_cd` 순 상위 200건을 RRF의 `lexical` 계층(가중 `lexicalWeightFactor`)으로 더한다. 읽는 400건은 순서 없이 처음 찾은 행이므로 일치 행이 많으면 순위가 그 표본 안에서 정해진다. 전역 문서 빈도 통계는 쓰지 않으므로 다른 키의 자료가 순위에 영향을 주지 않는다. 질의 하나는 `MEMENTO_LEXICAL_TIMEOUT_MS`를 넘으면 취소되고 그 요청에서만 채널이 빠진다(`memento_lexical_channel_skipped_total{reason}`). 채널은 순위에 RRF 입력으로만 기여하며 recall 최종 점수는 바꾸지 않는다. 임베딩이 꺼진 설치에서는 다른 계층에 없는 어휘 후보만 결과 뒤에 붙는다. `content_tokens`가 NULL인 행(채우기 전의 기존 행)은 채널에서 빠지며 `scripts/backfill-content-tokens.mjs`로 채운다. 채널은 `content_tokens`의 유효한 GIN 색인(이름이 아니라 정의로 찾는다. 기본 이름 `idx_fragments_content_tokens`, `scripts/ops/online-index.mjs`가 만든다)이 있을 때만 참여하고, 열이 없거나 색인이 없거나 무효이면 참여하지 않는다(각 경고 한 번, 상태는 60초마다 다시 읽는다). 열이 있으면 저장 경로는 색인과 무관하게 토큰을 쓴다. garu-ko는 한 음절 형태소를 내지 않으므로 한 음절로만 나뉘는 낱말(예: 이어하기, 백필)은 토큰이 없어 이 채널로 찾지 못한다. 채움 비율은 `memento_lexical_tokens_coverage_ratio`와 `memento_lexical_tokens_missing`(라벨 없음)으로 본다. `off`이면 채널과 기록을 모두 끈다. `off` 동안 저장하거나 본문을 바꾼 행은 NULL이거나 이전 본문의 토큰으로 남으므로 다시 켤 때 백필을 `--restart`로 실행한다. 호출 시점에 읽는다 어휘 채널에서만 찾은 후보(다른 채널이 찾지 않은 후보)는 키워드 일치 항목을 비롯한 다른 채널 후보 뒤에서 순위와 토큰 예산을 받으므로 다른 채널의 상위 결과를 밀어내지 않고 남은 자리만 채운다. |
 | MEMENTO_LEXICAL_TIMEOUT_MS | 120 | 본문 어휘 질의 하나의 시간 상한(ms, 질의 트랜잭션의 `statement_timeout`). 넘으면 그 요청에서 어휘 채널을 빼고 `memento_lexical_channel_skipped_total{reason="timeout"}`에 센다. 10 이상 10000 이하의 정수만 받고 그 밖은 기본값이다. 호출 시점에 읽는다 |
 | MEMENTO_TOKEN_COUNTER | js | `js` 또는 `native`. `native`는 cl100k_base의 토큰 수 계산에 Node-API 모듈을 사용한다. 모듈을 쓸 수 없으면 `js`로 복귀한다. 기동 시 읽는다 |
@@ -209,7 +208,7 @@
 | MEMENTO_LINK_SUGGEST_MIN_OVERLAP | 0.4 | reflect 연결 제안의 최소 키워드 겹침(0~1). 미만이면 제안하지 않는다. 0이면 겹침이 없어도 가장 높은 후보를 제안한다 |
 | MEMENTO_LINK_SUGGEST_MIN_MARGIN | 0 | 1위와 2위 후보의 최소 점수 차이(0~1). 차이가 이보다 작으면 모호해서 제안하지 않는다. 0이면 확인하지 않는다 |
 | MEMENTO_LINK_SUGGEST_MAX | 3 | reflect 연결 제안의 그룹당 최대 개수. 0이면 제한하지 않는다 |
-| MEMENTO_MORPHEME_TOKENIZER | local | 형태소 토크나이저 경로 선택. `local`: garu-ko(한글)·natural PorterStemmer(영어)·@node-rs/jieba(중국어)·kuromoji(일본어) 로컬 CPU 분석기 사용(기본). `llm`: LLM 서브프로세스 경로(`MorphemeIndex._tokenizeViaLLM()`)로 전환. |
+| MEMENTO_MORPHEME_TOKENIZER | local | 형태소 토크나이저 경로 선택. `local`: garu-ko(한글)·내장 Porter 어간 추출(영어)·@node-rs/jieba(중국어)·kuromoji(일본어) 로컬 CPU 분석기 사용(기본). `llm`: LLM 서브프로세스 경로(`MorphemeIndex._tokenizeViaLLM()`)로 전환. |
 | MEMENTO_ENABLE_KUROMOJI | true | `false` 설정 시 kuromoji 일본어 분석기 로딩 생략. 일본어 파편이 없는 환경에서 상주 메모리 약 269MB 절감. `config/memory.js` `morphemeIndex.enableKuromoji`와 동기화됨. |
 | MEMENTO_FEEDBACK_SAMPLING | true | remember·amend·forget 성공 응답에 `feedback_sampled` 힌트를 확률적으로 동봉(`config/memory.js` `feedback.sampling.enabled`). `false` 시 힌트 부착 자체를 생략한다 |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | 분할 자식이 부모의 주어 앵커를 하나도 담지 못하면 해당 자식을 폐기(`fragmentSplit.requireSubjectAnchor`). `false` 시 주어 검사를 건너뛴다 |
@@ -281,8 +280,6 @@
 | MEMENTO_SYMBOLIC_CBR_FILTER | false | 5 | CaseRecall symbolic 필터 적용 |
 | MEMENTO_SYMBOLIC_PROACTIVE_GATE | false | 6 | ProactiveRecall polarity gate |
 | MEMENTO_SYMBOLIC_RULE_VERSION | v1 | - | 규칙 패키지 버전 식별자 (fragment_claims.rule_version 컬럼) |
-| MEMENTO_SYMBOLIC_TIMEOUT_MS | 50 | - | symbolic 평가 timeout 설정값 (ms). 현재 이 값을 읽는 처리는 없다 |
-| MEMENTO_SYMBOLIC_MAX_CANDIDATES | 32 | - | symbolic 후보 수 상한 설정값. 현재 이 값을 읽는 처리는 없다 |
 
 `api_keys.symbolic_hard_gate` 컬럼 (migration-033)으로 키 단위 hard gate 전환 가능. 기본 false. true로 설정 시 PolicyRules violations 또는 고신뢰 `sensitive.*` 탐지(`MEMENTO_SENSITIVE_SCAN`) 발생 시 저장이 거부되고 JSON-RPC **프로토콜 레벨** 에러 `-32003`으로 응답한다 (MCP 도구 에러 아님, `error.data.violations: string[]` 포함). 마스터 키(keyId=NULL) 제외. 캐시 TTL 30초. 값은 admin console 키 상세의 ACCESS POLICY 또는 `PATCH /v1/internal/model/nothing/keys/:id/policy`로 바꾸며, 변경은 이 프로세스의 캐시를 비우며, 진행 중이던 조회가 이전 값을 쓸 수 있어 늦어도 약 30초 안에 적용된다.
 
@@ -679,6 +676,7 @@ detail 규칙: 키 이름이 본문이나 비밀을 가리키면(`content`, `bod
 | EMBEDDING_BASE_URL | (없음) | `EMBEDDING_PROVIDER=custom` 시 OpenAI 호환 엔드포인트 URL |
 | EMBEDDING_MODEL | (provider 기본값) | 사용할 임베딩 모델. 생략 시 provider별 기본값 자동 적용 |
 | EMBEDDING_DIMENSIONS | (provider 기본값) | 임베딩 벡터 차원 수. DB 스키마의 vector 차원과 일치해야 한다 |
+| MEMENTO_MODEL_CACHE_DIR | (사용자 캐시) | 로컬 임베딩, 내장 재순위화, 내장 NLI가 받은 모델 파일을 두는 디렉터리. 비우면 이전 버전이 `node_modules` 안에 받아 둔 캐시를 먼저 쓰고, 없으면 `$XDG_CACHE_HOME/anchormind/models`(기본 `~/.cache/anchormind/models`)를 쓴다. 이 세 기능은 선택 설치 모듈 `@huggingface/transformers`가 있어야 동작하고, 없으면 기동할 때 설치 명령을 안내하고 그 기능만 끈다 |
 | EMBEDDING_STORAGE | vector | 임베딩 열의 저장 형식이고 `vector`(float32)와 `halfvec`(float16) 중 하나다. `halfvec`은 HNSW 색인과 저장 공간이 절반 남짓으로 줄고 검색 결과는 사실상 같다. 2000차원을 넘으면 이 값과 상관없이 `halfvec`이다. 값을 바꾸면 기동 전에 `node scripts/post-migrate-flexible-embedding-dims.js`로 열을 변환하는데, 차원이 같으면 값을 그대로 옮기므로 다시 임베딩하지 않는다. 변환하는 동안 해당 표가 잠기므로 서버를 멈추고 실행한다 |
 | MEMENTO_VECTOR_PREWARM_MINUTES | 10 | HNSW 벡터 색인을 `pg_prewarm`으로 DB 공유 버퍼에 다시 읽어 두는 주기(분). 다른 서비스와 버퍼를 함께 쓰는 DB에서 색인이 밀려나 첫 의미 검색이 느려지는 일을 막는다. 이미 버퍼에 있는 페이지는 디스크에서 읽지 않는다. `0`이면 끄고, `pg_prewarm` 확장이 없으면 한 번 경고한 뒤 꺼진다 |
 | MEMENTO_EMBEDDING_MEMORY_CACHE_SIZE | 512 | 질의 임베딩을 Redis 앞에서 프로세스 메모리에 두는 개수(LRU). 같은 질의를 되풀이하거나 같은 본문을 다시 임베딩할 때 Redis까지 가지 않는다. 한 항목은 1시간 동안 남고 1024차원 하나가 약 4KB이며, Redis가 꺼져 있어도 동작한다. `0`이면 끈다 |
@@ -1033,6 +1031,8 @@ bge-m3는 관련 결과의 유사도가 0.65~0.80에 몰려 있어, 원값 그�
 | `similarityDecay` | - | `0.85` | 보조 히트 유사도 감쇠 계수 |
 | `llmTimeoutMs` | `MEMENTO_SYNTHETIC_QUERY_TIMEOUT_MS` | `20000` | 생성 호출 타임아웃 |
 
+기본값이 꺼짐인 이유는 비용과 전송 범위다. 켜면 생성 대상 파편마다 LLM 체인을 한 번 부르고, 그때 파편 본문이 그 공급자로 간다. 100문항 골드셋 격리 모드(임베딩 `Xenova/bge-m3`)에서 켜면 Recall@1이 97%에서 99%로, MRR이 0.981에서 0.990으로 올랐다. 이 측정에서 파편 100건에 LLM을 100번 불러 질의 272개를 만들었다.
+
 두 스위치는 독립이다. 생성을 꺼도 이미 쌓인 보조 벡터는 검색에 쓰이고, 검색을 꺼도 생성은 계속된다.
 
 생성이 기본 비활성인 이유는 비용이다. 업그레이드만으로 파편 저장마다 LLM 호출이 붙으면 예고 없이 사용량이 늘어난다. 켜기 전에 대상 제한(`minImportance`, `types`)과 분당 상한(`maxCallsPerMinute`)을 함께 확인한다.
@@ -1243,7 +1243,7 @@ EMBEDDING_DIMENSIONS=1024
 
 ### 상용 API (커스텀 어댑터 필요)
 
-Cohere, Voyage AI, Mistral, Jina AI, Nomic은 OpenAI SDK와 호환되지 않거나 별도의 API 구조를 가진다. `lib/tools/embedding.js`의 `generateEmbedding` 함수를 아래 예시로 교체한다.
+Cohere, Voyage AI, Mistral, Jina AI, Nomic은 OpenAI SDK와 호환되지 않거나 별도의 API 구조를 가진다. `lib/memory/embedding/embedding.js`의 `generateEmbedding` 함수를 아래 예시로 교체한다.
 
 #### Cohere
 
@@ -1252,7 +1252,7 @@ npm install cohere-ai
 ```
 
 ```js
-// lib/tools/embedding.js — generateEmbedding 교체
+// lib/memory/embedding/embedding.js — generateEmbedding 교체
 import { CohereClient } from "cohere-ai";
 
 const cohere = new CohereClient({ token: process.env.COHERE_API_KEY });
@@ -1283,7 +1283,7 @@ EMBEDDING_DIMENSIONS=1536
 #### Voyage AI
 
 ```js
-// lib/tools/embedding.js — generateEmbedding 교체
+// lib/memory/embedding/embedding.js — generateEmbedding 교체
 export async function generateEmbedding(text) {
   const res = await fetch("https://api.voyageai.com/v1/embeddings", {
     method:  "POST",
@@ -1316,7 +1316,7 @@ EMBEDDING_DIMENSIONS=1024
 OpenAI SDK 호환이므로 `baseURL`만 교체하면 된다.
 
 ```js
-// lib/tools/embedding.js — generateEmbedding 교체
+// lib/memory/embedding/embedding.js — generateEmbedding 교체
 import OpenAI from "openai";
 
 const client = new OpenAI({
@@ -1345,7 +1345,7 @@ EMBEDDING_DIMENSIONS=1024
 무료 플랜: 100 RPM / 1M 토큰/월.
 
 ```js
-// lib/tools/embedding.js — generateEmbedding 교체
+// lib/memory/embedding/embedding.js — generateEmbedding 교체
 export async function generateEmbedding(text) {
   const res = await fetch("https://api.jina.ai/v1/embeddings", {
     method:  "POST",
@@ -1381,7 +1381,7 @@ EMBEDDING_DIMENSIONS=1024
 무료 플랜: 월 1M 토큰. OpenAI SDK 호환이므로 `baseURL` 변경으로 적용 가능하다.
 
 ```js
-// lib/tools/embedding.js — generateEmbedding 교체
+// lib/memory/embedding/embedding.js — generateEmbedding 교체
 import OpenAI from "openai";
 
 const client = new OpenAI({

@@ -21,7 +21,7 @@ import { NOT_WM_ROW } from "../lib/memory/WorkingMemorySql.js";
 import {
   generateEmbedding, prepareTextForEmbedding,
   vectorToSql, EMBEDDING_ENABLED
-} from "../lib/tools/embedding.js";
+} from "../lib/memory/embedding/embedding.js";
 
 const SCHEMA    = "agent_memory";
 const BATCH     = 10;

@@ -9,7 +9,7 @@ import assert         from "node:assert";
 
 const batchCalls = [];
 
-mock.module("../../lib/embeddings/LocalTransformersEmbedder.js", {
+mock.module("../../lib/memory/embedding/LocalTransformersEmbedder.js", {
   namedExports: {
     getLocalEmbedder: () => ({
       embed     : async () => { throw new Error("단건 embed가 호출되면 안 된다"); },
@@ -39,7 +39,7 @@ mock.module("../../lib/config.js", {
   }
 });
 
-const { generateBatchEmbeddings } = await import("../../lib/tools/embedding.js");
+const { generateBatchEmbeddings } = await import("../../lib/memory/embedding/embedding.js");
 
 test("transformers 경로는 embedBatch를 청크 단위로 호출한다", async () => {
   const texts = Array.from({ length: 70 }, (_, i) => `t${i}`);

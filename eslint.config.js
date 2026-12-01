@@ -61,11 +61,15 @@ export default [
       "max-lines"               : ["warn", { max: 800, skipBlankLines: true, skipComments: true }],
       "max-depth"               : ["warn", 5],
       "local/no-silent-catch"   : "warn",
-      "no-restricted-properties": ["warn", { object: "process", property: "env", message: "환경 변수는 lib/config.js에서 읽는다" }]
+      "no-restricted-properties": ["error", { object: "process", property: "env", message: "환경 변수는 lib/config.js에서 읽는다" }]
     }
   },
   {
-    files: ["lib/config.js", "lib/env-file.js", "config/**/*.js", "bin/**/*.js", "scripts/**/*.{js,mjs}"],
+    /**
+     * process.env를 직접 다뤄도 되는 곳: 중앙 설정 모듈, .env 적재기, CLI 진입점(.env를 읽지 않는 명령이 있어서
+     * lib/config.js를 불러오지 않는다), 스크립트, LLM CLI에 넘길 자식 환경을 고르는 cli-env.js(변수를 읽지 않고 환경을 거른다).
+     */
+    files: ["lib/config.js", "lib/env-file.js", "config/**/*.js", "bin/**/*.js", "lib/cli/**/*.js", "lib/llm/util/cli-env.js", "scripts/**/*.{js,mjs}"],
     rules: { "no-restricted-properties": "off" }
   },
   {

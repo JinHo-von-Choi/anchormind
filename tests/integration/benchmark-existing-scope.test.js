@@ -1,7 +1,7 @@
 import { after, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { teardownTestResources, assertCleanShutdown } from "../_lifecycle.js";
-import { computeContentHash } from "../../lib/tools/embedding.js";
+import { computeContentHash } from "../../lib/memory/embedding/embedding.js";
 
 const calls = [];
 let rows = [];

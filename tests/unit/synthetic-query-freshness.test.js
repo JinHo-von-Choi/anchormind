@@ -14,7 +14,7 @@ mock.module("../../lib/redis.js", { namedExports: { popFromQueue: async () => nu
 mock.module("../../lib/memory/embedding/SyntheticQueryGenerator.js", {
   namedExports: { generateQueries: async () => ({ queries: ["질문"] }), isEligible: () => true }
 });
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: { generateEmbedding: async () => [0.1], prepareTextForEmbedding: text => text, EMBEDDING_ENABLED: true }
 });
 mock.module("../../lib/tools/db.js", {

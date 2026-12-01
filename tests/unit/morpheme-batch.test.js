@@ -26,7 +26,7 @@ const batchEmbedFn   = mock.fn();
 const singleEmbedFn  = mock.fn();
 const vectorToSqlFn  = mock.fn(v => JSON.stringify(v));
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     generateBatchEmbeddings : batchEmbedFn,
     generateEmbedding       : singleEmbedFn,

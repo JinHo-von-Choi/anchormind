@@ -58,7 +58,7 @@ describe("validateToolArgs (enforce)", () => {
   it("스키마에 없는 필드를 거부한다", () => {
     process.env.MEMENTO_TOOL_ARGS_VALIDATION = "enforce";
     assert.throws(
-      () => validateToolArgs("recall", { query: "x" }),
+      () => validateToolArgs("recall", { text: "x", notInSchema: 1 }),
       (e) => e.code === -32602 && /unknown field/.test(e.message)
     );
   });

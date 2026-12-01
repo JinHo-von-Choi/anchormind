@@ -23,7 +23,7 @@ mock.module("../../lib/logger.js", {
   }
 });
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     EMBEDDING_ENABLED      : true,
     computeContentHash     : () => "hash",

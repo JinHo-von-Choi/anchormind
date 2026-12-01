@@ -23,7 +23,7 @@ mock.module("../../lib/tools/db.js", {
     }
   }
 });
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     generateEmbedding      : async () => [0],
     generateBatchEmbeddings: async texts => texts.map(() => [0]),

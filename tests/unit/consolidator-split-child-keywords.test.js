@@ -29,6 +29,7 @@ mock.module("../../lib/tools/db.js", {
 
 mock.module("../../lib/config.js", {
   namedExports: {
+    REPORT_DIR             : "docs/reports",
     /** 분할 자식이 거치는 의미 쓰기 관문과 서버 관문 의존성(ApiKeyStore)이 읽는 값 */
     writeGateEnabled       : () => true,
     provenanceEnabled      : () => true,
@@ -64,7 +65,7 @@ mock.module("../../lib/config.js", {
 });
 
 /** FragmentFactory → FragmentWriter → embedding.js 경로가 실제 config를 요구하므로 최소 대체 */
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     computeContentHash: (text) => `hash-${String(text).length}`,
     cosineSimilarity  : () => 0

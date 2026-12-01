@@ -8,6 +8,12 @@
 - `MEMENTO_PUBLIC_URL`. OAuth `issuer`, `resource`, `resource_metadata`를 요청 헤더 대신 이 origin으로 만든다.
 - 관리자 화면에 `'unsafe-inline'` 없는 `Content-Security-Policy-Report-Only`를 함께 보내고, 위반 보고를 `POST <관리 경로>/csp-report`로 받아 `memento_admin_csp_violation_total{directive}`로 센다.
 - 관측 지표 `mcp_oauth_raw_key_client_total{kind}`(키 원문 `client_id` 사용), `mcp_oauth_token_client_id_missing_total`(`client_id` 없는 코드 교환).
+- `MEMENTO_MODEL_CACHE_DIR`. 로컬 임베딩, 내장 재순위화, 내장 NLI가 받은 모델 파일 위치다. 기본은 `~/.cache/anchormind/models`이고, 이전 버전이 `node_modules` 안에 받아 둔 캐시가 있으면 그것을 먼저 쓴다.
+- `MEMENTO_REPORT_DIR`. 정리 주기의 도구 피드백 보고서 위치다(기본 `docs/reports`).
+- Docker 이미지에 `HEALTHCHECK`(`/health/ready`)와 `/data` 볼륨을 넣었다. 로그, 보고서, 모델 캐시가 `/data` 아래에 쌓인다. 로컬 모델용 `local-models` 대상을 따로 빌드한다.
+- 지표 `memento_ignored_errors_total{site}`. 응답이나 작업을 막지 않으려고 버린 오류를 위치별로 센다. 내용은 debug 로그로 남는다.
+- 도구 인자 별칭: recall `query`(`text`), forget `fragment_id`와 `fragmentId`(`id`), tool_feedback `searchEventId`(`search_event_id`). 원래 이름을 함께 주면 원래 이름을 쓴다.
+- 처리를 지운 환경 변수(`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`)가 남아 있으면 기동 경고를 낸다. `MEMENTO_CONFIG_STRICT=true`면 기동을 멈춘다.
 
 ### Changed
 
@@ -21,12 +27,21 @@
 - `batch_status`는 다른 키가 만든 작업을 없는 작업으로 답하고, 작업 id는 난수 UUID로 만든다.
 - `GET /mcp`도 키 상태를 다시 확인해 폐기·만료·허용 대역 밖 키의 세션을 닫는다.
 - `dotenv`와 `node-fetch` 의존성을 지웠다. `.env`는 Node `util.parseEnv`로 읽으며, `DOTENV_CONFIG_PATH`와 이미 설정된 변수를 덮어쓰지 않는 규칙은 그대로다.
+- `@huggingface/transformers`를 선택 설치(optional peer)로 옮겼다. 기본 설치에 `onnxruntime-node`가 들어가지 않아 `node_modules`가 707MB(155개 패키지)에서 148MB(69개 패키지)로, 표준 Docker 이미지가 2.17GB에서 553MB로 줄었다. 모듈이 없으면 로컬 임베딩, 내장 재순위화, 내장 NLI는 기동 로그에 설치 명령을 남기고 꺼진다.
+- `natural` 의존성을 지우고 같은 규칙의 Porter 어간 추출을 내장했다. 영어가 든 파편 30,146건으로 대조해 토큰이 모두 같았으므로 색인을 다시 만들 필요가 없다.
+- LLM CLI(gemini, codex, qwen, agy, copilot, opencode)의 설치 확인이 서버를 멈추지 않는 비동기 호출로 바뀌었고, 결과를 5분 동안만 캐시한다. 서버를 띄운 뒤 설치한 CLI도 5분 안에 쓰인다.
+- 관리 콘솔 로그 통계는 오늘 로그에서 지난 요청 뒤에 늘어난 부분만 읽는다. 로그가 교체되면 처음부터 다시 센다.
+- `MIN_COMPRESS_SIZE`, `COMPRESSION_LEVEL`(0~9), `EPISODE_CONTINUITY_CACHE_TTL_MS`, `EVALUATOR_MAX_QUEUE`, `BATCH_REMEMBER_MAX_TOTAL_CHARS`, `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN`, `MEMENTO_RECALL_MIN_SIM_FLOOR`도 숫자가 아니거나 범위 밖이면 기본값을 쓰고 기동 로그에 기록한다.
+- 임베딩 모듈을 `lib/memory/embedding/`으로 옮겼다(`lib/tools/embedding.js`, `lib/embeddings/*`). 옛 경로는 9.0.0까지 같은 내용을 다시 내보낸다.
 
 ### Upgrade
 
 - 리버스 프록시 뒤에서 `TRUST_PROXY_HOPS` 없이 운용하던 설치는 모든 클라이언트가 프록시 주소로 보인다. `MEMENTO_TRUSTED_PROXIES`에 프록시 주소를 넣는다. `TRUST_PROXY_HOPS`만 쓰는 설치도 같은 값을 넣으면 직접 접속한 요청의 주소 위조를 막는다.
 - 무인증 서버를 컨테이너나 다른 인터페이스에서 열던 설치는 `MEMENTO_BIND_HOST=0.0.0.0`을 적는다.
 - 이전 기본값이 필요하면 `MEMENTO_REMEMBER_ATOMIC=false`, `MEMENTO_ADMIN_AUTH_BACKOFF=off`, `MEMENTO_FRAME_OPTIONS=off`를 적는다.
+- 로컬 임베딩(`EMBEDDING_PROVIDER=transformers`), 내장 재순위화(`MEMENTO_RERANKER_ENABLED=true`), 내장 NLI(`NLI_SERVICE_URL` 미설정)를 쓰던 설치는 `npm install @huggingface/transformers`를 실행한다. 전역 설치는 `npm install -g @huggingface/transformers`다. Docker는 `--target local-models`로 빌드한다. 내장 NLI는 이전에 기본으로 켜져 있었으므로, 설치하지 않으면 모순 탐지가 NLI 단계 없이 동작한다.
+- Docker에서 `/app/logs`나 `/home/node/.cache/huggingface`에 볼륨을 붙이던 설치는 `/data`에 붙인다.
+- `.env`에서 `MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`를 지운다.
 
 ## [8.3.0] - 2026-11-28
 

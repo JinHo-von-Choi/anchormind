@@ -132,7 +132,11 @@ server.js  (HTTP server)
             |   +-- EmbeddingWorker.js    Redis queue-based async embedding worker (EventEmitter)
             |   +-- EmbeddingCache.js     Query embedding Redis cache (emb:q:{sha256 first 16 chars} key, 1-hour TTL, fault-isolated)
             |   +-- MorphemeIndex.js      Morpheme-based L3 fallback index
-            |   +-- MorphemeTokenizer.js  Local CPU morpheme analyzer. Splits Unicode script runs then routes per language: Korean garu-ko (filterHangulMorphemes strips particles/endings/single-syllable tokens), English natural PorterStemmer, Chinese @node-rs/jieba, Japanese kuromoji (skipped when enableKuromoji=false). MorphemeIndex.tokenize() delegates to it, replacing the LLM subprocess on the default path (MEMENTO_MORPHEME_TOKENIZER=local). Benchmark: 1.06ms/call, resident RSS +28.9MB.
+            |   +-- embedding.js  Embedding generation (OpenAI-compatible API or local transformers). The old path lib/tools/embedding.js re-exports it until 9.0.0.
+            |   +-- LocalTransformersEmbedder.js  Local transformers embedder
+            |   +-- transformers-runtime.js  Loads @huggingface/transformers (optional install) and sets the model cache path (MEMENTO_MODEL_CACHE_DIR)
+            |   +-- porter-stemmer.js  English Porter stemmer
+            |   +-- MorphemeTokenizer.js  Local CPU morpheme analyzer. Splits Unicode script runs then routes per language: Korean garu-ko (filterHangulMorphemes strips particles/endings/single-syllable tokens), English Porter stemmer (porter-stemmer.js), Chinese @node-rs/jieba, Japanese kuromoji (skipped when enableKuromoji=false). MorphemeIndex.tokenize() delegates to it, replacing the LLM subprocess on the default path (MEMENTO_MORPHEME_TOKENIZER=local). Benchmark: 1.06ms/call, resident RSS +28.9MB.
             |   +-- LexicalTokens.js      Tokenization of the content lexical channel (MorphemeTokenizer tokens lowercased, ending fragments removed) and the tsquery generator (single-quote wrapping, OR join)
             +-- signals/                  Signal layer modules
             |   +-- SpreadingActivation.js Async activation propagation based on contextText (ACT-R model, keywords GIN seed -> 1-hop graph spread, 10-min TTL cache)
@@ -331,7 +335,6 @@ lib/tools/
 +-- tool-error.js Converts error text in tool responses. Intended business errors pass through, driver/OS/runtime errors become fixed text, and storage CHECK constraint violations become an `INVALID_ARGUMENT` message naming the parameter and allowed values
 +-- db.js        PostgreSQL connection pool, agent session variable query helper (not exposed via MCP). getPrimaryPool(), getBatchPool(), queryWithAgentVector(). With `opts.lock` it runs the lock statement first in the same transaction and then the write statement with the locked ids as $1
 +-- lock-retry.js Re-runs transactions that ended in a deadlock (40P01) or lock timeout (55P03) (`MEMENTO_DB_LOCK_RETRY_MAX`), and the `memento_db_deadlock_retries_total` and `memento_db_write_failures_total` metrics
-+-- embedding.js OpenAI text embedding generation
 +-- stats.js     Access statistics collection and storage
 +-- pool-gate.js Caps background use of the primary pool
 +-- serverTime.js Server time helper
@@ -1366,9 +1369,9 @@ ModeRegistry.resolve(mode)
 
 ### LocalTransformersEmbedder
 
-`lib/embeddings/normalize.js` is a leaf module holding L2 normalization (`normalizeL2`), shared by `lib/tools/embedding.js` and `LocalTransformersEmbedder`. `lib/tools/embedding.js` re-exports `normalizeL2`.
+`lib/memory/embedding/normalize.js` is a leaf module holding L2 normalization (`normalizeL2`), shared by `lib/memory/embedding/embedding.js` and `LocalTransformersEmbedder`. `lib/memory/embedding/embedding.js` re-exports `normalizeL2`.
 
-`lib/embeddings/LocalTransformersEmbedder.js`. Local embedding generator using the `@huggingface/transformers` library. The `getLocalEmbedder(modelId, dimensions)` factory returns a singleton instance per modelId.
+`lib/memory/embedding/LocalTransformersEmbedder.js`. Local embedding generator using the `@huggingface/transformers` library. The `getLocalEmbedder(modelId, dimensions)` factory returns a singleton instance per modelId.
 
 - Activated via `EMBEDDING_PROVIDER=transformers` environment variable
 - Default model: `Xenova/multilingual-e5-small` (384 dimensions, Q8 quantized, ~60MB)
@@ -1390,7 +1393,7 @@ LocalTransformersEmbedder.embed(text) / embedBatch(texts)
     +-- L2 normalize -> number[] / number[][] conversion
 ```
 
-`generateBatchEmbeddings` in `lib/tools/embedding.js` calls `embedBatch` in `batchSize` chunks when the transformers provider is active.
+`generateBatchEmbeddings` in `lib/memory/embedding/embedding.js` calls `embedBatch` in `batchSize` chunks when the transformers provider is active.
 
 For detailed migration steps, see [docs/embedding-local.md](embedding-local.md).
 
@@ -1587,7 +1590,7 @@ Related code: `lib/memory/embedding/EmbeddingWorker.js` -- `_embedMany`, `_embed
 
 `RememberPostProcessor` registers morphemes asynchronously in fire-and-forget fashion. On completion it sets `fragments.morpheme_indexed = true`.
 
-Morpheme extraction is done by `MorphemeTokenizer.tokenize()` (default `MEMENTO_MORPHEME_TOKENIZER=local`). It splits Unicode script runs and routes each to a language-specific analyzer: Korean garu-ko (`filterHangulMorphemes` removes particles, endings and single syllables), English natural PorterStemmer, Chinese @node-rs/jieba, Japanese kuromoji (skipped when `MEMENTO_ENABLE_KUROMOJI=false`). Setting `MEMENTO_MORPHEME_TOKENIZER=llm` switches to the `_tokenizeViaLLM()` path.
+Morpheme extraction is done by `MorphemeTokenizer.tokenize()` (default `MEMENTO_MORPHEME_TOKENIZER=local`). It splits Unicode script runs and routes each to a language-specific analyzer: Korean garu-ko (`filterHangulMorphemes` removes particles, endings and single syllables), English Porter stemmer (porter-stemmer.js), Chinese @node-rs/jieba, Japanese kuromoji (skipped when `MEMENTO_ENABLE_KUROMOJI=false`). Setting `MEMENTO_MORPHEME_TOKENIZER=llm` switches to the `_tokenizeViaLLM()` path.
 
 `getOrRegisterEmbeddings` handles all missing morphemes with one `generateBatchEmbeddings` call plus one multi-row INSERT (`ON CONFLICT DO NOTHING`). Chunks: 200 items or 256KB accumulated, whichever is reached first. On batch failure, the problem items are isolated with the `_parseBadIndexes` regex and the rest retried; errors without an index take the single-row `_fallbackSingleRegister` path.
 

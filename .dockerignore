@@ -12,6 +12,8 @@ native/tokenizers.node
 # 환경 변수 / 시크릿
 .env
 .env.*
+!.env.example
+!.env.example.minimal
 
 # 로그 / 런타임 산출물
 *.log

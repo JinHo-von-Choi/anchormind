@@ -29,7 +29,7 @@ mock.module("../../lib/memory/processors/EpisodeContinuityService.js", {
 const { ReflectProcessor }   = await import("../../lib/memory/processors/ReflectProcessor.js");
 const { SessionLinker }      = await import("../../lib/memory/link/SessionLinker.js");
 const { FragmentFactory }    = await import("../../lib/memory/write/FragmentFactory.js");
-const { computeContentHash } = await import("../../lib/tools/embedding.js");
+const { computeContentHash } = await import("../../lib/memory/embedding/embedding.js");
 const { teardownTestResources, assertCleanShutdown } = await import("../_lifecycle.js");
 
 after(async () => {

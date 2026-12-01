@@ -28,6 +28,7 @@ mock.module("../../lib/tools/db.js", {
 
 mock.module("../../lib/config.js", {
   namedExports: {
+    REPORT_DIR             : "docs/reports",
     /** 분할 자식이 거치는 의미 쓰기 관문과 서버 관문 의존성(ApiKeyStore)이 읽는 값 */
     writeGateEnabled       : () => true,
     provenanceEnabled      : () => true,
@@ -61,7 +62,7 @@ mock.module("../../lib/config.js", {
   }
 });
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     computeContentHash: (text) => `hash-${String(text).length}`,
     cosineSimilarity  : () => 0

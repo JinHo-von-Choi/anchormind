@@ -16,7 +16,7 @@ AnchorMind 서버는 AI 에이전트의 세션 간 장기 기억을 파편(Fragm
 - `tool_reflect` 응답에 `_meta.link_suggestions[]`가 포함된다. 이 목록은 schema-fit gate를 통과하지 못해 자동 링크되지 않은 연결 후보다. 키워드 겹침이 기준(기본 0.4) 이상인 후보만 그룹당 최대 3개 실리고, 항목의 `meta.score`는 확률이 아니다. 오류–결정 후보(`caused_by`)는 `meta.relationHint`의 `fromId`, `toId`, `relationType`(오류에서 해결책으로 가는 `resolved_by`)으로 건다. 절차–오류 후보는 후보 그대로(오류에서 절차로 가는 `resolved_by`) 건다. 힌트가 있어도 두 파편의 내용을 읽고 실제로 해결하는지 확인한 뒤 건다. 후보가 없으면 빈 배열이다. LLM은 두 파편의 내용을 읽고 정당한 관계로 판단되는 항목만 `link(fromId, toId, relationType=...)` 도구로 명시 호출한다.
 - recall/context 응답에서 `_meta.serverTime.display_kst` 또는 `_meta.serverTime.iso`로 현재 시점을 재확인하고 파편의 `created_at`·`age_days`와 대조하여 stale 여부를 판단한다. 응답 메타에 명시된 서버 시각이 자체 추정 시각과 다르면 서버 시각이 정답이다.
 - 긴 파편 자동 분할(`splitLongFragments`)은 자식 파편에 본문 기반 keywords를 부여하므로 분할된 내용도 키워드 검색으로 회수된다. 자식 합집합이 원문의 수치 앵커(날짜·금액·비율)를 모두 담지 못하면 분할을 중단하고 원문을 그대로 유지하며, 자식이 남아 있는 원문은 GC 물리 삭제 대상에서 제외된다.
-- 저장소 접근은 `lib/tools/db.js`의 `getPrimaryPool`, `queryWithAgentVector`가 맡는다. `MEMENTO_STORAGE` 환경변수는 저장소 백엔드 이름이며 동작에 영향을 주지 않는다.
+- 저장소 접근은 `lib/tools/db.js`의 `getPrimaryPool`, `queryWithAgentVector`가 맡는다.
 - 검색 레이어는 `lib/memory/read/SearchScope.js`를 통해 `(workspace, caseId, resolutionStatus, phase, affect, type, topic, isAnchor, keyId)` scope를 처음부터 정합 적용한다.
 - 실제 로직은 `lib/memory/processors/` 4개 클래스(MemoryRememberer·MemoryRecaller·MemoryReflector·MemoryLinker)와 `lib/memory/` 하위 6개 서브디렉토리(`read/`, `write/`, `link/`, `consolidate/`, `embedding/`, `signals/`)로 구성된다.
 
@@ -431,7 +431,6 @@ Symbolic Verification Layer는 확률론적 검색 파이프라인 위에 추가
 | `MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET` | number | `1000` | context가 한 번에 주입하는 앵커 본문의 토큰 예산. 넘으면 응답 `budget.anchor.exceeded=true`와 내릴 후보를 싣는다. `0`이면 판정하지 않는다. |
 | `MEMENTO_ANCHOR_TOKEN_BUDGET_MODE` | string | `warn` | 예산을 넘기는 새 앵커 지정의 처리. `warn`은 `anchorContextBudgetExceeded` 경고와 내릴 후보를 싣고, `reject`는 앵커 지정을 거둬 일반 파편으로 저장하며, `off`는 판정하지 않는다. |
 | `MEMENTO_CASE_BACKPROP_ENABLED` | boolean | `false` | `true` 시 case verification 이벤트마다 증거 파편 importance를 자동 역전파(CaseRewardBackprop). 비활성 시 no-op. |
-| `MEMENTO_STORAGE` | string | `pgvector` | 저장소 백엔드 이름. 현재 `pgvector` 하나이며 이 값은 동작에 영향을 주지 않는다. |
 | `MIGRATION_LINT_FROM` | string | (없음) | `npm run lint:migrations` cutoff override. 지정 마이그레이션 번호 이후만 검사. |
 | `TRUST_PROXY_HOPS` | number | (없음) | 신뢰하는 리버스 프록시 hop 수. 미설정 시 `X-Forwarded-For` 첫 항목, `0`이면 소켓 주소, N이면 체인 오른쪽에서 N번째 항목을 클라이언트 주소로 쓴다. |
 | `MEMENTO_CORS_MODE` | string | `observe` | `ALLOWED_ORIGINS` 미설정 시 교차 출처 응답 방식(`observe`, `reflect`, `allowlist`). |

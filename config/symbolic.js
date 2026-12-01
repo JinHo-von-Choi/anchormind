@@ -13,11 +13,6 @@ const parseBool = (v, def = false) => {
   return String(v).toLowerCase() === 'true';
 };
 
-const parseInt10 = (v, def) => {
-  const n = parseInt(v, 10);
-  return Number.isFinite(n) ? n : def;
-};
-
 /**
  * SYMBOLIC_CONFIG
  *
@@ -31,8 +26,6 @@ const parseInt10 = (v, def) => {
  * proactiveGate     : ProactiveRecall polarity gate
  * shadow            : shadow mode - symbolic 결과를 기록만 하고 미적용
  * ruleVersion       : 규칙 패키지 버전 식별자 (fragment_claims.rule_version 컬럼에 기록)
- * timeoutMs         : MEMENTO_SYMBOLIC_TIMEOUT_MS 설정값 (ms). 현재 이 값을 읽는 처리는 없다
- * maxCandidates     : MEMENTO_SYMBOLIC_MAX_CANDIDATES 설정값. 현재 이 값을 읽는 처리는 없다
  */
 export const SYMBOLIC_CONFIG = Object.freeze({
   enabled         : parseBool(process.env.MEMENTO_SYMBOLIC_ENABLED, false),
@@ -45,6 +38,4 @@ export const SYMBOLIC_CONFIG = Object.freeze({
   proactiveGate   : parseBool(process.env.MEMENTO_SYMBOLIC_PROACTIVE_GATE, false),
   shadow          : parseBool(process.env.MEMENTO_SYMBOLIC_SHADOW, false),
   ruleVersion     : process.env.MEMENTO_SYMBOLIC_RULE_VERSION || 'v1',
-  timeoutMs       : parseInt10(process.env.MEMENTO_SYMBOLIC_TIMEOUT_MS, 50),
-  maxCandidates   : parseInt10(process.env.MEMENTO_SYMBOLIC_MAX_CANDIDATES, 32),
 });

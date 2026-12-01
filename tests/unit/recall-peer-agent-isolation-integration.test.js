@@ -144,7 +144,7 @@ mock.module("../../lib/tools/db.js", {
   }
 });
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     EMBEDDING_ENABLED      : false,
     computeContentHash     : () => "hash",

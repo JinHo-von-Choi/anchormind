@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeL2 } from "../../lib/tools/embedding.js";
+import { normalizeL2 } from "../../lib/memory/embedding/embedding.js";
 
 describe("normalizeL2", () => {
     test("단위 벡터는 정규화 후 동일해야 한다", () => {

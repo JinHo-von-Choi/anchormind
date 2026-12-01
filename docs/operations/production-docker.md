@@ -9,7 +9,17 @@
 저장소의 `docker-compose.dev.yml`·`docker-compose.test.yml`은 개발·테스트 전용으로
 restart 정책이 없다. 프로덕션은 아래 예시를 프로젝트 외부 경로에 복사해 사용한다.
 
-이미지는 `node` 사용자로 실행된다. 볼륨을 마운트할 때는 이 사용자가 쓸 수 있는 경로(`/app/logs`, `/home/node/.cache` 등)를 쓴다.
+이미지는 `node` 사용자로 실행된다. 로그(`LOG_DIR=/data/logs`), 정리 보고서(`MEMENTO_REPORT_DIR=/data/reports`), 로컬 모델 캐시(`MEMENTO_MODEL_CACHE_DIR=/data/models`)는 모두 `/data` 볼륨에 쓴다. 컨테이너를 다시 만들어도 이 볼륨을 붙이면 로그와 모델이 남는다.
+
+이미지 대상은 셋이다.
+
+| 대상 | 용도 |
+|-|-|
+| `standard`(기본) | 외부 임베딩 API를 쓰는 설치. 로컬 모델 실행 모듈이 없다 |
+| `native` | `standard`에 Rust 토크나이저 모듈을 더한다 |
+| `local-models` | 로컬 임베딩, 내장 재순위화, 내장 NLI용. `onnxruntime-node`가 glibc 바이너리만 제공해서 Debian 기반이다 |
+
+이미지에는 `HEALTHCHECK`가 들어 있다. 30초마다 `/health/ready`(주 DB 응답 여부)를 부르고, 기동 뒤 60초(`local-models`는 300초) 동안은 실패를 세지 않는다.
 
 ## Compose 예시
 
@@ -72,11 +82,10 @@ services:
     environment:
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
-      HF_HOME: /home/node/.cache/huggingface
     ports:
       - "127.0.0.1:57332:57332"   # 외부 노출은 리버스 프록시 뒤에서만
     volumes:
-      - hf_cache:/home/node/.cache/huggingface   # 로컬 임베딩 모델 재다운로드 방지
+      - app_data:/data   # 로그, 보고서, 로컬 모델 캐시
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,14 +93,14 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    # 이미지(node:24-alpine)에 curl이 없어 node로 검사한다.
+    # 이미지의 HEALTHCHECK는 DB만 본다. Redis 단절까지 걸러 내려면 /health의 status 값을 확인하는 검사로 덮어쓴다.
     # /health는 Redis 단절 시 degraded 상태로도 HTTP 200을 반환하므로 status 값을 파싱해야 한다.
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:57332/health').then(r=>r.json()).then(j=>process.exit(j.status==='healthy'?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 10s
       retries: 8
-      start_period: 300s   # 최초 기동 시 로컬 임베딩 모델 다운로드(수 분)를 견딘다
+      start_period: 300s   # local-models 이미지의 첫 모델 다운로드(수 분)를 견딘다. standard는 60s로 충분하다
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -99,7 +108,7 @@ services:
 volumes:
   pgdata:
   redisdata:
-  hf_cache:
+  app_data:
 ```
 
 구성 원칙:

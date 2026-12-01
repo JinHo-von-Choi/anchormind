@@ -29,7 +29,7 @@ mock.module("@huggingface/transformers", {
   }
 });
 
-const { LocalTransformersEmbedder } = await import("../../lib/embeddings/LocalTransformersEmbedder.js");
+const { LocalTransformersEmbedder } = await import("../../lib/memory/embedding/LocalTransformersEmbedder.js");
 
 test("동시 init 2건이 pipeline()을 1회만 실행한다", async () => {
   pipelineCalls  = 0;

@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const SRC = readFileSync(
-  fileURLToPath(new URL("../../lib/tools/embedding.js", import.meta.url)),
+  fileURLToPath(new URL("../../lib/memory/embedding/embedding.js", import.meta.url)),
   "utf8"
 );
 

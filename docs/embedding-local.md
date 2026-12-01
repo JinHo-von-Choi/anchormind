@@ -14,7 +14,13 @@
 - 인터넷 접속이 차단된 네트워크 격리 환경 (초기 모델 다운로드 후 오프라인 동작 가능)
 - 메모리 내용이 외부 API 서버에 전송되지 않아야 하는 개인정보 보호 요건
 
-Reranker 및 NLIClassifier와 동일한 transformers.js ONNX 스택을 재사용하므로 추가 의존성 설치가 불필요하다.
+Reranker 및 NLIClassifier와 같은 transformers.js ONNX 스택을 쓴다. 이 스택(`@huggingface/transformers`와 `onnxruntime-node`)은 선택 설치라 기본 설치에는 없다. 서버를 설치한 위치에서 아래 명령으로 넣는다. 전역 설치라면 `-g`를 붙인다. Docker는 `local-models` 이미지에 들어 있다.
+
+```
+npm install @huggingface/transformers
+```
+
+모듈이 없는데 `EMBEDDING_PROVIDER=transformers`로 띄우면 기동 로그에 이 명령을 안내하고 임베딩과 벡터 검색만 끈다. 받은 모델 파일은 `MEMENTO_MODEL_CACHE_DIR`(기본 `~/.cache/anchormind/models`)에 남는다.
 
 ---
 

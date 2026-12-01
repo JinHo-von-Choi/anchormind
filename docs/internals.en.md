@@ -315,7 +315,7 @@ Caches query text embedding vectors in Redis within `FragmentSearch._searchL3()`
 
 ---
 
-## Embedding Call Hardening (`lib/tools/embedding.js`)
+## Embedding Call Hardening (`lib/memory/embedding/embedding.js`)
 
 Both `generateEmbedding` and `generateBatchEmbeddings` wrap external embedding API calls with two layers.
 
@@ -803,7 +803,7 @@ Redis key TTL is synchronized with session TTL (default 30-day sliding). When Re
 
 ## Local transformers Embedding Pipeline Internals
 
-When `EMBEDDING_PROVIDER=transformers` is set, `lib/embeddings/LocalTransformersEmbedder.js` handles embedding generation.
+When `EMBEDDING_PROVIDER=transformers` is set, `lib/memory/embedding/LocalTransformersEmbedder.js` handles embedding generation.
 
 **Initialization flow:**
 
@@ -826,7 +826,7 @@ const output = await this._pipeline(text, { pooling: "mean", normalize: true });
 
 **Init in-flight deduplication and inference serialization:** Overlapping `init()` calls share the same `_initPromise`, preventing duplicate pipeline loads. Because the ONNX pipeline is a single instance, `_enqueue(job)` serializes `embed`/`embedBatch` calls into a FIFO chain. A failing job does not break the chain; the caller still receives the original result.
 
-**embedBatch batch inference:** `embedBatch(texts)` passes an array of inputs to the pipeline in a single inference call. If the output supports `tolist()`, it is used to split per-text vectors; otherwise `_chunkFlat` falls back to evenly slicing the flat array by text count. `generateBatchEmbeddings` in `lib/tools/embedding.js` calls this `embedBatch` in `batchSize` chunks when the transformers provider is active.
+**embedBatch batch inference:** `embedBatch(texts)` passes an array of inputs to the pipeline in a single inference call. If the output supports `tolist()`, it is used to split per-text vectors; otherwise `_chunkFlat` falls back to evenly slicing the flat array by text count. `generateBatchEmbeddings` in `lib/memory/embedding/embedding.js` calls this `embedBatch` in `batchSize` chunks when the transformers provider is active.
 
 **Shared runtime with Reranker/NLIClassifier:** All three modules use `@huggingface/transformers` but load different pipeline tasks (`feature-extraction` / `text-ranking` / `zero-shot-classification`). The ONNX Runtime instance is shared within the process, so additional memory overhead is minimal.
 
@@ -844,7 +844,7 @@ const output = await this._pipeline(text, { pooling: "mean", normalize: true });
 
 ## Storage Access
 
-Storage access is handled by `getPrimaryPool` and `queryWithAgentVector` in `lib/tools/db.js`. `getPrimaryPool()` returns the primary connection pool, and `queryWithAgentVector(agentId, sql, params, opts)` runs a query with vector type support after setting `SET LOCAL app.current_agent_id`. `withTransaction(pool, fn)` runs the `fn(client)` callback wrapped in BEGIN/COMMIT/ROLLBACK. `MEMENTO_STORAGE` is the storage backend name; it is currently `pgvector` only and does not affect behavior.
+Storage access is handled by `getPrimaryPool` and `queryWithAgentVector` in `lib/tools/db.js`. `getPrimaryPool()` returns the primary connection pool, and `queryWithAgentVector(agentId, sql, params, opts)` runs a query with vector type support after setting `SET LOCAL app.current_agent_id`. `withTransaction(pool, fn)` runs the `fn(client)` callback wrapped in BEGIN/COMMIT/ROLLBACK.
 
 ---
 

@@ -23,7 +23,7 @@ mock.module("../../lib/tools/db.js", {
     }
   }
 });
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: { vectorToSql: value => JSON.stringify(value), computeContentHash: value => value }
 });
 mock.module("../../lib/logger.js", {

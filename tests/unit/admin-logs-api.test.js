@@ -243,8 +243,8 @@ describe("Admin Log Viewer API", () => {
   });
 
   describe("GET /logs/stats", () => {
-    it("returns today counts object with expected keys", () => {
-      const result = readLogStats(tmpLogDir);
+    it("returns today counts object with expected keys", async () => {
+      const result = await readLogStats(tmpLogDir);
       assert.ok(typeof result.today === "object");
       assert.ok("info" in result.today);
       assert.ok("warn" in result.today);
@@ -252,16 +252,16 @@ describe("Admin Log Viewer API", () => {
       assert.ok("debug" in result.today);
     });
 
-    it("counts today log levels correctly", () => {
-      const result = readLogStats(tmpLogDir);
+    it("counts today log levels correctly", async () => {
+      const result = await readLogStats(tmpLogDir);
       assert.equal(result.today.info, 2);
       assert.equal(result.today.warn, 1);
       assert.equal(result.today.error, 1);
       assert.equal(result.today.debug, 1);
     });
 
-    it("returns recent errors from error log", () => {
-      const result = readLogStats(tmpLogDir);
+    it("returns recent errors from error log", async () => {
+      const result = await readLogStats(tmpLogDir);
       assert.ok(Array.isArray(result.recentErrors));
       assert.ok(result.recentErrors.length >= 1);
       for (const e of result.recentErrors) {
@@ -270,19 +270,19 @@ describe("Admin Log Viewer API", () => {
       }
     });
 
-    it("returns file count and size", () => {
-      const result = readLogStats(tmpLogDir);
+    it("returns file count and size", async () => {
+      const result = await readLogStats(tmpLogDir);
       assert.equal(result.fileCount, 3);
       assert.ok(result.totalSizeBytes > 0);
     });
 
-    it("returns oldest and newest dates", () => {
-      const result = readLogStats(tmpLogDir);
+    it("returns oldest and newest dates", async () => {
+      const result = await readLogStats(tmpLogDir);
       assert.equal(result.oldestFile, "2026-03-20");
       assert.equal(result.newestFile, today);
     });
 
-    it("reads the file named by the server's local date, not the UTC date", () => {
+    it("reads the file named by the server's local date, not the UTC date", async () => {
       const dir    = fs.mkdtempSync(path.join(os.tmpdir(), "memento-log-tz-"));
       const prevTz = process.env.TZ;
       try {
@@ -291,11 +291,30 @@ describe("Admin Log Viewer API", () => {
         fs.writeFileSync(path.join(dir, "error-2026-11-21.log"), "2026-11-21 05:00:01 [error]: today failed\n");
         process.env.TZ = "Asia/Seoul";
         /** UTC로는 11월 20일 20시, 서울로는 11월 21일 5시 */
-        const result = readLogStats(dir, new Date("2026-11-20T20:00:00Z"));
+        const result = await readLogStats(dir, new Date("2026-11-20T20:00:00Z"));
         assert.deepEqual(result.today, { info: 0, warn: 1, error: 0, debug: 0 });
         assert.deepEqual(result.recentErrors.map(e => e.message), ["today failed"]);
       } finally {
         if (prevTz === undefined) delete process.env.TZ; else process.env.TZ = prevTz;
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("adds only appended lines, and recounts a file replaced by rotation", async () => {
+      const dir  = fs.mkdtempSync(path.join(os.tmpdir(), "memento-log-inc-"));
+      const now  = new Date(2026, 10, 21, 12);
+      const file = path.join(dir, "combined-2026-11-21.log");
+      try {
+        fs.writeFileSync(file, "2026-11-21 10:00:00 [info]: a\n2026-11-21 10:00:01 [warn]: b\n");
+        assert.deepEqual((await readLogStats(dir, now)).today, { info: 1, warn: 1, error: 0, debug: 0 });
+        fs.appendFileSync(file, "2026-11-21 10:00:02 [info]: c\n2026-11-21 10:00:03 [er");
+        assert.deepEqual((await readLogStats(dir, now)).today, { info: 2, warn: 1, error: 0, debug: 0 });
+        fs.appendFileSync(file, "ror]: d\n");
+        assert.deepEqual((await readLogStats(dir, now)).today, { info: 2, warn: 1, error: 1, debug: 0 });
+        fs.rmSync(file);
+        fs.writeFileSync(file, "2026-11-21 11:00:00 [debug]: e\n");
+        assert.deepEqual((await readLogStats(dir, now)).today, { info: 0, warn: 0, error: 0, debug: 1 });
+      } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     });

@@ -23,7 +23,7 @@ import http from "http";
 import { resolveClientIp, applyBaseResponseHeaders, recommendedSettingsGap } from "./lib/http/helpers.js";
 
 /** 설정 */
-import { PORT, BIND_HOST, ACCESS_KEY, AUTH_DISABLED, REJECT_NONAPIKEY_OAUTH, REDIS_ENABLED, wmPgFallbackEnabled, SESSION_TTL_MS, LOG_DIR, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, detectPgvectorSchema, PGVECTOR_SCHEMA, ENABLE_OPENAPI, SHUTDOWN_DEADLINE_MS, envInt, CONFIG_STRICT, DB_REQUIRE_RLS, getConfigIssues } from "./lib/config.js";
+import { PORT, BIND_HOST, ACCESS_KEY, AUTH_DISABLED, REJECT_NONAPIKEY_OAUTH, REDIS_ENABLED, wmPgFallbackEnabled, SESSION_TTL_MS, LOG_DIR, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, detectPgvectorSchema, PGVECTOR_SCHEMA, ENABLE_OPENAPI, SHUTDOWN_DEADLINE_MS, envInt, CONFIG_STRICT, DB_REQUIRE_RLS, getConfigIssues, EMBEDDING_PROVIDER, TRANSFORMERS_INSTALLED } from "./lib/config.js";
 import { MEMORY_CONFIG }          from "./config/memory.js";
 import { validateMemoryConfig }   from "./config/validate-memory-config.js";
 import { currentSwitchLine }      from "./config/switches.js";
@@ -100,6 +100,7 @@ import {
   applyCorsOrigin,
   setWorkerRefs
 } from "./lib/http-handlers.js";
+import { noteIgnoredError } from "./lib/ignored-errors.js";
 
 /** Rate Limiter 인스턴스 (IP/API 키 이중 제한) */
 const rateLimiter = new DualRateLimiter({
@@ -354,6 +355,11 @@ if (ACCESS_KEY && !REJECT_NONAPIKEY_OAUTH) {
 
 validateMemoryConfig(MEMORY_CONFIG);
 
+if (EMBEDDING_PROVIDER === "transformers" && !TRANSFORMERS_INSTALLED) {
+  logWarn("[Startup] EMBEDDING_PROVIDER=transformers needs @huggingface/transformers, which is not installed. " +
+    "Embedding and vector search are off. Run `npm install @huggingface/transformers` to turn them on.");
+}
+
 /**
  * 환경 변수 값 문제를 한 번에 기록한다. MEMENTO_CONFIG_STRICT=true면 기동을 멈춘다.
  * 이 시점 뒤에 처음 읽히는 변수(요청 경로)의 문제는 처음 읽힐 때 목록에 들어간다.
@@ -361,7 +367,9 @@ validateMemoryConfig(MEMORY_CONFIG);
 const configIssues = getConfigIssues();
 if (configIssues.length > 0) {
   const detail = configIssues
-    .map(i => `${i.name}="${i.value}" ${i.problem}, using ${i.usedDefault ? "default " : ""}${i.used}`)
+    .map(i => i.problem === "removed"
+      ? `${i.name} is no longer read (remove it from .env)`
+      : `${i.name}="${i.value}" ${i.problem}, using ${i.usedDefault ? "default " : ""}${i.used}`)
     .join("; ");
   logWarn(`[Startup] 환경 변수 값 ${configIssues.length}건이 기대와 다르다: ${detail}`);
   if (CONFIG_STRICT) {
@@ -467,7 +475,7 @@ async function gracefulShutdown(signal, { exitCode = 0 } = {}) {
   try {
     const { MemoryManager } = await import("./lib/memory/MemoryManager.js");
     drainPromises.push(MemoryManager.getInstance().drainMorpheme());
-  } catch { /* MemoryManager 미초기화 시 skip */ }
+  } catch (err) { noteIgnoredError("server.drain_morpheme", err); /* MemoryManager 미초기화 시 skip */ }
 
   if (drainPromises.length > 0) {
     console.log(`[Shutdown] Waiting for ${drainPromises.length} worker(s) to drain (timeout: ${DRAIN_TIMEOUT_MS}ms)...`);

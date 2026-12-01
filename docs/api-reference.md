@@ -638,6 +638,7 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 |------|------|------|------|
 | keywords | string[] | - | 키워드 검색 (L1→L2). text 미지정 시 keywords(+contextText) 합성 텍스트로 L3 시맨틱 보조 검색이 병렬 수행되어 저장 keywords에 없는 용어도 content 기반 회수된다 (`semanticSearch.keywordFallback`으로 제어, searchPath에 `L3kw:N` 세그먼트). |
 | text | string | - | 자연어 쿼리 (L3 시맨틱) |
+| query | string | - | `text`의 별칭. 둘 다 주면 `text`를 쓴다 |
 | topic | string | - | 주제 필터 |
 | type | string | - | 타입 필터 (fact, decision, error, preference, procedure, relation, episode) |
 | tokenBudget | number | - | 한 응답(페이지)의 최대 반환 토큰. 기본 1000. 연결 파편을 포함한 후보에 최종 점수를 매긴 뒤 이 예산 안에서 고르고, 연결 파편도 같은 예산을 쓴다. 예산에 들지 못한 결과는 `nextCursor`로 이어 받는다. |
@@ -1134,6 +1135,7 @@ permanent 계층은 preference 파편, 저장할 때 요청한 importance가 0.8
 | 이름 | 타입 | 필수 | 설명 |
 |------|------|------|------|
 | id | string | - | 삭제할 파편 ID |
+| fragment_id, fragmentId | string | - | `id`의 별칭. 둘 다 주면 `id`를 쓴다 |
 | topic | string | - | 이 주제의 파편을 한 번에 200건까지 삭제. force가 없으면 permanent 파편은 남긴다 |
 | workspace | string | - | topic 삭제의 workspace 범위. 미지정 시 키의 default_workspace, 없으면 전역(NULL) 파편만 대상 |
 | force | boolean | - | permanent 파편도 강제 삭제 (기본 false) |
@@ -1396,6 +1398,7 @@ Anchor + Core + Learning + Working Memory와 session_reflect를 분리 로드한
 | trigger_type | string | - | 트리거 유형. sampled=훅 샘플링 또는 쓰기 도구의 `feedback_sampled` 힌트 응답, voluntary=AI 자발적 (기본 voluntary) |
 | irrelevance_reason | string | - | 무관 판정 원인. `not_stored`(저장된 적 없음), `search_miss`(저장됐으나 미검색), `scope_leak`(타 스코프 유입), `topic_mismatch`(주제 불일치), `other`(그 외). `relevant=false`일 때만 의미를 가지며, 그 외의 호출이나 열거값 밖의 값은 폐기되어 NULL로 기록된다. 원인별 분포는 `memory_stats`의 `irrelevance_breakdown`으로 집계된다. |
 | search_event_id | integer | - | 직전 recall이 반환한 _meta.searchEventId. 검색 품질 분석에 사용. |
+| searchEventId | integer | - | `search_event_id`의 별칭. 둘 다 주면 `search_event_id`를 쓴다 |
 | fragment_ids | string[] | - | 피드백 대상 파편 ID 목록. 제공 시 해당 파편의 활성화 점수가 피드백에 따라 조정된다. |
 | fragment_judgments | object[] | - | 파편별 판정 `{id, relevant}`(최대 50개). 주면 `fragment_ids` 대신 쓴다. relevant인 파편은 EMA +0.1, 아닌 파편은 -0.15다. 판정은 `tool_feedback_fragments`에 남고, relevant 판정은 그 파편의 사용 사건이 된다. `search_event_id`를 주면 그 recall이 돌려준 파편만, 주지 않으면 호출 키의 파편만 받으며 응답 `fragments_judged`, `fragments_ignored`로 건수를 알린다. 세션은 검색 이벤트의 세션을 쓴다. |
 | idempotencyKey | string | - | 재시도 안전 식별자 (최대 128자). 같은 값으로 반복 호출하면 첫 호출의 응답을 그대로 반환하고 링크 가중치를 다시 조정하지 않는다 |
@@ -1695,7 +1698,6 @@ curl -si -X POST https://anchormind.example.com/mcp \
 | `MEMENTO_ANCHOR_PERMISSION` | `warn` | 앵커 지정 권한 집행(`off`, `warn`, `enforce`). remember, batch_remember 항목, amend의 `isAnchor`가 대상이다. master 키와 `anchor`(또는 `admin`) 권한 키만 앵커를 지정하고 키별 살아 있는 앵커 수는 `MEMENTO_ANCHOR_LIMIT_PER_KEY`(기본 1000)까지다. `warn`은 그 밖의 요청을 일반 파편으로 저장하고 `validation_warnings`에 `anchorPermissionRequired` 등을 남기며, `enforce`는 거부한다. context 앵커 줄에 비식별 주체 표지(`[k:xxxx]`, `[master]`)를 붙인다. |
 | `MEMENTO_SENSITIVE_SCAN` | `mask` | 쓰기 값의 비밀과 개인정보 탐지 방식(`mask`, `reject`, `off`). `mask`는 일치한 값을 표식으로 바꿔 저장하고, 이메일과 전화번호를 뺀 탐지는 `validation_warnings`에 `sensitive.<규칙>` 이름만 남긴다(알림이며 재시도 불필요). hard gate 키는 고신뢰 규칙(비밀번호 필드, API 키 패턴, 토큰, 개인 키, 주민등록번호, 카드 번호) 탐지에서 `-32003`으로 거부하고, `reject`는 모든 키가 거부한다. `off`는 레거시 규칙만 content에 적용한다. |
 | `MEMENTO_CASE_BACKPROP_ENABLED` | `false` | `true` 시 caseId가 있는 파편을 `amend(assertionStatus="verified"\|"rejected")`할 때 생기는 검증 이벤트마다, 그 이벤트의 근거 파편 importance를 +0.15 또는 -0.10에 근거 confidence를 곱해 조정한다. 사례의 다른 근거는 건드리지 않는다. `lib/config.js`의 `CASE_BACKPROP_ENABLED` 상수로 export. |
-| `MEMENTO_STORAGE` | `pgvector` | 저장소 백엔드 이름. 현재 `pgvector` 하나이며 이 값은 동작에 영향을 주지 않는다. |
 | `MEMENTO_SYMBOLIC_POLICY_RULES` | `false` | `true` 시 의미 쓰기 관문의 policy 단계가 PolicyRules soft gate를 평가하여 위반 rule 이름을 `validation_warnings`에 누적. |
 | `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | 도구 호출 인자의 `inputSchema` 점검 모드(`off`, `warn`, `enforce`). |
 | `MEMENTO_REMEMBER_DUPLICATE_GUARD` | `false` | `true` 시 같은 키 범위의 기존 파편과 같은 본문을 받은 `remember`가 기존 파편에 후처리 없이 `existing`, `duplicate`로 상태만 알린다. |

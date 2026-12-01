@@ -324,7 +324,7 @@ API 키 원문을 client_id로 등록한 기존 Redis 토큰은 `bound_key_id=nu
 
 ---
 
-## Embedding 호출 하드닝 (`lib/tools/embedding.js`)
+## Embedding 호출 하드닝 (`lib/memory/embedding/embedding.js`)
 
 `generateEmbedding`/`generateBatchEmbeddings` 두 경로 모두 다음 두 계층으로 외부 임베딩 API 호출을 감싼다.
 
@@ -823,7 +823,7 @@ Redis key TTL은 세션 TTL과 동기화된다(기본 30일 슬라이딩). Redis
 
 ## 로컬 transformers 임베딩 파이프라인 내부 동작
 
-`EMBEDDING_PROVIDER=transformers` 설정 시 `lib/embeddings/LocalTransformersEmbedder.js`가 임베딩 생성을 담당한다.
+`EMBEDDING_PROVIDER=transformers` 설정 시 `lib/memory/embedding/LocalTransformersEmbedder.js`가 임베딩 생성을 담당한다.
 
 **초기화 흐름:**
 
@@ -846,7 +846,7 @@ const output = await this._pipeline(text, { pooling: "mean", normalize: true });
 
 **init in-flight 단일화 및 추론 직렬화:** `init()` 호출이 겹치면 동일한 `_initPromise`를 공유하여 파이프라인 중복 로드를 막는다. ONNX 파이프라인은 단일 인스턴스이므로 `_enqueue(job)`가 `embed`/`embedBatch` 호출을 FIFO 체인으로 직렬화한다. 개별 작업 실패는 체인 자체를 끊지 않으며 호출자에게는 원래 결과가 그대로 전달된다.
 
-**embedBatch 배치 추론:** `embedBatch(texts)`는 배열 입력을 파이프라인에 1회 추론으로 전달한다. 출력이 `tolist()`를 지원하면 이를 사용해 텍스트별 벡터로 분리하고, 미지원 출력이면 `_chunkFlat`으로 평탄 배열을 텍스트 수만큼 균등 분할하는 폴백 경로를 탄다. `lib/tools/embedding.js`의 `generateBatchEmbeddings`는 transformers provider 사용 시 이 `embedBatch`를 `batchSize` 단위 청크로 호출한다.
+**embedBatch 배치 추론:** `embedBatch(texts)`는 배열 입력을 파이프라인에 1회 추론으로 전달한다. 출력이 `tolist()`를 지원하면 이를 사용해 텍스트별 벡터로 분리하고, 미지원 출력이면 `_chunkFlat`으로 평탄 배열을 텍스트 수만큼 균등 분할하는 폴백 경로를 탄다. `lib/memory/embedding/embedding.js`의 `generateBatchEmbeddings`는 transformers provider 사용 시 이 `embedBatch`를 `batchSize` 단위 청크로 호출한다.
 
 **Reranker/NLIClassifier와 런타임 공유:** 세 모듈 모두 `@huggingface/transformers`를 사용하지만 각각 다른 파이프라인 태스크(`feature-extraction` / `text-ranking` / `zero-shot-classification`)로 로드한다. ONNX Runtime 인스턴스는 프로세스 내에서 공유되므로 추가 메모리 오버헤드는 minimal하다.
 
@@ -864,7 +864,7 @@ const output = await this._pipeline(text, { pooling: "mean", normalize: true });
 
 ## 저장소 접근
 
-저장소 접근은 `lib/tools/db.js`의 `getPrimaryPool`, `queryWithAgentVector`가 맡는다. `getPrimaryPool()`은 Primary 연결 풀을 반환하고, `queryWithAgentVector(agentId, sql, params, opts)`는 `SET LOCAL app.current_agent_id` 설정 후 벡터 타입을 지원하는 쿼리를 실행한다. `withTransaction(pool, fn)`은 `fn(client)` 콜백을 BEGIN/COMMIT/ROLLBACK으로 감싸 실행한다. `MEMENTO_STORAGE`는 저장소 백엔드 이름이며 현재 `pgvector` 하나이고 동작에 영향을 주지 않는다.
+저장소 접근은 `lib/tools/db.js`의 `getPrimaryPool`, `queryWithAgentVector`가 맡는다. `getPrimaryPool()`은 Primary 연결 풀을 반환하고, `queryWithAgentVector(agentId, sql, params, opts)`는 `SET LOCAL app.current_agent_id` 설정 후 벡터 타입을 지원하는 쿼리를 실행한다. `withTransaction(pool, fn)`은 `fn(client)` 콜백을 BEGIN/COMMIT/ROLLBACK으로 감싸 실행한다.
 
 ---
 

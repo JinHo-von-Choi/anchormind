@@ -79,8 +79,6 @@ const symbolicHolder = {
     proactiveGate   : false,
     shadow          : false,
     ruleVersion     : "v1",
-    timeoutMs       : 50,
-    maxCandidates   : 32,
   }
 };
 mock.module("../../../config/symbolic.js", {

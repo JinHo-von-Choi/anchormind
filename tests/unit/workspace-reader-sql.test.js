@@ -19,7 +19,7 @@ mock.module("../../lib/tools/db.js", {
   }
 });
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     vectorToSql: mock.fn(() => "[0.1,0.2]"),
     generateEmbedding: mock.fn(async () => [0.1, 0.2]),

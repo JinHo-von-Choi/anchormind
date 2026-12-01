@@ -41,7 +41,7 @@ mock.module("../../lib/tools/db.js", {
   }
 });
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     vectorToSql              : mock.fn(v => JSON.stringify(v)),
     EMBEDDING_ENABLED        : true,

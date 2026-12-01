@@ -134,7 +134,7 @@ AnchorMind는 사실 기억(fact cache)에 맞다. 전후관계가 중요할 때
 - PostgreSQL 14+ (pgvector 확장)
 - Redis 6+ (선택)
 - OpenAI Embedding API (선택) 또는 `EMBEDDING_PROVIDER=transformers` (로컬 저비용 모드)
-- garu-ko / natural PorterStemmer / @node-rs/jieba / kuromoji (로컬 형태소 분석, 언어별 CPU 라우팅. 기본값은 `MEMENTO_MORPHEME_TOKENIZER=local`)
+- garu-ko / Porter 어간 추출(내장) / @node-rs/jieba / kuromoji (로컬 형태소 분석, 언어별 CPU 라우팅. 기본값은 `MEMENTO_MORPHEME_TOKENIZER=local`)
 - LLM provider 18종(CLI: gemini-cli, agy-cli, codex-cli, copilot-cli, qwen-cli, opencode-cli / HTTP: openai, anthropic, gemini, groq, openrouter, xai, ollama, vllm, deepseek, mistral, cohere, zai). 품질 평가와 자동 reflect 등에 선택적으로 사용하며, LLM_PRIMARY / LLM_FALLBACKS로 체인을 구성한다. 기본값은 `gemini-cli`다.
 - @huggingface/transformers + ONNX Runtime (NLI 모순 분류 + 로컬 임베딩, CPU 전용)
 - MCP Protocol 2025-11-25

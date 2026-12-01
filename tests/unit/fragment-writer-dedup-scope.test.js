@@ -23,7 +23,7 @@ mock.module("../../lib/tools/db.js", {
 
 const { FragmentWriter }                         = await import("../../lib/memory/write/FragmentWriter.js");
 const { DEDUP_INDEXES, invalidateDedupIndexes }  = await import("../../lib/memory/write/DedupScope.js");
-const { computeContentHash }                     = await import("../../lib/tools/embedding.js");
+const { computeContentHash }                     = await import("../../lib/memory/embedding/embedding.js");
 const { WriteGate }                              = await import("../../lib/memory/write/WriteGate.js");
 
 const STATES = {

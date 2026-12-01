@@ -34,7 +34,7 @@ function fakeProcess(stdoutText) {
   const proc  = new EventEmitter();
   proc.stdout = new EventEmitter();
   proc.stderr = new EventEmitter();
-  proc.stdin  = { write: mock.fn(), end: mock.fn() };
+  proc.stdin  = Object.assign(new EventEmitter(), { write: mock.fn(), end: mock.fn() });
   proc.kill   = mock.fn();
   setImmediate(() => {
     proc.stdout.emit("data", stdoutText);

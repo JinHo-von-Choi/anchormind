@@ -636,6 +636,7 @@ ID lookups through `fragment_history` and `graph_explore` now apply workspace fi
 |------|------|----------|-------------|
 | keywords | string[] | - | Keyword search (L1->L2). Without text, an L3 semantic supplement runs in parallel using the synthesized keywords(+contextText) text, recovering fragments whose stored keywords lack the query terms (controlled by `semanticSearch.keywordFallback`, adds an `L3kw:N` searchPath segment). |
 | text | string | - | Natural language query (L3 semantic) |
+| query | string | - | Alias of `text`. `text` wins when both are given |
 | topic | string | - | Topic filter |
 | type | string | - | Type filter (fact, decision, error, preference, procedure, relation, episode) |
 | tokenBudget | number | - | Maximum return tokens per response (page). Default 1000. Candidates including linked fragments receive the final score and are selected within this budget; linked fragments use the same budget. Results that do not fit are returned on later pages via `nextCursor`. |
@@ -1117,6 +1118,7 @@ The permanent tier holds preference fragments, fragments stored with a requested
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | id | string | - | Fragment ID to delete |
+| fragment_id, fragmentId | string | - | Alias of `id`. `id` wins when both are given |
 | topic | string | - | Delete up to 200 fragments of the given topic per call. Without force, permanent fragments are kept |
 | workspace | string | - | Workspace scope of a topic delete. Defaults to the key's default_workspace, or global (NULL) fragments only |
 | force | boolean | - | Also delete permanent-tier fragments (default false) |
@@ -1379,6 +1381,7 @@ Usefulness feedback on tool usage results. Evaluates whether the target tool's r
 | trigger_type | string | - | Trigger type. sampled=hook sampling or a reply to a write tool's `feedback_sampled` hint, voluntary=AI voluntary (default voluntary) |
 | irrelevance_reason | string | - | Why the result was judged irrelevant. `not_stored` (never stored), `search_miss` (stored but not retrieved), `scope_leak` (leaked in from another scope), `topic_mismatch` (wrong subject), `other`. Meaningful only when `relevant=false`; other calls and values outside the enum are discarded and stored as NULL. The distribution is aggregated as `irrelevance_breakdown` in `memory_stats`. |
 | search_event_id | integer | - | _meta.searchEventId returned by the most recent recall. Used for search quality analysis. |
+| searchEventId | integer | - | Alias of `search_event_id`. `search_event_id` wins when both are given |
 | fragment_ids | string[] | - | Fragment ID list for feedback targets. When provided, activation scores of the specified fragments are adjusted based on the feedback. |
 | fragment_judgments | object[] | - | Per-fragment judgments `{id, relevant}` (up to 50). When given, they are used instead of `fragment_ids`. Relevant fragments get EMA +0.1 and the others -0.15. Judgments are stored in `tool_feedback_fragments`, and relevant judgments become use events of the fragment. With `search_event_id` only fragments that recall returned are accepted, otherwise only fragments of the calling key; the response reports `fragments_judged` and `fragments_ignored`. The session is taken from the search event. |
 | idempotencyKey | string | - | Retry-safe identifier (max 128 characters). Repeating a call with the same value returns the first response without adjusting link weights again |
@@ -1661,7 +1664,6 @@ curl -si -X POST https://anchormind.example.com/mcp \
 | `MEMENTO_ANCHOR_PERMISSION` | `warn` | Anchor designation permission enforcement (`off`, `warn`, `enforce`). It covers `isAnchor` of remember, batch_remember items and amend. Only the master key and keys with the `anchor` (or `admin`) permission designate anchors, and a key's live anchor count is capped by `MEMENTO_ANCHOR_LIMIT_PER_KEY` (default 1000). `warn` stores other requests as regular fragments with `anchorPermissionRequired` and similar names in `validation_warnings`; `enforce` rejects them. Context anchor lines carry a non-identifying principal label (`[k:xxxx]`, `[master]`). |
 | `MEMENTO_SENSITIVE_SCAN` | `mask` | Detection mode for secrets and personal data in written values (`mask`, `reject`, `off`). `mask` replaces matches with markers before storage; detections other than email addresses and phone numbers keep only `sensitive.<rule>` names in `validation_warnings` (informational, no retry needed). Hard gate keys reject high-confidence detections (password fields, API key patterns, tokens, private keys, resident registration numbers, card numbers) with `-32003`, and `reject` rejects for every key. `off` applies only the legacy rules to content. |
 | `MEMENTO_CASE_BACKPROP_ENABLED` | `false` | When `true`, each verification event created by `amend(assertionStatus="verified"\|"rejected")` on a fragment with a caseId adjusts the importance of that event's evidence fragments by +0.15 or -0.10 times the evidence confidence. Other evidence of the case is left alone. Exported as the `CASE_BACKPROP_ENABLED` constant in `lib/config.js`. |
-| `MEMENTO_STORAGE` | `pgvector` | Storage backend name. Currently `pgvector` only; this value does not affect behavior. |
 | `MEMENTO_SYMBOLIC_POLICY_RULES` | `false` | When `true`, the policy step of the semantic write gate evaluates PolicyRules soft gates and accumulates failed rule names into `validation_warnings`. |
 | `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | Check mode of tool call arguments against `inputSchema` (`off`, `warn`, `enforce`). |
 | `MEMENTO_REMEMBER_DUPLICATE_GUARD` | `false` | When `true`, a `remember` that receives the same body as an existing fragment in the same key scope reports the state through `existing` and `duplicate` without post-processing the existing fragment. |

@@ -17,7 +17,7 @@ mock.module("../../lib/tools/db.js", {
   }
 });
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     generateEmbedding      : async () => [111],
     generateBatchEmbeddings: async () => new Promise(resolve => { resolveBatch = resolve; }),

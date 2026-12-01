@@ -16,7 +16,7 @@ let batchCalls  = [];
 let singleCalls = [];
 let batchImpl   = async (batch) => batch.map(() => [0.1, 0.2, 0.3]);
 
-mock.module("../../lib/tools/embedding.js", {
+mock.module("../../lib/memory/embedding/embedding.js", {
   namedExports: {
     EMBEDDING_ENABLED      : true,
     generateBatchEmbeddings: async (batch) => { batchCalls.push(batch); return batchImpl(batch); },
