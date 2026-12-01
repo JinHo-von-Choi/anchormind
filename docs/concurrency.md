@@ -125,6 +125,6 @@ read 경로는 write 경로와 달리 row-level lock을 사용하지 않는다. 
 |`LLM_CHAIN_TIMEOUT_MS`|`0`|chain deadline. `0`이면 무제한|
 |`MEMENTO_DB_LOCK_RETRY_MAX`|`3`|잠금 충돌로 끝난 여러 행 쓰기 트랜잭션의 재실행 상한. 0이면 재시도하지 않음. 0~10 밖은 3|
 |`MEMENTO_SCORE_UPDATE_BATCH`|`200`|감쇠와 utility 갱신의 id 오름차순 묶음 크기. 0이면 단일 UPDATE 문장. 10000을 넘으면 10000|
-|`MEMENTO_DECAY_MIN_DELTA`|`0`|감쇠량이 이 값보다 작은 행을 건너뜀(마지막 감쇠 후 24시간이 지난 행은 항상 갱신)|
-|`MEMENTO_UTILITY_MIN_DELTA`|`0`|저장된 utility_score와의 차이가 이 값 이하인 행을 다시 쓰지 않음|
+|`MEMENTO_DECAY_MIN_DELTA`|`0.01`|감쇠량이 이 값보다 작은 행을 건너뜀(마지막 감쇠 후 24시간이 지난 행은 항상 갱신)|
+|`MEMENTO_UTILITY_MIN_DELTA`|`0.01`|저장된 utility_score와의 차이가 이 값 이하인 행을 다시 쓰지 않음|
 |`MEMENTO_METRICS_DEFAULT`|(없음)|`off`이면 prom-client 기본 프로세스 지표(CPU, 메모리 등) 수집을 생략 (테스트 환경 권장). 직접 등록한 카운터는 영향받지 않음|

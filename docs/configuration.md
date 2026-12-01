@@ -30,7 +30,7 @@
 | 0 이상 10 이하의 정수, 그 밖은 3 | MEMENTO_DB_LOCK_RETRY_MAX |
 | 10 이상 10000 이하의 정수, 그 밖은 120 | MEMENTO_LEXICAL_TIMEOUT_MS |
 | 1 이상의 숫자, 그 밖은 `SESSION_TTL_MINUTES * 60` | OAUTH_ACCESS_TOKEN_TTL_SECONDS |
-| 0 이상 1 이하의 숫자 (1을 넘으면 1, 음수와 숫자가 아닌 값은 0) | MEMENTO_DECAY_MIN_DELTA, MEMENTO_UTILITY_MIN_DELTA |
+| 0 이상 1 이하의 숫자 (1을 넘으면 1, 음수와 숫자가 아닌 값은 기본값 0.01) | MEMENTO_DECAY_MIN_DELTA, MEMENTO_UTILITY_MIN_DELTA |
 | 0 이상 1 이하의 숫자, 그 밖은 0.1 | MEMENTO_CONTEXT_SHADOW_RATE |
 | 1 이상 30 이하의 정수, 그 밖은 8 | MEMENTO_LESSON_INDEX_LIMIT |
 | off, shadow, on (그 밖의 값은 shadow) | MEMENTO_USE_SIGNAL |
@@ -114,8 +114,8 @@
 | MEMENTO_SEMANTIC_THRESHOLD_MODE | inner | `outer`면 시맨틱 검색이 이웃 max(limit, 80)개를 먼저 고르고 유사도 임계값을 바깥에서 적용한다 |
 | MEMENTO_SCORE_UPDATE_BATCH | 200 | 감쇠와 utility 갱신을 id 오름차순 묶음으로 나눌 때의 묶음 크기. 0이면 단일 UPDATE 문장. 0 이상의 정수만 받고(음수와 정수 아님은 기본값) 10000을 넘으면 10000으로 줄인다. `forget`의 `linked_to` 정리는 이 값과 무관하게 항상 id 오름차순으로 잠근다 |
 | MEMENTO_DB_LOCK_RETRY_MAX | 3 | 파편 행을 여러 개 잠그는 쓰기 트랜잭션이 교착(40P01)이나 잠금 대기 상한(55P03)으로 끝났을 때 처음부터 다시 실행하는 최대 횟수. 재시도 전 대기는 25ms에서 두 배씩 늘어 400ms를 넘지 않으며 그 범위의 절반에서 상한 사이 임의 값이다. 0이면 재시도하지 않는다. 0 이상 10 이하의 정수만 받고 그 밖은 기본값. 재시도 수는 `memento_db_deadlock_retries_total`(operation 라벨)로 노출된다 |
-| MEMENTO_DECAY_MIN_DELTA | 0 | 감쇠량이 이 값보다 작은 행을 건너뛴다. 마지막 감쇠 후 24시간이 지난 행은 항상 갱신(하한 0.05에 닿은 행은 이 상한 때문에 대략 네 번에 한 번 다시 쓰인다). 숫자가 아니거나 음수인 값은 0으로 처리하고 경고를 남기며 1을 넘는 값은 1로 제한한다. `MEMENTO_SCORE_UPDATE_BATCH`가 0이면 적용하지 않는다 |
-| MEMENTO_UTILITY_MIN_DELTA | 0 | 저장값과의 차이가 이 값 이하인 utility_score를 다시 쓰지 않는다. 숫자가 아니거나 음수인 값은 0으로 처리하고 경고를 남기며 1을 넘는 값은 1로 제한한다. `MEMENTO_SCORE_UPDATE_BATCH`가 0이면 적용하지 않는다 |
+| MEMENTO_DECAY_MIN_DELTA | 0.01 | 감쇠량이 이 값보다 작은 행을 건너뛴다. 마지막 감쇠 후 24시간이 지난 행은 항상 갱신(하한 0.05에 닿은 행은 이 상한 때문에 대략 네 번에 한 번 다시 쓰인다). 0이면 감쇠 대상 행을 모두 갱신한다. 숫자가 아니거나 음수인 값은 기본값으로 처리하고 경고를 남기며 1을 넘는 값은 1로 제한한다. `MEMENTO_SCORE_UPDATE_BATCH`가 0이면 적용하지 않는다 |
+| MEMENTO_UTILITY_MIN_DELTA | 0.01 | 저장값과의 차이가 이 값 이하인 utility_score를 다시 쓰지 않는다. 매 주기 계산값과 비교하므로 저장값의 오차는 이 값을 넘지 않는다. 0이면 바뀐 행을 모두 다시 쓴다. 숫자가 아니거나 음수인 값은 기본값으로 처리하고 경고를 남기며 1을 넘는 값은 1로 제한한다. `MEMENTO_SCORE_UPDATE_BATCH`가 0이면 적용하지 않는다 |
 | MEMENTO_GC_THROUGHPUT | on | 만료 파편 정리의 처리량 스위치. `on`이면 정리 단계 `expired_delete`가 후보를 100건 청크로 반복해 주기당 삭제 상한(`MEMENTO_GC_MAX_DELETE_PER_CYCLE`), 시간 예산(`MEMENTO_GC_TIME_BUDGET_MS`), 후보 소진 중 먼저 닿는 것에서 멈춘다. 청크마다 별도 트랜잭션에서 대상 행을 id 오름차순으로 잠근 뒤 잠근 행만 지우며(잠금 대기 상한 3초, 교착과 잠금 대기 초과는 `MEMENTO_DB_LOCK_RETRY_MAX`까지 재실행), 청크가 실패하면 그때까지 지운 수를 돌려주고 다음 주기가 이어간다. 다른 정리 주기나 `forget`이 청크 도중에 대상 행을 먼저 지우면 그 청크가 요청보다 적게 지워 이번 주기가 일찍 끝날 수 있다(안전하며 다음 주기가 이어간다). 청크의 잠금 대기 상한은 `fragment_links`와 버전 행의 연쇄 삭제에도 적용되고, 재시도(`MEMENTO_DB_LOCK_RETRY_MAX`)까지 겹치면 청크 하나가 시간 예산을 넘어 약 12초 더 기다릴 수 있다. `off`이면 주기당 `gc.maxDeletePerCycle`(50)건을 한 문장으로 지운다. 호출 시점에 읽는다 |
 | MEMENTO_GC_MAX_DELETE_PER_CYCLE | 4000 | 만료 파편 정리가 한 주기(`CONSOLIDATE_INTERVAL_MS`, 기본 8시간)에 지우는 최대 건수. 기본값은 30일 일평균 파편 유입(약 1900건)의 두 배 이상이다. 100 이상 100000 이하의 정수만 받고 그 밖은 기본값이다. `MEMENTO_GC_THROUGHPUT=off`이면 쓰지 않는다. 호출 시점에 읽는다 |
 | MEMENTO_GC_TIME_BUDGET_MS | 60000 | 만료 파편 정리 한 주기에서 새 청크를 시작할 수 있는 시간(ms). 청크 하나는 항상 끝까지 실행한다. 1000 이상 600000 이하의 정수만 받고 그 밖은 기본값이다. `MEMENTO_GC_THROUGHPUT=off`이면 쓰지 않는다. 정리 주기가 끝날 때 남은 만료 후보 수(상한 100000에서 세기를 멈추는 근사값)를 `memento_gc_backlog` 게이지에 기록한다. 게이지는 동시에 도는 정리 주기 사이에서 마지막으로 쓴 값이 남고 첫 정리 주기 전에는 0이다. 호출 시점에 읽는다 |

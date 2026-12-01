@@ -471,7 +471,7 @@ case_events 테이블에 semantic milestone을 기록하고 조회하는 전담 
 | restore | +0.3 | +0.05 | quarantine_state = 'released' |
 | soft_delete | 0 | 0 | deleted_at = NOW() |
 
-weight는 [0, 2] 범위로 클램핑되며, confidence는 [0, 1] 범위로 클램핑된다.
+weight는 0 아래로 내려가지 않고 위쪽은 자르지 않는다. 함께 회상된 링크(co_retrieved)는 회상마다 weight가 1씩 쌓이고, 그래프 이웃 점수는 `tanh(weight × 0.5)`로 포화시키므로 큰 weight가 점수를 지배하지 않는다. confidence는 [0, 1] 범위로 클램핑된다. 감사 기록의 old_weight와 old_confidence는 갱신 전 행의 값이다.
 
 **rate-limit:** decay/quarantine 계열 action은 동일 link_id에 대해 60초 내 재실행이 차단된다(in-memory Map, lastDecayAt).
 

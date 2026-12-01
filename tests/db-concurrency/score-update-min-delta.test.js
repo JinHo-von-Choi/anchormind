@@ -104,7 +104,8 @@ describe("최소 변화량", () => {
     assert.equal(after.floor, before.floor);
   });
 
-  it("감쇠: 설정이 없으면 모든 대상 행을 갱신한다", async () => {
+  it("감쇠: 0이면 모든 대상 행을 갱신한다", async () => {
+    process.env.MEMENTO_DECAY_MIN_DELTA = "0";
     const tag = "d3";
     await seedDecay(tag);
     const before = await xmins(tag);

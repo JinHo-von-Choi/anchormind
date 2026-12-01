@@ -23,6 +23,9 @@ const { shutdownPool } = await import("../../lib/tools/db.js");
 let admin;
 
 before(async () => {
+  /** 잠금 순서와 묶음 계산은 바뀐 행을 모두 다시 쓰는 경로에서 본다. 최소 변화량을 0으로 둔다. */
+  process.env.MEMENTO_DECAY_MIN_DELTA   = "0";
+  process.env.MEMENTO_UTILITY_MIN_DELTA = "0";
   admin = new pg.Client(directClientConfig());
   await admin.connect();
 });

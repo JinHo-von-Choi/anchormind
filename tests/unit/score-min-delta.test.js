@@ -28,12 +28,14 @@ afterEach(() => {
 });
 
 describe("minDeltaFromEnv", () => {
-  it("미설정, 0, 음수, 숫자가 아닌 값은 0이다", () => {
-    assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0);
-    for (const v of ["0", "-0.1", "abc", ""]) {
+  it("미설정, 빈 값, 음수, 숫자가 아닌 값은 기본값 0.01이고 0은 0이다", () => {
+    assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0.01);
+    for (const v of ["-0.1", "abc", ""]) {
       process.env.MEMENTO_DECAY_MIN_DELTA = v;
-      assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0, v);
+      assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0.01, v);
     }
+    process.env.MEMENTO_DECAY_MIN_DELTA = "0";
+    assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0);
   });
 
   it("양수는 그대로, 1을 넘으면 1이다", () => {
@@ -43,14 +45,14 @@ describe("minDeltaFromEnv", () => {
     assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 1);
   });
 
-  it("양의 무한대는 1로 제한하고 음의 무한대와 NaN은 0이다", () => {
+  it("양의 무한대는 1로 제한하고 음의 무한대와 NaN은 기본값이다", () => {
     for (const v of ["1e400", "Infinity", "+Infinity"]) {
       process.env.MEMENTO_DECAY_MIN_DELTA = v;
       assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 1, v);
     }
     for (const v of ["-1e400", "-Infinity", "NaN"]) {
       process.env.MEMENTO_DECAY_MIN_DELTA = v;
-      assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0, v);
+      assert.equal(minDeltaFromEnv("MEMENTO_DECAY_MIN_DELTA"), 0.01, v);
     }
   });
 
@@ -80,7 +82,8 @@ describe("minDeltaFromEnv", () => {
 describe("changedRowsSpec", () => {
   const spec = { stored: "utility_score", computed: "EXPR", minDeltaEnv: "MEMENTO_UTILITY_MIN_DELTA" };
 
-  it("미설정이면 real 비교 조건이고 매개변수가 없다", () => {
+  it("0이면 real 비교 조건이고 매개변수가 없다", () => {
+    process.env.MEMENTO_UTILITY_MIN_DELTA = "0";
     assert.deepEqual(changedRowsSpec(spec), {
       where : "utility_score IS DISTINCT FROM (EXPR)::real",
       params: []
