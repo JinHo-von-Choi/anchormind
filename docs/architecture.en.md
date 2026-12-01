@@ -132,7 +132,7 @@ server.js  (HTTP server)
             |   +-- EmbeddingWorker.js    Redis queue-based async embedding worker (EventEmitter)
             |   +-- EmbeddingCache.js     Query embedding Redis cache (emb:q:{sha256 first 16 chars} key, 1-hour TTL, fault-isolated)
             |   +-- MorphemeIndex.js      Morpheme-based L3 fallback index
-            |   +-- embedding.js  Embedding generation (OpenAI-compatible API or local transformers). The old path lib/tools/embedding.js re-exports it until the next major version.
+            |   +-- embedding.js  Embedding generation (OpenAI-compatible API or local transformers).
             |   +-- LocalTransformersEmbedder.js  Local transformers embedder
             |   +-- transformers-runtime.js  Loads @huggingface/transformers (optional install) and sets the model cache path (MEMENTO_MODEL_CACHE_DIR)
             |   +-- porter-stemmer.js  English Porter stemmer

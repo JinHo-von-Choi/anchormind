@@ -40,7 +40,7 @@ const { checkSessionCredential, rejectSessionCredential, _resetSessionCredential
 const SESSION = { sessionId: "e9509944-0482-4e7e-9a69-78cfb07b2f5c", keyId: KEY_A, isMaster: false };
 
 function request(token) {
-  return { headers: token ? { authorization: `Bearer ${token}`, host: "memory.example" } : { host: "memory.example" }, socket: {} };
+  return { headers: token ? { authorization: `Bearer ${token}`, host: "localhost:57332" } : { host: "localhost:57332" }, socket: {} };
 }
 
 function response() {

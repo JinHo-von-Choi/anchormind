@@ -196,10 +196,10 @@ describe("갱신 토큰 만료", () => {
     const verifier  = "w".repeat(64);
     const challenge = createHash("sha256").update(verifier).digest("base64url");
     const auth      = await handleAuthorize({
-      response_type: "code", client_id: RAW_KEY, redirect_uri: "http://localhost:1/cb",
+      response_type: "code", client_id: "plain-client", redirect_uri: "http://localhost:1/cb",
       code_challenge: challenge, code_challenge_method: "S256", state: "s"
     });
-    const tok = await handleToken({ grant_type: "authorization_code", code: auth.code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier });
+    const tok = await handleToken({ grant_type: "authorization_code", code: auth.code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier, client_id: "plain-client" });
     assert.ok(tok.refresh_token);
     t.mock.timers.tick(OAUTH_REFRESH_TTL_SECONDS * 1000 + 1000);
     const again = await handleToken({ grant_type: "refresh_token", refresh_token: tok.refresh_token });
@@ -213,10 +213,10 @@ describe("갱신 토큰의 키 귀속", () => {
     const verifier  = "v".repeat(64);
     const challenge = createHash("sha256").update(verifier).digest("base64url");
     const auth      = await handleAuthorize({
-      response_type: "code", client_id: RAW_KEY, redirect_uri: "http://localhost:1/cb",
+      response_type: "code", client_id: "plain-client", redirect_uri: "http://localhost:1/cb",
       code_challenge: challenge, code_challenge_method: "S256", state: "s"
     });
-    const tok = await handleToken({ grant_type: "authorization_code", code: auth.code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier, client_secret: RAW_KEY });
+    const tok = await handleToken({ grant_type: "authorization_code", code: auth.code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier, client_id: "plain-client", client_secret: RAW_KEY });
     assert.ok(tok.refresh_token);
 
     const stolen = await handleToken({ grant_type: "refresh_token", refresh_token: tok.refresh_token, client_secret: OTHER_KEY });
@@ -234,20 +234,32 @@ describe("인가 코드 교환의 클라이언트와 자원 대조", () => {
   const verifier  = "w".repeat(64);
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const authorize = (extra = {}) => handleAuthorize({
-    response_type: "code", client_id: RAW_KEY, redirect_uri: "http://localhost:1/cb",
+    response_type: "code", client_id: "plain-client", redirect_uri: "http://localhost:1/cb",
     code_challenge: challenge, code_challenge_method: "S256", state: "s", ...extra
   });
   const exchange = (code, extra = {}) => handleToken({
-    grant_type: "authorization_code", code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier, ...extra
+    grant_type: "authorization_code", code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier, client_id: "plain-client", ...extra
   });
 
-  it("다른 client_id로는 교환할 수 없고, 같은 client_id나 client_id 없는 교환은 통과한다", async () => {
-    const other = await exchange((await authorize()).code, { client_id: OTHER_KEY });
+  it("다른 client_id로는 교환할 수 없고 같은 client_id는 통과한다", async () => {
+    const other = await exchange((await authorize()).code, { client_id: "other-client" });
     assert.equal(other.error, "invalid_grant");
     assert.match(other.error_description, /client_id does not match/);
 
-    assert.ok((await exchange((await authorize()).code, { client_id: RAW_KEY })).access_token);
     assert.ok((await exchange((await authorize()).code)).access_token);
+  });
+
+  it("API 키 원문은 client_id로 받지 않는다", async () => {
+    const res = await authorize({ client_id: RAW_KEY });
+    assert.equal(res.success, false);
+    assert.equal(res.error, "invalid_client");
+  });
+
+  it("client_id 없는 교환은 invalid_request로 거부하고 코드는 소비하지 않는다", async () => {
+    const code    = (await authorize()).code;
+    const missing = await exchange(code, { client_id: undefined });
+    assert.equal(missing.error, "invalid_request");
+    assert.ok((await exchange(code)).access_token, "거부된 요청이 코드를 소비하지 않는다");
   });
 
   it("인가 요청과 다른 resource로는 교환할 수 없다", async () => {

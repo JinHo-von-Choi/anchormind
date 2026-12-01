@@ -20,7 +20,6 @@ const ROOT       = path.resolve(path.dirname(__filename), "..", "..");
 const VENDOR_DIR = path.join(ROOT, "assets", "admin", "vendor");
 
 const VENDORED = {
-  "tailwindcss-3.4.17.js": "a789ce5a73191759006b64a0c05f63afbf9aa43a86511bf798d688737429e60a",
   "d3-7.9.0.min.js":       "f2094bbf6141b359722c4fe454eb6c4b0f0e42cc10cc7af921fc158fceb86539",
 };
 

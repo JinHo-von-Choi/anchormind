@@ -10,7 +10,7 @@
     "lib/cli/remember.js": 32,
     "lib/handlers/health-handler.js": 27,
     "lib/handlers/mcp-handler.js": 73,
-    "lib/handlers/oauth-handler.js": 28,
+    "lib/handlers/oauth-handler.js": 24,
     "lib/handlers/sse-handler.js": 22,
     "lib/jsonrpc.js": 96,
     "lib/llm/index.js": 31,
@@ -34,12 +34,12 @@
     "lib/memory/write/ConflictResolver.js": 23,
     "lib/memory/write/FragmentFactory.js": 26,
     "lib/memory/write/FragmentWriter.js": 64,
-    "lib/oauth.js": 46,
+    "lib/oauth.js": 45,
     "lib/sessions.js": 30,
     "lib/symbolic/rules/v1/proactive-gate.js": 47,
     "lib/tools/memory.js": 38,
     "lib/updater/update-executor.js": 28,
-    "server.js": 52
+    "server.js": 50
   },
   "max-lines-per-function": {
     "lib/admin/admin-sessions.js": 188,
@@ -49,7 +49,7 @@
     "lib/memory/consolidate/ConsolidatorGC.js": 148,
     "lib/memory/link/ContradictionDetector.js": 130,
     "lib/memory/read/CaseRecall.js": 124,
-    "server.js": 131
+    "server.js": 127
   },
   "max-lines": {
     "lib/admin/admin-memory.js": 918,
@@ -57,8 +57,7 @@
   },
   "max-depth": {
     "lib/llm/util/retry-hints.js": 6,
-    "lib/memory/link/ContradictionDetector.js": 12,
-    "lib/oauth.js": 13
+    "lib/memory/link/ContradictionDetector.js": 12
   },
   "local/no-silent-catch": {
     "bin/memento.js": 2,

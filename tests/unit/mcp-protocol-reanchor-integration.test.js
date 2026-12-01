@@ -267,9 +267,10 @@ describe("MCP protocol-version 자가치유 — 실제 핸들러 통합 테스�
     mgr.recall = recallSpy;
 
     try {
+      /** 세션 주체와 다른 자격 증명은 MEMENTO_SESSION_CREDENTIAL_CHECK(기본 enforce)가 먼저 거부하므로 자격 증명 없이 보낸다 */
       const { res, body } = await callRecall(sessionId, {
         keywords: ["synthetic"], allWorkspaces: true, _isMaster: true
-      });
+      }, { authorization: undefined });
       assert.strictEqual(res.statusCode, 200);
       assert.strictEqual(body?.result?.isError, true);
       const payload = JSON.parse(body.result.content[0].text);

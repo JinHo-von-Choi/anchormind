@@ -15,7 +15,6 @@
     "native/build.rs",
     "native/src/",
     "assets/admin/",
-    "assets/images/",
     "integrations/",
     "server.js",
     "setup.sh",
@@ -97,7 +96,7 @@
     "adm-zip": "^0.6.0"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "repository": {
     "type": "git",

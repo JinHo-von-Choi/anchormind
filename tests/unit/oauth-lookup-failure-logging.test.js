@@ -100,7 +100,8 @@ describe("OAuth 키 조회 실패 기록", () => {
       grant_type   : "authorization_code",
       code         : auth.code,
       redirect_uri : REDIRECT,
-      code_verifier: VERIFIER
+      code_verifier: VERIFIER,
+      client_id    : "legit-conn_550e8400"
     });
     const valid = await validateAccessToken(tok.access_token);
     assert.equal(valid.bound_key_id, null, "조회가 실패하면 키 묶음은 인정되지 않는다");
@@ -123,6 +124,7 @@ describe("OAuth 키 조회 실패 기록", () => {
       code         : auth.code,
       redirect_uri : REDIRECT,
       code_verifier: VERIFIER,
+      client_id    : "plain-client",
       client_secret: "boom-secret"
     });
 

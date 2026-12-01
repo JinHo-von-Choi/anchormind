@@ -433,7 +433,7 @@ Symbolic Verification Layer는 확률론적 검색 파이프라인 위에 추가
 | `MEMENTO_CASE_BACKPROP_ENABLED` | boolean | `false` | `true` 시 case verification 이벤트마다 증거 파편 importance를 자동 역전파(CaseRewardBackprop). 비활성 시 no-op. |
 | `MIGRATION_LINT_FROM` | string | (없음) | `npm run lint:migrations` cutoff override. 지정 마이그레이션 번호 이후만 검사. |
 | `TRUST_PROXY_HOPS` | number | (없음) | 신뢰하는 리버스 프록시 hop 수. 미설정 시 `X-Forwarded-For` 첫 항목, `0`이면 소켓 주소, N이면 체인 오른쪽에서 N번째 항목을 클라이언트 주소로 쓴다. |
-| `MEMENTO_CORS_MODE` | string | `observe` | `ALLOWED_ORIGINS` 미설정 시 교차 출처 응답 방식(`observe`, `reflect`, `allowlist`). |
+| `MEMENTO_CORS_MODE` | string | `allowlist` | `ALLOWED_ORIGINS` 미설정 시 교차 출처 응답 방식(`observe`, `reflect`, `allowlist`). |
 | `MEMENTO_FRAME_OPTIONS` | string | (없음) | `deny`일 때만 `X-Frame-Options: DENY`를 붙인다. |
 | `MEMENTO_OAUTH_REDIRECT_CHECK` | string | `warn` | `/authorize` 오류 응답의 리다이렉트 대상 확인(`warn`, `enforce`). |
 | `MEMENTO_SSE_QUERY_KEY` | string | `allow` | Legacy SSE `?accessKey=` 처리(`allow`: master 키만, `deny`: 401). |

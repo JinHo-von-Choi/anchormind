@@ -58,7 +58,7 @@ assets/admin/
 
 번들러 없이 브라우저 네이티브 ESM을 사용한다. index.html이 `<script type="module">` 태그로 진입점을 로드하고, 각 모듈은 ES import/export로 의존성을 해결한다.
 
-Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/admin/vendor/`에서 제공한다(`/v1/internal/model/nothing/assets/vendor/...`). 콘솔 응답의 CSP 헤더는 `script-src 'self' 'unsafe-inline'`이며 외부 스크립트 호스트를 허용하지 않는다. 사본의 출처와 sha256은 `assets/admin/vendor/PROVENANCE.md`에 있다.
+Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/admin/vendor/`에서 제공한다(`/v1/internal/model/nothing/assets/vendor/...`). 콘솔 응답의 CSP 헤더는 `script-src 'self'`라 인라인 스크립트와 외부 스크립트 호스트를 허용하지 않는다. 위반은 `<관리 경로>/csp-report`로 보고되어 `memento_admin_csp_violation_total{directive}`로 센다. 사본의 출처와 sha256은 `assets/admin/vendor/PROVENANCE.md`에 있다.
 
 ---
 

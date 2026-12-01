@@ -41,7 +41,7 @@ async function issue() {
     response_type: "code", client_id: "conn_550e8400", redirect_uri: REDIRECT,
     code_challenge: CHALLENGE, code_challenge_method: "S256", state: "s"
   });
-  return handleToken({ grant_type: "authorization_code", code: auth.code, redirect_uri: REDIRECT, code_verifier: VERIFIER, client_secret: RAW_KEY });
+  return handleToken({ grant_type: "authorization_code", code: auth.code, redirect_uri: REDIRECT, code_verifier: VERIFIER, client_id: "conn_550e8400", client_secret: RAW_KEY });
 }
 
 beforeEach(() => { retirements = []; });

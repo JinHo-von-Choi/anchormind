@@ -137,7 +137,7 @@ describe("Admin API authentication rejection", () => {
    *   - Authorization 헤더 없음 → false
    *   - "Bearer <key>" 형식에서 key가 ACCESS_KEY와 불일치 → false
    *
-   * handleAdminUi/handleAdminImage는 현재 인증 미적용 (파일 직접 서빙).
+   * handleAdminUi는 현재 인증 미적용 (파일 직접 서빙).
    * Admin REST API(/keys, /stats, /activity 등)는 validateMasterKey로 보호된다.
    */
 

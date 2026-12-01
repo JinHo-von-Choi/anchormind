@@ -28,7 +28,6 @@ For MCP tool details, see [SKILL.md](../SKILL.md).
 | POST | /hooks/{client}/{event} | Harness hooks. `client` is `claude-code` or `codex`; `event` is `SessionStart` (200 with context as `hookSpecificOutput.additionalContext`), `Stop` or `SessionEnd` (records the summary candidate in the outbox and answers 202). Bearer API key authentication; 404 with `MEMENTO_HOOK_ENDPOINTS=off`. Limits and response codes are in [configuration.en.md](configuration.en.md#hook-endpoints), setup examples in [getting-started/hooks.en.md](getting-started/hooks.en.md) |
 | GET | /v1/internal/model/nothing | Admin SPA. Serves app shell HTML after master key authentication; unauthenticated requests receive 401 and the login page. Data APIs require master key authentication |
 | GET | /v1/internal/model/nothing/assets/* | Admin static files (admin.css, admin.js). No authentication required |
-| GET | /v1/internal/model/nothing/images/* | Admin image files. Master key authentication required |
 | POST | /v1/internal/model/nothing/auth | Master key verification endpoint (admin account login: see "Admin Accounts" below). Per-IP rate limit applies (as for `/keys` POST, `/import` POST, `/me` GET and `/me/explain` GET). With `MEMENTO_ADMIN_AUTH_BACKOFF=on`, after 5 consecutive failures the next attempt is delayed 1, 2, 4 seconds and so on up to 60 seconds, and during the delay even the correct key receives 429 with `Retry-After` |
 | GET | /v1/internal/model/nothing/stats | Dashboard statistics (fragment count, requests today `apiCallsToday`, tool calls today `toolCallsToday`, system metrics, searchMetrics, observability, queues, healthFlags, switches) |
 | GET | /v1/internal/model/nothing/activity | Recent fragment activity log (10 entries) |
@@ -431,7 +430,7 @@ Tool-call audit records carry the actor (`key=`, `sid=` first 8 characters, `ip=
 
 ## OAuth 2.0
 
-Supports RFC 7591 Dynamic Client Registration and PKCE-based Authorization Code Flow.
+Supports RFC 7591 Dynamic Client Registration, Client ID Metadata Documents and the PKCE-based Authorization Code Flow.
 
 ### /.well-known/oauth-authorization-server
 
@@ -443,6 +442,7 @@ The server metadata response includes a `registration_endpoint`.
   "authorization_endpoint": "https://{domain}/authorize",
   "token_endpoint": "https://{domain}/token",
   "registration_endpoint": "https://{domain}/register",
+  "client_id_metadata_document_supported": true,
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token"],
   "code_challenge_methods_supported": ["S256"],
@@ -491,11 +491,15 @@ Query parameters: `response_type=code`, `client_id`, `redirect_uri`, `code_chall
 
 When `redirect_uri` is in the allow list (localhost, `OAUTH_TRUSTED_ORIGINS`, `OAUTH_ALLOWED_REDIRECT_URIS`), the request is approved without the consent screen and redirected with `code` (302). Otherwise a consent screen is rendered and, after consent, a 302 redirect to `redirect_uri` with `code` is returned. A client bound to an API key at registration always passes through the consent screen, even when `redirect_uri` is in the allow list. An unregistered client_id is auto-registered only for an allow-listed redirect_uri or when `MCP_ALLOW_AUTO_DCR_REGISTER=true`.
 
+- **Client ID Metadata Document:** when `client_id` is an https URL with a path, the JSON document at that URL is the client registration. Its `client_id` must equal the URL and its `redirect_uris` follow the `/register` rules. The server connects over https only, without following redirects, and only to hosts that resolve to public IP addresses (private, loopback and link-local addresses are refused), with a 64KB and 5-second limit. Documents are cached for `Cache-Control: max-age` (5 minutes to 24 hours, 1 hour by default). The consent screen shows the document's `client_name` together with the real host. These clients are not bound to an API key by name; to get a key-scoped token, send the key as `client_secret` to `/token`.
+- **Raw key as `client_id`:** a master key or API key sent as `client_id` is rejected with `invalid_client`. Send the key as `client_secret`.
+
 ### POST /token
 
 OAuth 2.0 token endpoint. Accepts `application/x-www-form-urlencoded` or `application/json` bodies and supports `authorization_code` exchange (PKCE `code_verifier` required) and `refresh_token` renewal. A per-IP rate limit applies.
 
 - Code exchange for a client bound to an API key at registration succeeds only when the request presents the same key as `client_secret` (or as the password of an `Authorization: Basic` header). Otherwise the server answers 401 `invalid_client`.
+- Authorization code exchange requires `client_id` (in the body or an `Authorization: Basic` header). Without it the server answers 400 `invalid_request` and does not consume the code.
 - An `invalid_client` error is HTTP 401; other OAuth errors (`invalid_request`, `invalid_grant`, and so on) are 400. Responses carry `Cache-Control: no-store`.
 - The access token lifetime is `OAUTH_ACCESS_TOKEN_TTL_SECONDS` (`SESSION_TTL_MINUTES * 60` when unset); the refresh token lifetime is `SESSION_TTL_MINUTES * 60 * 2` seconds.
 

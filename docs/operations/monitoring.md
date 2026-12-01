@@ -116,6 +116,7 @@ outbox 게이지는 작업자를 돌리는 프로세스만 갱신한다. 작업�
 | `memento_db_deadlock_retries_total` | `operation` | 잠금 충돌로 끝난 트랜잭션을 처음부터 다시 실행한 횟수. 재시도 횟수 상한은 `MEMENTO_DB_LOCK_RETRY_MAX`(기본 3) |
 | `memento_db_write_failures_total` | `operation` | 실패를 던지지 않고 경고 로그로 끝낸 배경 쓰기의 실패 수(SpreadingActivation 활성화 갱신 `operation="activation"`, ConsolidatorGC의 stale 중요도 하향 `operation="stale_importance"`) |
 | `memento_ignored_errors_total` | `site` | 요청이나 배경 작업을 막지 않으려고 버린 오류 수. 정리 단계의 실패, 캐시 실패, 부가 기능 실패가 여기에 든다. 한 `site`가 꾸준히 늘면 같은 위치를 `LOG_LEVEL=debug`로 띄워 `[ignored] <site>:` 로그에서 오류 내용을 본다 |
+| `memento_session_memory_fallback_total` | 없음 | Redis에 세션을 저장하지 못해 이 프로세스 메모리에만 둔 세션 수. 이 세션은 다른 프로세스나 재기동 뒤에 이어지지 않는다. 늘면 Redis 상태를 본다. 대체 없이 503으로 거부하려면 `MEMENTO_REDIS_SESSION_FAIL_CLOSED=true` |
 
 `operation` 값은 `lib/tools/lock-retry.js`의 `LOCK_RETRY_OPERATIONS` 닫힌 집합이다(access, touch_linked, embedding, link_sync, unlink, delete, gc_delete, score_batch, activation, feedback, case_reward, merge_links, tier, ema_decay, anchor_promotion, stale_importance).
 

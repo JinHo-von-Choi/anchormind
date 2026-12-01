@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/images/anchormind_logo.png" width="400" alt="AnchorMind Logo">
+  <img src="https://raw.githubusercontent.com/JinHo-von-Choi/anchormind/main/assets/images/anchormind_logo.png" width="400" alt="AnchorMind Logo">
 </p>
 
 <p align="center">
@@ -86,7 +86,7 @@ sequenceDiagram
 
 ### 서버 설치
 
-필요한 것: Node.js 22+, Docker. pgvector가 설치된 PostgreSQL이 이미 있다면 Docker는 없어도 된다.
+필요한 것: Node.js 24+, Docker. pgvector가 설치된 PostgreSQL이 이미 있다면 Docker는 없어도 된다.
 
 **1. 데이터베이스** (이미 있으면 건너뛴다)
 

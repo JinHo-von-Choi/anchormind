@@ -285,7 +285,7 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
   /** [이름, 문서 밖 값, 사용처가 그 값에 적용하는 값, 문서에 있는 값] */
   const ENUM_SWITCHES = [
     ["MEMENTO_OAUTH_REDIRECT_CHECK", "block",      "enforce", ["warn", "enforce"]],
-    ["MEMENTO_CORS_MODE",           "open",       "observe", ["reflect", "observe", "allowlist"]],
+    ["MEMENTO_CORS_MODE",           "open",       "allowlist", ["reflect", "observe", "allowlist"]],
     ["MEMENTO_FRAME_OPTIONS",       "sameorigin", "deny",    ["deny", "off"]],
     ["MEMENTO_SSE_QUERY_KEY",       "block",      "deny",    ["allow", "deny"]]
   ];
@@ -309,10 +309,9 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     ["UPDATE_CHECK_DISABLED",                      false],
     ["ENABLE_OPENAPI",                             false],
     ["MCP_ALLOW_AUTO_DCR_REGISTER",                false],
-    ["MCP_STRICT_ORIGIN",                          false],
     ["MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE",   true],
     ["LLM_CONCURRENCY_ENABLED",                    true],
-    ["MCP_REJECT_NONAPIKEY_OAUTH",                 true]
+    ["MCP_STRICT_ORIGIN",                          true]
   ];
 
   it("열거형 스위치의 문서 밖 값은 기록하고 사용처가 적용하는 값을 남긴다", () => {

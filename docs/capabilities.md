@@ -130,7 +130,7 @@ AnchorMind는 사실 기억(fact cache)에 맞다. 전후관계가 중요할 때
 
 ## 기술 스택
 
-- Node.js 22+
+- Node.js 24+
 - PostgreSQL 14+ (pgvector 확장)
 - Redis 6+ (선택)
 - OpenAI Embedding API (선택) 또는 `EMBEDDING_PROVIDER=transformers` (로컬 저비용 모드)

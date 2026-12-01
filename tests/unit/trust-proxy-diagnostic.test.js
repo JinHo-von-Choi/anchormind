@@ -37,8 +37,15 @@ describe("recommendedSettingsGap", () => {
     }), []);
   });
 
-  it("빈 환경에서는 두 항목 이름만 돌려주고 값은 싣지 않는다", () => {
-    assert.deepEqual(recommendedSettingsGap({}), ["MEMENTO_CORS_MODE=allowlist", "MEMENTO_TOOL_ARGS_VALIDATION=enforce"]);
+  it("빈 환경에서는 항목 이름만 돌려주고 값은 싣지 않는다", () => {
+    assert.deepEqual(recommendedSettingsGap({}), ["MEMENTO_TOOL_ARGS_VALIDATION=enforce"]);
+  });
+
+  it("기본값을 약하게 되돌린 보안 스위치를 알린다", () => {
+    assert.deepEqual(
+      recommendedSettingsGap({ MEMENTO_TOOL_ARGS_VALIDATION: "enforce", MEMENTO_CORS_MODE: "observe", MCP_STRICT_ORIGIN: "false", MEMENTO_SESSION_CREDENTIAL_CHECK: "warn" }),
+      ["MEMENTO_CORS_MODE=allowlist", "MCP_STRICT_ORIGIN=true", "MEMENTO_SESSION_CREDENTIAL_CHECK=enforce"]
+    );
   });
 
   it("hop 수만 설정하고 신뢰 프록시 목록이 없으면 목록 설정을 권한다", () => {

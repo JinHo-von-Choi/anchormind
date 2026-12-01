@@ -25,7 +25,9 @@ function hopsOnly(env) {
 export function recommendedSettingsGap(env = process.env) {
   const gap = [];
   if (hopsOnly(env))                                      gap.push("MEMENTO_TRUSTED_PROXIES");
-  if (env.MEMENTO_CORS_MODE !== "allowlist")             gap.push("MEMENTO_CORS_MODE=allowlist");
+  if (["reflect", "observe"].includes(env.MEMENTO_CORS_MODE)) gap.push("MEMENTO_CORS_MODE=allowlist");
+  if (env.MCP_STRICT_ORIGIN === "false")                 gap.push("MCP_STRICT_ORIGIN=true");
+  if (["warn", "off"].includes(env.MEMENTO_SESSION_CREDENTIAL_CHECK)) gap.push("MEMENTO_SESSION_CREDENTIAL_CHECK=enforce");
   if (env.MEMENTO_FRAME_OPTIONS === "off")               gap.push("MEMENTO_FRAME_OPTIONS=deny");
   if (env.MEMENTO_OAUTH_REDIRECT_CHECK === "warn")       gap.push("MEMENTO_OAUTH_REDIRECT_CHECK=enforce");
   if (env.MEMENTO_SSE_QUERY_KEY === "allow")             gap.push("MEMENTO_SSE_QUERY_KEY=deny");

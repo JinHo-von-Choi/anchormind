@@ -21,7 +21,7 @@ grep -E '^(MEMENTO_ACCESS_KEY|MCP_STRICT_ORIGIN|ALLOWED_ORIGINS|ADMIN_ALLOWED_OR
 
 - `*:57332` 또는 `0.0.0.0:57332`이면 네트워크 전체 인터페이스에 노출된다.
 - 외부 노출 환경에서는 `MEMENTO_ACCESS_KEY`를 반드시 설정한다.
-- 브라우저 기반 MCP 클라이언트를 허용할 때는 `ALLOWED_ORIGINS`에 실제 Origin만 둔다. 설정하면 목록 밖 Origin은 403이다. 미설정으로 둘 때의 응답 방식은 `MEMENTO_CORS_MODE`(기본 `observe`)로 정한다.
+- 브라우저 기반 MCP 클라이언트를 허용할 때는 `ALLOWED_ORIGINS`에 실제 Origin만 둔다. 설정하면 목록 밖 Origin은 403이다. 미설정으로 둘 때의 응답 방식은 `MEMENTO_CORS_MODE`(기본 `allowlist`)로 정한다.
 - Admin UI를 브라우저에서 열면 `ADMIN_ALLOWED_ORIGINS`를 명시하거나 리버스 프록시/방화벽에서 접근을 제한한다.
 - 리버스 프록시 뒤에서 IP 기반 제한을 쓰면 `MEMENTO_TRUSTED_PROXIES`에 프록시 주소를 넣는다.
 
@@ -32,7 +32,7 @@ curl -si http://localhost:57332/health | head
 curl -si -H 'Origin: https://evil.example' http://localhost:57332/mcp | head
 ```
 
-`ALLOWED_ORIGINS`를 설정했다면 목록 밖 Origin은 403이어야 한다. 미설정이면 요청은 통과하며, `MEMENTO_CORS_MODE=allowlist`일 때만 신뢰 도메인 밖 Origin에 `Access-Control-Allow-Origin`이 붙지 않는다. `MCP_STRICT_ORIGIN=true`이면 `/mcp`는 신뢰 도메인과 `ALLOWED_ORIGINS` 밖의 Origin을 403으로 거부한다.
+`ALLOWED_ORIGINS`를 설정했다면 목록 밖 Origin은 403이어야 한다. 미설정이면 기본(`MEMENTO_CORS_MODE=allowlist`)에서 신뢰 도메인 밖 Origin에 `Access-Control-Allow-Origin`이 붙지 않는다. `MCP_STRICT_ORIGIN`(기본 `true`)이 켜져 있으면 `/mcp`는 신뢰 도메인, `ALLOWED_ORIGINS`, 루프백 밖의 Origin을 403으로 거부한다.
 
 ---
 
@@ -426,10 +426,6 @@ DATABASE_URL=postgresql://... node scripts/cleanup-noise.js --execute --include-
 조건부. 노이즈 파편이 recall 품질이나 context 토큰 예산에 영향을 준다고 판단될 때 1회성 실행. 정기 실행이 필요하면 월 1회를 기준으로 한다.
 
 ---
-
-## 관리자 콘솔 롤링 배포
-
-콘솔은 구버전과 호환되는 CSS 및 D3를 기본으로 사용한다. 모든 인스턴스에서 새 CSS와 모듈이 제공되면 `MEMENTO_ADMIN_LEGACY_ASSETS=false`로 경량 자산을 켠다. 구버전으로 롤백하기 전에 `true`로 돌린다. 컴파일된 CSS가 일시적으로 없으면 브라우저가 기존 Tailwind 파일을 불러온다.
 
 ## 콘솔과 검색 경로 성능 비교
 

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/images/anchormind_logo.png" width="400" alt="AnchorMind Logo">
+  <img src="https://raw.githubusercontent.com/JinHo-von-Choi/anchormind/main/assets/images/anchormind_logo.png" width="400" alt="AnchorMind Logo">
 </p>
 
 <p align="center">
@@ -86,7 +86,7 @@ The agent makes the tool calls. The server does not start them on its own, so us
 
 ### Install the server
 
-You need: Node.js 22+, and Docker (not needed if you already have PostgreSQL with pgvector).
+You need: Node.js 24+, and Docker (not needed if you already have PostgreSQL with pgvector).
 
 **1. Database** (skip if you already have one)
 

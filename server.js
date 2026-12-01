@@ -23,7 +23,7 @@ import http from "http";
 import { resolveClientIp, applyBaseResponseHeaders, recommendedSettingsGap } from "./lib/http/helpers.js";
 
 /** 설정 */
-import { PORT, BIND_HOST, ACCESS_KEY, AUTH_DISABLED, REJECT_NONAPIKEY_OAUTH, REDIS_ENABLED, wmPgFallbackEnabled, SESSION_TTL_MS, LOG_DIR, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, detectPgvectorSchema, PGVECTOR_SCHEMA, ENABLE_OPENAPI, SHUTDOWN_DEADLINE_MS, envInt, CONFIG_STRICT, DB_REQUIRE_RLS, getConfigIssues, EMBEDDING_PROVIDER, TRANSFORMERS_INSTALLED } from "./lib/config.js";
+import { PORT, BIND_HOST, ACCESS_KEY, AUTH_DISABLED, REDIS_ENABLED, wmPgFallbackEnabled, SESSION_TTL_MS, LOG_DIR, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, detectPgvectorSchema, PGVECTOR_SCHEMA, ENABLE_OPENAPI, SHUTDOWN_DEADLINE_MS, envInt, CONFIG_STRICT, DB_REQUIRE_RLS, getConfigIssues, EMBEDDING_PROVIDER, TRANSFORMERS_INSTALLED, PUBLIC_URLS } from "./lib/config.js";
 import { MEMORY_CONFIG }          from "./config/memory.js";
 import { validateMemoryConfig }   from "./config/validate-memory-config.js";
 import { currentSwitchLine }      from "./config/switches.js";
@@ -93,7 +93,6 @@ import {
   handleSessionRotate,
   handleHookPost,
   handleAdminUi,
-  handleAdminImage,
   handleAdminCspReport,
   handleAdminStatic,
   handleAdminApi,
@@ -267,11 +266,6 @@ const server = http.createServer(requestTracker.wrap(async (req, res) => {
     return;
   }
 
-  if (req.method === "GET" && url.pathname.startsWith(`${ADMIN_BASE}/images/`)) {
-    await handleAdminImage(req, res);
-    return;
-  }
-
   if (req.method === "GET" && url.pathname.startsWith(`${ADMIN_BASE}/assets/`)) {
     return handleAdminStatic(req, res);
   }
@@ -348,9 +342,9 @@ if (!ACCESS_KEY && !AUTH_DISABLED) {
  */
 const LISTEN_HOST = BIND_HOST || (!ACCESS_KEY && AUTH_DISABLED ? "127.0.0.1" : "");
 
-if (ACCESS_KEY && !REJECT_NONAPIKEY_OAUTH) {
-  logWarn("[Startup] MCP_REJECT_NONAPIKEY_OAUTH=false: OAuth tokens that are not bound to an API key are accepted without a key scope. " +
-    "This setting is removed in the next major version.");
+if (ACCESS_KEY && PUBLIC_URLS.length === 0 && !["127.0.0.1", "localhost", "::1"].includes(LISTEN_HOST)) {
+  logWarn("[Startup] MEMENTO_PUBLIC_URL is not set: OAuth metadata is served only to loopback hosts. " +
+    "Set it to the public origin(s) clients use, separated by commas.");
 }
 
 validateMemoryConfig(MEMORY_CONFIG);

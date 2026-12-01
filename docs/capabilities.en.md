@@ -132,7 +132,7 @@ The `/metrics` endpoint provides Prometheus-compatible metrics. Master-key authe
 
 ## Tech stack
 
-- Node.js 22+
+- Node.js 24+
 - PostgreSQL 14+ (pgvector extension)
 - Redis 6+ (optional)
 - OpenAI Embedding API (optional) or `EMBEDDING_PROVIDER=transformers` (local zero-cost mode)

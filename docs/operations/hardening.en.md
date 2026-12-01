@@ -23,16 +23,16 @@ Set these only for browser-based clients.
 | Variable | Role |
 |----------|------|
 | `ALLOWED_ORIGINS` | Browser origins to allow. If unset, every origin is accepted. If set, requests from origins outside the list get 403. |
-| `MCP_STRICT_ORIGIN=true` | Also limits `/mcp` to trusted domains. |
+| `MCP_STRICT_ORIGIN` | `true` by default. Limits `/mcp` to the default trusted domains, `OAUTH_TRUSTED_ORIGINS`, `ALLOWED_ORIGINS` and loopback origins. `false` turns it off. |
 | `ADMIN_ALLOWED_ORIGINS` | Origins allowed to call the admin console. If unset, all origins are allowed, so list the console origin or restrict access at the proxy or firewall. |
 | `OAUTH_TRUSTED_ORIGINS` | Origins whose consent is approved automatically. If one origin hosts several apps, use full URI matches with `OAUTH_ALLOWED_REDIRECT_URIS`. |
-| `MEMENTO_CORS_MODE` | How cross-origin response headers are produced. `observe` is the default: it echoes the request origin and logs first-seen origins. Other options are `reflect` and `allowlist` (only `OAUTH_TRUSTED_ORIGINS`). |
+| `MEMENTO_CORS_MODE` | How cross-origin response headers are produced. `allowlist` is the default: only trusted domains and `OAUTH_TRUSTED_ORIGINS`. `observe` echoes the request origin and logs first-seen origins; `reflect` echoes it without logging. |
 
 Put only the origins you actually use in `ALLOWED_ORIGINS`. Common candidates include claude.ai, claude.com, chatgpt.com, chat.openai.com, copilot.microsoft.com, gemini.google.com, aistudio.google.com, www.perplexity.ai, cursor.com, codeium.com, windsurf.com, sourcegraph.com, and typingmind.com.
 
 ### Settings to switch to enforce
 
-By default, these settings only log a warning and let the request pass. Check the logs first, make sure existing clients still work, then switch them to reject.
+The settings below whose default is `warn` only log a warning and let the request pass. Check the logs first, make sure existing clients still work, then switch them to reject.
 
 | Variable | Default | When switched to reject |
 |----------|---------|------------------------|
@@ -41,7 +41,7 @@ By default, these settings only log a warning and let the request pass. Check th
 | `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `warn` | API-key requests using internal agentIds (`system`, `admin`) are rejected with -32001. The master key is still allowed. |
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | Setting an anchor from a key without the `anchor` permission is rejected. |
 | `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `warn` | Reading outside the key's `allowed_workspaces`, or a non-master session requesting a master-only preset, is rejected with -32001. |
-| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `warn` | A credential sent on a valid session is rejected with 401 when it is invalid or expired and with 403 when it belongs to a different identity. Requests without a credential are processed as before. |
+| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `enforce` | A credential sent on a valid session is rejected with 401 when it is invalid or expired and with 403 when it belongs to a different identity. Requests without a credential are processed as before. |
 | `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `on` | After 5 consecutive admin authentication failures, the next attempt is delayed up to 60 seconds. Only attempts from the failing client address are delayed; an installation that trusts forwarded headers through `TRUST_PROXY_HOPS` alone cannot trust the address, so all attempts are delayed. During the delay, even a correct key gets 429 (`Retry-After`). |
 
 `MEMENTO_OAUTH_REDIRECT_CHECK` and `MEMENTO_SSE_QUERY_KEY` reject by default (`enforce`, `deny`). An error response from `/authorize` returns 400 JSON instead of redirecting to an unregistered `redirect_uri`, and the legacy SSE `?accessKey=` query key gets 401. Set `warn` or `allow` only on installs that need the old behavior.

@@ -66,17 +66,22 @@ describe("applyCorsOrigin", () => {
     assert.equal(corsLines(), before);
   });
 
-  it("기본 모드는 응답이 reflect와 같고 처음 본 Origin만 한 번 기록한다", () => {
+  it("기본 모드는 allowlist라 신뢰 도메인 밖 Origin에 헤더를 붙이지 않는다", () => {
+    assert.equal(run("https://unknown.example")[ACAO], undefined);
+    assert.equal(run("https://claude.ai")[ACAO], "https://claude.ai");
+  });
+
+  it("observe는 응답이 reflect와 같고 처음 본 Origin만 한 번 기록한다", () => {
     const before = corsLines();
-    const h1     = run("https://o1.example");
-    const h2     = run("https://o1.example");
+    const h1     = run("https://o1.example", { mode: "observe" });
+    const h2     = run("https://o1.example", { mode: "observe" });
     assert.equal(h1[ACAO], "https://o1.example");
     assert.deepEqual(h1, h2);
     assert.equal(corsLines(), before + 1);
   });
 
   it("관찰 기록은 프로세스당 256건을 넘지 않는다", () => {
-    for (let i = 0; i < 300; i++) run(`https://bulk${i}.example`);
+    for (let i = 0; i < 300; i++) run(`https://bulk${i}.example`, { mode: "observe" });
     assert.ok(corsLines() <= 256);
   });
 

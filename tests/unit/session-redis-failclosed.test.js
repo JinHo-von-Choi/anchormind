@@ -34,6 +34,7 @@ mock.module("../../lib/logger.js", {
 mock.module("../../lib/metrics.js", {
   exports: {
     recordSessionIdleReflect: () => {},
+    recordSessionMemoryFallback: () => {},
     recordProtocolVersionReanchored: () => {}
   }
 });

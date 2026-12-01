@@ -31,7 +31,6 @@ MCP 도구 상세는 [SKILL.md](../SKILL.md) 참조.
 | POST | /hooks/{client}/{event} | 하네스 훅. `client`는 `claude-code`, `codex`, `event`는 `SessionStart`(context를 `hookSpecificOutput.additionalContext`로 200), `Stop`, `SessionEnd`(요약 후보를 outbox에 기록하고 202). Bearer API 키 인증, `MEMENTO_HOOK_ENDPOINTS=off`이면 404. 상한과 응답 코드는 [configuration.md](configuration.md#훅-엔드포인트), 설정 예시는 [getting-started/hooks.md](getting-started/hooks.md) |
 | GET | /v1/internal/model/nothing | Admin SPA. 마스터 키 인증 후 app shell HTML 제공. 미인증 요청은 401과 로그인 페이지를 반환. 데이터 API는 마스터 키 인증 필요 |
 | GET | /v1/internal/model/nothing/assets/* | Admin 정적 파일 (admin.css, admin.js). 인증 불필요 |
-| GET | /v1/internal/model/nothing/images/* | Admin 이미지 파일. 마스터 키 인증 필요 |
 | POST | /v1/internal/model/nothing/auth | 마스터 키 검증 엔드포인트(관리자 계정 로그인은 아래 「관리자 계정」). IP 기준 rate limit 적용(`/keys` POST, `/import` POST, `/me` GET, `/me/explain` GET도 같다). `MEMENTO_ADMIN_AUTH_BACKOFF=on`이면 연속 5회 실패 뒤 다음 시도를 1, 2, 4초 순으로 최대 60초까지 늦추고 지연 중에는 올바른 키도 429와 `Retry-After`를 받는다 |
 | GET | /v1/internal/model/nothing/stats | 대시보드 통계 (파편 수, 오늘 요청 수 `apiCallsToday`, 오늘 도구 호출 수 `toolCallsToday`, 시스템 메트릭, searchMetrics, observability, queues, healthFlags, switches) |
 | GET | /v1/internal/model/nothing/activity | 최근 파편 활동 로그 (10건) |
@@ -435,7 +434,7 @@ Content-Type: application/json
 
 ## OAuth 2.0
 
-RFC 7591 Dynamic Client Registration 및 PKCE 기반 Authorization Code Flow를 지원한다.
+RFC 7591 Dynamic Client Registration, Client ID Metadata Document, PKCE 기반 Authorization Code Flow를 지원한다.
 
 ### /.well-known/oauth-authorization-server
 
@@ -447,6 +446,7 @@ RFC 7591 Dynamic Client Registration 및 PKCE 기반 Authorization Code Flow를 
   "authorization_endpoint": "https://{domain}/authorize",
   "token_endpoint": "https://{domain}/token",
   "registration_endpoint": "https://{domain}/register",
+  "client_id_metadata_document_supported": true,
   "response_types_supported": ["code"],
   "grant_types_supported": ["authorization_code", "refresh_token"],
   "code_challenge_methods_supported": ["S256"],
@@ -493,11 +493,15 @@ OAuth 2.0 인가 엔드포인트. PKCE `code_challenge` 및 `code_challenge_meth
 
 `redirect_uri`가 허용 목록(localhost, `OAUTH_TRUSTED_ORIGINS`, `OAUTH_ALLOWED_REDIRECT_URIS`)에 있으면 동의 화면 없이 바로 `code`를 담아 302로 이동한다. 그 밖에는 동의 화면을 렌더링하며, 동의 후 `redirect_uri`로 `code`를 포함한 302 리다이렉트를 반환한다. 등록 시점에 API 키에 묶인 클라이언트는 `redirect_uri`가 허용 목록에 있어도 항상 동의 화면을 거친다. 등록되지 않은 client_id는 허용 목록의 redirect_uri이거나 `MCP_ALLOW_AUTO_DCR_REGISTER=true`일 때만 자동 등록된다.
 
+- **Client ID Metadata Document:** `client_id`가 경로가 있는 https URL이면 그 주소의 JSON 문서를 등록 정보로 쓴다. 문서의 `client_id`는 URL과 같아야 하고 `redirect_uris`는 `/register`와 같은 규칙으로 검사한다. 서버는 https만, 리다이렉트 없이, 공용 IP로 풀리는 호스트에만 연결하고(사설·루프백·링크 로컬 주소 거부) 응답 64KB와 5초로 제한한다. 문서는 `Cache-Control: max-age`(5분~24시간, 기본 1시간) 동안 캐시한다. 동의 화면에는 문서의 `client_name`과 실제 호스트를 함께 보인다. 이 클라이언트는 이름으로 API 키에 묶지 않으며, 키 범위 토큰이 필요하면 `/token`에 키를 `client_secret`으로 보낸다.
+- **키 원문 `client_id`:** 마스터 키나 API 키 원문을 `client_id`로 보내면 `invalid_client`로 거부한다. 키는 `client_secret`으로 보낸다.
+
 ### POST /token
 
 OAuth 2.0 토큰 엔드포인트. `application/x-www-form-urlencoded` 또는 `application/json` 본문을 받으며 `authorization_code` 교환(PKCE `code_verifier` 필수)과 `refresh_token` 갱신을 지원한다. IP 기준 rate limit이 적용된다.
 
 - 등록 시점에 API 키에 묶인 클라이언트의 코드 교환은 같은 키를 `client_secret`(또는 `Authorization: Basic` 헤더의 비밀번호)으로 제시한 요청에서만 성립한다. 제시하지 않으면 401 `invalid_client`를 돌려준다.
+- 인가 코드 교환에는 `client_id`(본문 또는 `Authorization: Basic`)가 필요하다. 없으면 코드를 소비하지 않고 400 `invalid_request`를 돌려준다.
 - `invalid_client` 오류는 HTTP 401이고 그 밖의 OAuth 오류(`invalid_request`, `invalid_grant` 등)는 400이다. 응답에 `Cache-Control: no-store`가 붙는다.
 - 접근 토큰 수명은 `OAUTH_ACCESS_TOKEN_TTL_SECONDS`(미설정이면 `SESSION_TTL_MINUTES * 60`), 리프레시 토큰 수명은 `SESSION_TTL_MINUTES * 60 * 2`초다.
 

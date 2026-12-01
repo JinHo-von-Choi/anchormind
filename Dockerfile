@@ -5,7 +5,7 @@ WORKDIR /build
 COPY native/ ./
 RUN cargo build --locked --release
 
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 
 WORKDIR /app
 
@@ -35,7 +35,7 @@ FROM runtime AS native
 COPY --from=native-build --chown=node:node /build/target/release/libanchormind_tokenizers.so /app/native/tokenizers.node
 
 # 로컬 임베딩, 내장 재순위화, 내장 NLI용 이미지. onnxruntime-node가 glibc 바이너리만 제공해서 Debian 기반으로 만든다.
-FROM node:24-bookworm-slim AS local-models
+FROM node:26-bookworm-slim AS local-models
 
 WORKDIR /app
 

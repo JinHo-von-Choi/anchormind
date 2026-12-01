@@ -46,6 +46,7 @@ async function issueToken(clientId, clientSecret) {
     code         : auth.code,
     redirect_uri : REDIRECT,
     code_verifier: VERIFIER,
+    client_id    : clientId,
     ...(clientSecret ? { client_secret: clientSecret } : {})
   });
   return validateAccessToken(tok.access_token);

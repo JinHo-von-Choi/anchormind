@@ -136,7 +136,7 @@ server.js  (HTTP 서버)
             │   ├── EmbeddingWorker.js    Redis 큐 기반 비동기 임베딩 생성 워커 (EventEmitter)
             │   ├── EmbeddingCache.js     쿼리 임베딩 Redis 캐시 (emb:q:{sha256 앞 16자} 키, TTL 1시간, 장애 격리)
             │   ├── MorphemeIndex.js      형태소 기반 L3 폴백 인덱스
-            │   ├── embedding.js  임베딩 생성(OpenAI 호환 API 또는 로컬 transformers). 옛 경로 lib/tools/embedding.js는 다음 메이저 버전 전까지 다시 내보낸다.
+            │   ├── embedding.js  임베딩 생성(OpenAI 호환 API 또는 로컬 transformers).
             │   ├── LocalTransformersEmbedder.js  로컬 transformers 임베딩 생성기
             │   ├── transformers-runtime.js  @huggingface/transformers(선택 설치) 적재와 모델 캐시 경로(MEMENTO_MODEL_CACHE_DIR)
             │   ├── porter-stemmer.js  영어 Porter 어간 추출

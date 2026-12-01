@@ -122,11 +122,14 @@ async function allowCode(clientId, redirectUri) {
   return new URL(res.headers.get("location")).searchParams.get("code");
 }
 
+/** 클라이언트는 client_id를 본문이나 Basic 헤더로 보낸다. 본문에 없고 헤더도 없으면 묶인 클라이언트 id를 넣는다 */
 async function exchange(code, redirectUri, extra = {}, headers = {}) {
+  const body = { grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: VERIFIER, ...extra };
+  if (body.client_id === undefined && !headers.authorization) body.client_id = BOUND_ID;
   const res = await fetch(`${base}/token`, {
     method : "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
-    body   : new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: VERIFIER, ...extra })
+    body   : new URLSearchParams(body)
   });
   return { status: res.status, body: await res.json() };
 }
@@ -175,15 +178,18 @@ describe("묶이지 않은 흐름", () => {
     const res = await fetch(`${base}/authorize?${authorizeQuery("claude-connector", LOCAL_CB)}`, { redirect: "manual" });
     assert.equal(res.status, 302);
     const code = new URL(res.headers.get("location")).searchParams.get("code");
-    const r    = await exchange(code, LOCAL_CB, { client_secret: RAW_VICTIM });
+    const r    = await exchange(code, LOCAL_CB, { client_id: "claude-connector", client_secret: RAW_VICTIM });
     assert.equal(r.status, 200);
     const auth = await validateAuthentication({ headers: { authorization: `Bearer ${r.body.access_token}` } }, null);
     assert.equal(auth.keyId, VICTIM);
   });
 
-  it("API 키 원문 client_id는 클라이언트 행으로 저장하지 않고 흐름을 이어 간다", async () => {
+  it("API 키 원문 client_id는 invalid_client로 거부하고 클라이언트 행을 만들지 않는다", async () => {
     const res = await fetch(`${base}/authorize?${authorizeQuery(RAW_VICTIM, LOCAL_CB)}`, { redirect: "manual" });
-    assert.equal(res.status, 302);
+    const location = res.headers.get("location");
+    const error    = location ? new URL(location).searchParams.get("error") : (await res.json()).error;
+    assert.equal(error, "invalid_client");
+    assert.equal(location?.includes("code="), false);
     assert.equal(registered.length, 0);
   });
 });

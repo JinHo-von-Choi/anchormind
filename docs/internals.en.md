@@ -264,9 +264,9 @@ When an SSE stream closes (`res.on('close')`), the server removes only the SSE r
 
 ### OAuth security model — identities without a keyId are not master
 
-Authentication preserves an explicit `isMaster` decision instead of inferring master access from `keyId=null`. Direct access-key and explicit auth-disabled sessions are master; API-key-bound OAuth sessions carry their key, group, workspace, and permissions. A generic non-API-key OAuth session remains `isMaster=false`. Even when compatibility mode permits that authentication, the missing key/permission identity causes memory tools and resource reads to fail closed. The current API-key/OAuth schema does not support binding a non-default agent identity.
+Authentication preserves an explicit `isMaster` decision instead of inferring master access from `keyId=null`. Direct access-key and explicit auth-disabled sessions are master; API-key-bound OAuth sessions carry their key, group, workspace, and permissions. A generic non-API-key OAuth session remains `isMaster=false`. Only a server started without an access key accepts it, and even then the missing key/permission identity causes memory tools and resource reads to fail closed. The current API-key/OAuth schema does not support binding a non-default agent identity.
 
-OAuth authentication first tries `bound_key_id` via `validateApiKeyById`, then `is_api_key=true` via `validateApiKeyFromDB(client_id)`. Generic non-API-key OAuth is rejected by default with `MCP_REJECT_NONAPIKEY_OAUTH=true`; setting false permits authentication only, not memory tool/resource access without a bound key/permission identity.
+OAuth authentication uses `bound_key_id` via `validateApiKeyById`. A token that is not bound to a key is rejected on a server started with an access key. A raw API key is never accepted as `client_id`; `/authorize` rejects it with `invalid_client`.
 
 ### OAuth name-based client_id Binding
 

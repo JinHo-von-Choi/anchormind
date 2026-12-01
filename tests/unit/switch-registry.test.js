@@ -66,7 +66,7 @@ describe("describeSwitches 미설정", () => {
 
   it("열거의 기본값은 그 문서 값이다", () => {
     assert.equal(byName(states, "MEMENTO_TOOL_ARGS_VALIDATION").value, "warn");
-    assert.equal(byName(states, "MEMENTO_CORS_MODE").value,            "observe");
+    assert.equal(byName(states, "MEMENTO_CORS_MODE").value,            "allowlist");
   });
 
   it("공백만 있는 값은 미설정과 같다", () => {
@@ -161,7 +161,7 @@ describe("describeSwitches 잘못된 값", () => {
     assert.equal(s.value,      "enforce");
     assert.equal(s.nonDefault, true);
     const cors = byName(describeSwitches({ MEMENTO_CORS_MODE: "Reflect" }), "MEMENTO_CORS_MODE");
-    assert.equal(cors.value, "observe");
+    assert.equal(cors.value, "allowlist");
   });
 
   it("공백만 있는 MEMENTO_TOOL_ARGS_VALIDATION은 잘못된 값이고 enforce로 적용된다", () => {

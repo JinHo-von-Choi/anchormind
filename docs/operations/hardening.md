@@ -23,16 +23,16 @@
 | 변수 | 역할 |
 |------|------|
 | `ALLOWED_ORIGINS` | 허용할 브라우저 Origin 목록. 미설정이면 모든 Origin을 받는다. 설정하면 목록 밖 Origin의 요청은 403으로 끝난다. |
-| `MCP_STRICT_ORIGIN=true` | `/mcp`까지 신뢰하는 도메인으로 좁힌다. |
+| `MCP_STRICT_ORIGIN` | 기본 `true`. `/mcp`를 기본 신뢰 도메인, `OAUTH_TRUSTED_ORIGINS`, `ALLOWED_ORIGINS`, 루프백 Origin으로 좁힌다. `false`면 끈다. |
 | `ADMIN_ALLOWED_ORIGINS` | 관리 콘솔을 부르는 Origin 목록. 미설정이면 모두 허용하므로 콘솔 Origin을 적거나 프록시와 방화벽에서 접근을 막는다. |
 | `OAUTH_TRUSTED_ORIGINS` | 동의 화면 없이 자동 승인할 Origin. 한 Origin에서 앱 여러 개를 운영하면 `OAUTH_ALLOWED_REDIRECT_URIS`로 전체 URI를 맞춰 보는 쪽을 권한다. |
-| `MEMENTO_CORS_MODE` | 교차 출처 응답 헤더 방식. `observe`(기본, 요청 Origin을 돌려주고 처음 본 Origin을 로그에 남김), `reflect`, `allowlist`(`OAUTH_TRUSTED_ORIGINS`만 허용). |
+| `MEMENTO_CORS_MODE` | 교차 출처 응답 헤더 방식. `allowlist`(기본, 신뢰 도메인과 `OAUTH_TRUSTED_ORIGINS`만 허용), `observe`(요청 Origin을 돌려주고 처음 본 Origin을 로그에 남김), `reflect`. |
 
 `ALLOWED_ORIGINS`에는 실제로 쓰는 것만 넣는다. 흔한 후보는 claude.ai, claude.com, chatgpt.com, chat.openai.com, copilot.microsoft.com, gemini.google.com, aistudio.google.com, www.perplexity.ai, cursor.com, codeium.com, windsurf.com, sourcegraph.com, typingmind.com이다.
 
 ### enforce로 바꿀 설정
 
-아래 설정은 기본이 "경고만 남기고 통과"다. 기존 클라이언트가 깨지지 않는지 로그를 본 뒤 거부로 바꾼다.
+아래 설정 가운데 기본이 `warn`인 것은 경고만 남기고 통과시킨다. 기존 클라이언트가 깨지지 않는지 로그를 본 뒤 거부로 바꾼다.
 
 | 변수 | 기본 | 거부로 바꾸면 |
 |------|------|--------------|
@@ -41,7 +41,7 @@
 | `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `warn` | API 키 요청이 내부용 agentId(`system`, `admin`)를 쓰면 -32001로 거부한다. 마스터 키는 허용한다. |
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | `anchor` 권한이 없는 키의 앵커 지정을 거부한다. |
 | `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `warn` | 키의 `allowed_workspaces` 밖을 읽거나, 마스터가 아닌 세션이 마스터 전용 preset을 요청하면 -32001로 거부한다. |
-| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `warn` | 유효한 세션의 요청에 함께 온 자격 증명이 무효하거나 만료됐으면 401, 세션과 다른 주체의 것이면 403으로 거절한다. 자격 증명을 보내지 않은 요청은 그대로 처리한다. |
+| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `enforce` | 유효한 세션의 요청에 함께 온 자격 증명이 무효하거나 만료됐으면 401, 세션과 다른 주체의 것이면 403으로 거절한다. 자격 증명을 보내지 않은 요청은 그대로 처리한다. |
 | `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `on` | 관리 인증이 연속 5회 실패하면 다음 시도를 최대 60초 늦춘다. 실패한 요청 주소의 시도만 늦추고, `TRUST_PROXY_HOPS`만으로 전달 헤더를 믿는 설치는 주소를 믿을 수 없으므로 모든 시도를 늦춘다. 지연 중에는 올바른 키도 429(`Retry-After`)를 받는다. |
 
 `MEMENTO_OAUTH_REDIRECT_CHECK`와 `MEMENTO_SSE_QUERY_KEY`는 기본이 거부(`enforce`, `deny`)다. `/authorize` 오류 응답은 등록되지 않은 `redirect_uri`로 이동하지 않고 400 JSON을 돌려주고, 옛 SSE의 `?accessKey=` 쿼리 키는 401을 받는다. 옛 동작이 필요한 설치만 `warn`, `allow`를 적는다.
