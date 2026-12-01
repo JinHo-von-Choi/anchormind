@@ -31,7 +31,8 @@ after(() => {
 });
 
 describe("관리 인증 지연 계산", () => {
-  it("기본(off)은 실패가 쌓여도 항상 허용한다", () => {
+  it("off이면 실패가 쌓여도 항상 허용한다", () => {
+    process.env.MEMENTO_ADMIN_AUTH_BACKOFF = "off";
     for (let i = 0; i < 20; i++) recordAdminAuthFailure(T0);
     assert.deepEqual(checkAdminAuthAttempt(T0), { allowed: true, retryAfterSec: 0 });
   });

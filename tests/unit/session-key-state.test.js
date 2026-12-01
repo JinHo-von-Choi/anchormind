@@ -36,7 +36,7 @@ const { createStreamableSession, streamableSessions }  = await import("../../lib
 const { invalidateKeyState }                           = await import("../../lib/keys/key-state-cache.js");
 const { ADMIN_BASE }                                   = await import("../../lib/admin/admin-auth.js");
 
-const allowAll = { allow: () => true };
+const allowAll = { allow: () => true, acquirePreAuth: () => () => {} };
 let server;
 let base;
 

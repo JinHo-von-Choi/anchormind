@@ -35,7 +35,7 @@ mock.module("../../lib/admin/ApiKeyStore.js", {
 const { handleMcpPost }           = await import("../../lib/handlers/mcp-handler.js");
 const { workspaceReadAuthzTotal } = await import("../../lib/memory/read/read-authz-metrics.js");
 
-const allowAll = { allow: () => true };
+const allowAll = { allow: () => true, acquirePreAuth: () => () => {} };
 let server;
 let base;
 

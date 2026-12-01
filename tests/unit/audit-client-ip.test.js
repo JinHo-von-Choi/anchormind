@@ -43,7 +43,7 @@ mock.module("../../lib/admin/ApiKeyStore.js", {
 const { handleMcpPost }           = await import("../../lib/handlers/mcp-handler.js");
 const { createStreamableSession } = await import("../../lib/sessions.js");
 
-const allowAll = { allow: () => true };
+const allowAll = { allow: () => true, acquirePreAuth: () => () => {} };
 let server;
 let base;
 

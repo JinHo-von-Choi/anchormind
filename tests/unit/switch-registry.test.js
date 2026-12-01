@@ -61,7 +61,7 @@ describe("describeSwitches 미설정", () => {
   it("기본값이 켜짐인 스위치와 꺼짐인 스위치를 구분한다", () => {
     assert.equal(byName(states, "MEMENTO_API_KEY_DELETE_GUARD").state, "on");
     assert.equal(byName(states, "MEMENTO_WORKSPACE_GATE").state,      "off");
-    assert.equal(byName(states, "MEMENTO_ADMIN_AUTH_BACKOFF").state,  "off");
+    assert.equal(byName(states, "MEMENTO_ADMIN_AUTH_BACKOFF").state,  "on");
   });
 
   it("열거의 기본값은 그 문서 값이다", () => {
@@ -174,10 +174,12 @@ describe("describeSwitches 잘못된 값", () => {
     assert.equal(empty.value,   "warn");
   });
 
-  it("닫힌 열거에서 문서 값이 아닌 기본값 표기는 잘못된 값이다", () => {
-    const frame = byName(describeSwitches({ MEMENTO_FRAME_OPTIONS: "off" }), "MEMENTO_FRAME_OPTIONS");
-    assert.equal(frame.invalid, true);
-    assert.equal(frame.value,   "off");
+  it("닫힌 열거의 문서 밖 값은 잘못된 값이고, 문서 값 off는 끈다", () => {
+    const bad = byName(describeSwitches({ MEMENTO_FRAME_OPTIONS: "sameorigin" }), "MEMENTO_FRAME_OPTIONS");
+    assert.equal(bad.invalid, true);
+    const off = byName(describeSwitches({ MEMENTO_FRAME_OPTIONS: "off" }), "MEMENTO_FRAME_OPTIONS");
+    assert.equal(off.invalid, false);
+    assert.equal(off.state,   "off");
   });
 
   it("off만 끄는 스위치는 off 외의 모든 값을 켜짐으로 보고 잘못된 값이 없다", () => {

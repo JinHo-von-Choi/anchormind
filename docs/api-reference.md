@@ -377,7 +377,7 @@ Content-Type: application/json
 
 - 인증: `Authorization: Bearer` 필수(실패 시 401). `Mcp-Session-Id` 누락 시 400, 세션 없음 404, 세션 만료 401, 소유권 불일치 403, 세션 영속화 불가 503
 - Origin 확인: `Origin` 헤더가 없으면 루프백 소켓에서 온 요청만 받는다. localhost/127.0.0.1 Origin은 항상 허용한다. `ALLOWED_ORIGINS`와 `ADMIN_ALLOWED_ORIGINS`가 모두 비어 있으면 모든 Origin을 받고, 하나라도 설정되어 있으면 두 목록에 있는 Origin만 받는다. 그 밖은 403
-- Rate limit: 클라이언트 주소당 분당 `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN` 회 (기본 5). 초과 시 429와 `Retry-After`. 클라이언트 주소는 `TRUST_PROXY_HOPS` 설정에 따라 정해진다
+- Rate limit: 클라이언트 주소당 분당 `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN` 회 (기본 5). 초과 시 429와 `Retry-After`. 클라이언트 주소는 `MEMENTO_TRUSTED_PROXIES`(없으면 `TRUST_PROXY_HOPS`) 설정에 따라 정해진다
 - `reason` 필드는 감사 로그용으로 최대 128자. 지정하지 않으면 `explicit_rotate`
 - 메트릭: `mcp_session_rotation_total{outcome}` 카운터(outcome: `rotated`, `not_found`, `expired`, `forbidden`, `unavailable`, `error`) + `mcp_rotate_rate_limited_total` 카운터
 - CLI: `memento-mcp session rotate <sessionId>` 서브명령으로 동일 기능 호출. 자세한 사용법은 `docs/cli.md` 참조
@@ -575,7 +575,7 @@ API 키의 정책 열을 변경한다. 마스터 키 인증 필요. 전달한 �
 | `description` | 500자 이하 문자열 또는 `null` | 관리 표시용 설명 |
 | `owner` | 128자 이하 문자열 또는 `null` | 소유자 표기 |
 | `kind` | `^[a-z][a-z0-9_-]{0,31}$` 또는 `null` | 키 종류 표기 |
-| `allowed_cidrs` | IPv4/IPv6 대역 배열(최대 64개) 또는 `null` | 요청 주소가 대역 하나에 들어야 인증된다. 단일 주소는 `/32`, `/128`로 저장한다. `null`은 제한 없음, 빈 배열은 모든 주소 거부. 요청 주소는 `TRUST_PROXY_HOPS`를 적용한 값이며 IPv4 매핑 IPv6 주소는 IPv4로 판정한다. 대역 밖 요청은 키 무효와 같은 401이고 `memento_auth_denied_total{reason="cidr_denied"}`로 센다. 열린 세션도 키 상태 재확인 때 대역 밖 주소면 닫힌다. 판정은 `TRUST_PROXY_HOPS`가 서버 앞의 신뢰 리버스 프록시 수와 정확히 같고 서버가 그 프록시를 거쳐서만 닿는다는 전제에 선다. hop 수가 실제보다 크거나, hop 수 1인데 프록시를 거치지 않고 직접 닿는 요청은 클라이언트가 `X-Forwarded-For`로 주소를 고를 수 있다. 그래서 `TRUST_PROXY_HOPS`가 설정되지 않은 서버는 목록 쓰기(빈 배열 포함)를 409 `trust_proxy_hops_unset`으로 거부한다(해제 `null`은 받는다) |
+| `allowed_cidrs` | IPv4/IPv6 대역 배열(최대 64개) 또는 `null` | 요청 주소가 대역 하나에 들어야 인증된다. 단일 주소는 `/32`, `/128`로 저장한다. `null`은 제한 없음, 빈 배열은 모든 주소 거부. 요청 주소는 신뢰 프록시 설정을 적용한 값이며 IPv4 매핑 IPv6 주소는 IPv4로 판정한다. 대역 밖 요청은 키 무효와 같은 401이고 `memento_auth_denied_total{reason="cidr_denied"}`로 센다. 열린 세션도 키 상태 재확인 때 대역 밖 주소면 닫힌다. 신뢰 설정이 없는 서버는 소켓 주소로, `MEMENTO_TRUSTED_PROXIES`가 있는 서버는 신뢰 프록시를 거친 요청만 전달 헤더로 판정하므로 클라이언트가 주소를 고를 수 없다. `TRUST_PROXY_HOPS`만 쓰는 서버는 hop 수가 실제보다 크거나 프록시를 거치지 않고 직접 닿는 요청에서 클라이언트가 `X-Forwarded-For`로 주소를 고를 수 있다 |
 
 응답 200은 `{ "success": true, ...수명 열 }`이다. 만료와 허용 대역 변경은 이 프로세스의 세션 재확인 캐시를 바로 비운다.
 
@@ -591,7 +591,7 @@ API 키의 정책 열을 변경한다. 마스터 키 인증 필요. 전달한 �
 
 `POST /keys/:id/access-review`는 본문이 없다. `access_reviewed_at`과 `access_reviewed_by`(관리 행위자 표기, 예: `master:bearer`)를 남긴다.
 
-오류: 400 `{ "error": "...", "field": "..." }`(검증 실패), 404(키 없음), 409 `{ "error": "...", "message": "..." }`(폐기 상태 충돌 `key_revoked`, `already_revoked`, hop 수 미설정 `trust_proxy_hops_unset`), 413(본문 과대).
+오류: 400 `{ "error": "...", "field": "..." }`(검증 실패), 404(키 없음), 409 `{ "error": "...", "message": "..." }`(폐기 상태 충돌 `key_revoked`, `already_revoked`), 413(본문 과대).
 
 시계: 만료, 회전 겹침, 퇴역 판정은 모두 애플리케이션 서버의 시계로 한다(`valid_until`도 회전 요청을 받은 서버의 시계로 정한다). DB가 쓰는 시각(`revoked_at`, `access_reviewed_at`, `last_used_at`)과 목록의 `rotation_overlap_until`, 이관 스크립트의 정합 보고는 DB 시계이며 판정에는 쓰지 않는다.
 

@@ -24,7 +24,7 @@ const { readSessionId, isServerIssuedSessionId }             = await import("../
 const { sessionRef }                                         = await import("../../lib/logging/session-ref.js");
 const ROOT                                                   = path.resolve(import.meta.dirname, "../..");
 
-const allowAll = { allow: () => true };
+const allowAll = { allow: () => true, acquirePreAuth: () => () => {} };
 let server;
 let base;
 

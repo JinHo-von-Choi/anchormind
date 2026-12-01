@@ -46,4 +46,17 @@ describe("batch job status", () => {
     assert.equal(r.success, true);
     assert.equal(r.status.state, "completed");
   });
+
+  test("다른 키가 만든 작업은 없는 작업으로 답하고 소유 키와 master는 본다", async () => {
+    const redis = await import("../../lib/redis.js");
+    redis.__setRedisClientForTest(makeFakeRedis());
+    await redis.setBatchJobStatus("brw-owned", { state: "dead", error: "boom", owner_key_id: "key-a" });
+    const { tool_batchStatus } = await import("../../lib/tools/memory.js");
+
+    assert.equal((await tool_batchStatus({ jobId: "brw-owned", _keyId: "key-b" })).status, null);
+    const own = await tool_batchStatus({ jobId: "brw-owned", _keyId: "key-a" });
+    assert.equal(own.status.error, "boom");
+    assert.equal(own.status.owner_key_id, undefined);
+    assert.equal((await tool_batchStatus({ jobId: "brw-owned", _isMaster: true })).status.state, "dead");
+  });
 });

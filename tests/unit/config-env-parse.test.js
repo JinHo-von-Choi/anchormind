@@ -277,7 +277,7 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     assert.ok(r.issues.every(i => i[1] === "not_in_enum"));
     assert.equal(r.approval, "none");
     assert.equal(r.session, "warn");
-    assert.equal(r.backoff, "off");
+    assert.equal(r.backoff, "on");
     assert.equal(r.dup, false);
     assert.equal(r.del, true);
   });
@@ -286,13 +286,13 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
   const ENUM_SWITCHES = [
     ["MEMENTO_OAUTH_REDIRECT_CHECK", "block",      "enforce", ["warn", "enforce"]],
     ["MEMENTO_CORS_MODE",           "open",       "observe", ["reflect", "observe", "allowlist"]],
-    ["MEMENTO_FRAME_OPTIONS",       "sameorigin", "off",     ["deny"]],
+    ["MEMENTO_FRAME_OPTIONS",       "sameorigin", "deny",    ["deny", "off"]],
     ["MEMENTO_SSE_QUERY_KEY",       "block",      "deny",    ["allow", "deny"]]
   ];
 
   /** [이름, 사용처가 문서 밖 값에 적용하는 값]. 문서에 있는 값은 true와 false다. */
   const BOOL_SWITCHES = [
-    ["MEMENTO_REMEMBER_ATOMIC",                    false],
+    ["MEMENTO_REMEMBER_ATOMIC",                    true],
     ["MEMENTO_WORKSPACE_GATE",                     false],
     ["MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN",            false],
     ["ENABLE_RECONSOLIDATION",                     false],

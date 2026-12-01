@@ -180,6 +180,7 @@ export const NON_DATA_IMPORTS = Object.freeze({
   "../tools/row-scope.js"               : null,
   "../tools/pool-gate.js"               : null,
   "../http/helpers.js"                  : null,
+  "../http/cidr.js"                     : null,
   "../sessions.js"                      : null,
   "../scheduler-registry.js"            : null,
   "../scheduler.js"                     : ["getLastConsolidation"],

@@ -119,6 +119,7 @@ const fakeRedisModule = {
   async consumeOAuthCode() { return null; },
   async saveOAuthToken() { return true; },
   async getOAuthToken() { return null; },
+  async consumeOAuthToken() { return null; },
   async deleteOAuthToken() { return true; },
   async extendOAuthToken() { return true; },
   async cacheDocument() { return true; },
@@ -154,7 +155,7 @@ const { protocolVersionReanchoredTotal }        = await import("../../lib/metric
 const { MemoryManager }                         = await import("../../lib/memory/MemoryManager.js");
 
 const MASTER_KEY   = process.env.MEMENTO_ACCESS_KEY;
-const rateLimiter  = { allow: () => true };
+const rateLimiter  = { allow: () => true, acquirePreAuth: () => () => {} };
 const SUPPORTED    = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /** ------------------------------------------------------------------

@@ -109,7 +109,7 @@ describe("세션 없는 요청의 응답과 지표", () => {
   let base;
 
   before(async () => {
-    server = http.createServer((req, res) => handleMcpPost(req, res, process.hrtime.bigint(), { allow: () => true }));
+    server = http.createServer((req, res) => handleMcpPost(req, res, process.hrtime.bigint(), { allow: () => true, acquirePreAuth: () => () => {} }));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${server.address().port}`;
   });

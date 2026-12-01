@@ -23,7 +23,7 @@ grep -E '^(MEMENTO_ACCESS_KEY|MCP_STRICT_ORIGIN|ALLOWED_ORIGINS|ADMIN_ALLOWED_OR
 - 외부 노출 환경에서는 `MEMENTO_ACCESS_KEY`를 반드시 설정한다.
 - 브라우저 기반 MCP 클라이언트를 허용할 때는 `ALLOWED_ORIGINS`에 실제 Origin만 둔다. 설정하면 목록 밖 Origin은 403이다. 미설정으로 둘 때의 응답 방식은 `MEMENTO_CORS_MODE`(기본 `observe`)로 정한다.
 - Admin UI를 브라우저에서 열면 `ADMIN_ALLOWED_ORIGINS`를 명시하거나 리버스 프록시/방화벽에서 접근을 제한한다.
-- 리버스 프록시 뒤에서 IP 기반 제한을 쓰면 실제 프록시 hop 수에 맞춰 `TRUST_PROXY_HOPS`를 설정한다.
+- 리버스 프록시 뒤에서 IP 기반 제한을 쓰면 `MEMENTO_TRUSTED_PROXIES`에 프록시 주소를 넣는다.
 
 Smoke test:
 

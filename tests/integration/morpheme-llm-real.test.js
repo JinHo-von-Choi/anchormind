@@ -18,7 +18,7 @@
  *   - E2E_MORPHEME 미설정(또는 "0") 시 전체 describe가 skip됨
  */
 
-import "dotenv/config";
+import "../../lib/env-file-load.js";
 import { describe, it, before } from "node:test";
 import assert                   from "node:assert/strict";
 import "./_cleanup.js";

@@ -24,7 +24,7 @@ describe("잘못된 전달 주소 항목 경고", () => {
       assert.equal(lines.length, 0);
 
       assert.equal(getClientIp(reqWith("evil-value-1"), 1), "10.0.0.1");
-      assert.equal(getClientIp(reqWith("evil-value-2"), undefined), "10.0.0.1");
+      assert.equal(getClientIp(reqWith("evil-value-2"), 3), "10.0.0.1");
       assert.equal(getClientIp(reqWith("evil-value-3; x"), 2), "10.0.0.1");
     } finally {
       spy.mock.restore();

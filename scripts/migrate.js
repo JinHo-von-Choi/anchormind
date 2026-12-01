@@ -24,10 +24,9 @@
 import fs   from "node:fs";
 import path from "node:path";
 import pg   from "pg";
-import dotenv from "dotenv";
+import "../lib/env-file-load.js";
 import { alignSyntheticQueryEmbedding, alignSegmentEmbedding } from "./align-synthetic-query-embedding.js";
 
-dotenv.config();
 
 if (!process.env.DATABASE_URL) {
   const h  = process.env.POSTGRES_HOST     || "localhost";
@@ -47,7 +46,7 @@ if (!DB_URL) {
 }
 
 async function warnPendingAgentScopeSnapshots(client) {
-  // Load application configuration only after dotenv and DB setup are complete.
+  // Load application configuration only after the .env file and DB setup are loaded.
   // Pass the existing migration connection: reporting must not open another pool.
   const { warnPendingAgentScopeSnapshots: warnPending } = await import(
     "../lib/memory/admin/AgentScopeBackfill.js"

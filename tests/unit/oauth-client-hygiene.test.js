@@ -229,3 +229,51 @@ describe("갱신 토큰의 키 귀속", () => {
     assert.ok(bare.access_token);
   });
 });
+
+describe("인가 코드 교환의 클라이언트와 자원 대조", () => {
+  const verifier  = "w".repeat(64);
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const authorize = (extra = {}) => handleAuthorize({
+    response_type: "code", client_id: RAW_KEY, redirect_uri: "http://localhost:1/cb",
+    code_challenge: challenge, code_challenge_method: "S256", state: "s", ...extra
+  });
+  const exchange = (code, extra = {}) => handleToken({
+    grant_type: "authorization_code", code, redirect_uri: "http://localhost:1/cb", code_verifier: verifier, ...extra
+  });
+
+  it("다른 client_id로는 교환할 수 없고, 같은 client_id나 client_id 없는 교환은 통과한다", async () => {
+    const other = await exchange((await authorize()).code, { client_id: OTHER_KEY });
+    assert.equal(other.error, "invalid_grant");
+    assert.match(other.error_description, /client_id does not match/);
+
+    assert.ok((await exchange((await authorize()).code, { client_id: RAW_KEY })).access_token);
+    assert.ok((await exchange((await authorize()).code)).access_token);
+  });
+
+  it("인가 요청과 다른 resource로는 교환할 수 없다", async () => {
+    const code = (await authorize({ resource: "https://a.example/mcp" })).code;
+    const res  = await exchange(code, { resource: "https://b.example/mcp" });
+    assert.equal(res.error, "invalid_target");
+  });
+
+  it("같은 코드는 한 번만 교환된다", async () => {
+    const code    = (await authorize()).code;
+    const results = await Promise.all([exchange(code), exchange(code)]);
+    assert.equal(results.filter(r => r.access_token).length, 1);
+  });
+});
+
+describe("동적 등록 redirect_uri 검사", () => {
+  it("https, 루프백 http, 앱 전용 스킴은 받고 코드 실행 스킴과 원격 http는 거부한다", async () => {
+    const { isRegistrableRedirectUri, isRegistrableRedirectList } = await import("../../lib/oauth.js");
+    for (const ok of ["https://claude.ai/api/mcp/auth_callback", "http://localhost:6274/cb", "http://127.0.0.1:33418/cb",
+      "http://[::1]:8080/cb", "cursor://anysphere.cursor-retrieval/oauth/callback", "com.example.app:/oauth2redirect"]) {
+      assert.equal(isRegistrableRedirectUri(ok), true, ok);
+    }
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "http://evil.example/cb",
+      "https://a.example/cb#frag", "not a uri", "", "https://a.example/" + "x".repeat(2100)]) {
+      assert.equal(isRegistrableRedirectUri(bad), false, bad);
+    }
+    assert.equal(isRegistrableRedirectList(Array.from({ length: 11 }, (_, i) => `https://a.example/${i}`)), false);
+  });
+});

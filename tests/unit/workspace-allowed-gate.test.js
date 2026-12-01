@@ -201,6 +201,8 @@ describe("MemoryRememberer._runPolicyGate — workspace 게이트 배선", () =>
   beforeEach(() => {
     mockQuery.mock.resetCalls();
     delete process.env.MEMENTO_WORKSPACE_GATE;
+    /** 게이트 배선만 본다. 기본 원자 저장 경로는 DB 트랜잭션을 열므로 비원자 경로로 고정한다 */
+    process.env.MEMENTO_REMEMBER_ATOMIC = "false";
   });
 
   it("workspaceNotAllowed 위반은 hard gate=true여도 저장을 차단하지 않는다", async () => {

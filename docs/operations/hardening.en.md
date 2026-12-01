@@ -7,7 +7,7 @@ Start here before launch day. Use it to decide what to finish before opening the
 If you use it only on your machine, skip this section. Before you put it on the internet or a team network, work through these checks from the top.
 
 1. **Put it behind a reverse proxy that terminates TLS.** Set the HSTS header on the proxy too.
-2. **Tell the server how many proxies are in front.** Set `TRUST_PROXY_HOPS` to 0 for direct exposure, or 1 when it sits behind one proxy. If you leave it unset, the server trusts the first `X-Forwarded-For` entry.
+2. **Tell the server which proxies to trust.** Behind a proxy, put the proxy addresses (for example `127.0.0.1`) in `MEMENTO_TRUSTED_PROXIES`. Only requests that come through the proxy then take their address from `X-Forwarded-For`; a request that reaches the server port directly is judged by its socket address. Leave it empty for direct exposure, in which case the header is not read. `TRUST_PROXY_HOPS` still works but cannot tell a direct connection apart, so with it only the proxy should reach the server port.
 3. **Use a strong master key.** The server will not start when `MEMENTO_ACCESS_KEY` is empty. Running without authentication requires `MEMENTO_AUTH_DISABLED=true`, and that mode is for development only.
 4. **Restrict origins.** See "Origin settings" below.
 5. **Change warn-only protections to rejections.** See "Settings to switch to enforce" below.
@@ -42,7 +42,7 @@ By default, these settings only log a warning and let the request pass. Check th
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | Setting an anchor from a key without the `anchor` permission is rejected. |
 | `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `warn` | Reading outside the key's `allowed_workspaces`, or a non-master session requesting a master-only preset, is rejected with -32001. |
 | `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `warn` | A credential sent on a valid session is rejected with 401 when it is invalid or expired and with 403 when it belongs to a different identity. Requests without a credential are processed as before. |
-| `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `off` | After 5 consecutive admin authentication failures, the next attempt is delayed up to 60 seconds. With `TRUST_PROXY_HOPS` set, only attempts from the failing client address are delayed; without it, all attempts are delayed. During the delay, even a correct key gets 429 (`Retry-After`). |
+| `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `on` | After 5 consecutive admin authentication failures, the next attempt is delayed up to 60 seconds. Only attempts from the failing client address are delayed; an installation that trusts forwarded headers through `TRUST_PROXY_HOPS` alone cannot trust the address, so all attempts are delayed. During the delay, even a correct key gets 429 (`Retry-After`). |
 
 `MEMENTO_OAUTH_REDIRECT_CHECK` and `MEMENTO_SSE_QUERY_KEY` reject by default (`enforce`, `deny`). An error response from `/authorize` returns 400 JSON instead of redirecting to an unregistered `redirect_uri`, and the legacy SSE `?accessKey=` query key gets 401. Set `warn` or `allow` only on installs that need the old behavior.
 

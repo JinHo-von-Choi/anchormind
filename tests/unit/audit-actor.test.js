@@ -168,11 +168,16 @@ describe("관리 감사와 인증 실패", () => {
     assert.match(line, /\| OK \| channel=bearer; key=master; ip=/);
   });
 
-  it("기본(off)은 연속 실패 뒤에도 올바른 키로 로그인한다", async () => {
-    for (let i = 0; i < 6; i++) await loginForm(`wrong-${i}`);
-    const ok = await loginForm(ACCESS_KEY);
-    assert.equal(ok.status, 302);
-    assert.equal(ok.headers.get("location"), ADMIN_BASE);
+  it("지연을 끄면(off) 연속 실패 뒤에도 올바른 키로 로그인한다", async () => {
+    process.env.MEMENTO_ADMIN_AUTH_BACKOFF = "off";
+    try {
+      for (let i = 0; i < 6; i++) await loginForm(`wrong-${i}`);
+      const ok = await loginForm(ACCESS_KEY);
+      assert.equal(ok.status, 302);
+      assert.equal(ok.headers.get("location"), ADMIN_BASE);
+    } finally {
+      delete process.env.MEMENTO_ADMIN_AUTH_BACKOFF;
+    }
   });
 });
 

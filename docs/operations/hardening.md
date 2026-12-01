@@ -7,7 +7,7 @@
 로컬에서만 쓰면 이 절은 건너뛰어도 된다. 인터넷이나 팀 네트워크에 열 때는 위에서부터 차례로 한다.
 
 1. **TLS를 종단하는 리버스 프록시 뒤에 둔다.** HSTS 헤더도 프록시에서 설정한다.
-2. **프록시 단계 수를 알려 준다.** `TRUST_PROXY_HOPS`에 직접 노출이면 0, 프록시 하나 뒤면 1을 넣는다. 미설정이면 `X-Forwarded-For`의 첫 항목을 믿는다.
+2. **신뢰 프록시를 알려 준다.** 프록시 뒤에 두면 `MEMENTO_TRUSTED_PROXIES`에 프록시 주소(예: `127.0.0.1`)를 넣는다. 그러면 프록시를 거친 요청만 `X-Forwarded-For`로 주소를 정하고, 서버 포트에 직접 닿은 요청은 소켓 주소로 판정한다. 직접 노출이면 비워 둔다. 비워 두면 헤더를 읽지 않는다. `TRUST_PROXY_HOPS`도 쓸 수 있지만 직접 접속을 구별하지 못하므로, 그때는 서버 포트에 프록시만 닿게 한다.
 3. **마스터 키를 강하게 만든다.** `MEMENTO_ACCESS_KEY`가 비어 있으면 서버가 기동하지 않는다. 인증 없이 쓰려면 `MEMENTO_AUTH_DISABLED=true`를 따로 적어야 하며 개발용이다.
 4. **Origin을 제한한다.** 아래 "Origin 설정"을 본다.
 5. **경고만 하는 보호를 거부로 바꾼다.** 아래 "enforce로 바꿀 설정"을 본다.
@@ -42,7 +42,7 @@
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | `anchor` 권한이 없는 키의 앵커 지정을 거부한다. |
 | `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `warn` | 키의 `allowed_workspaces` 밖을 읽거나, 마스터가 아닌 세션이 마스터 전용 preset을 요청하면 -32001로 거부한다. |
 | `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `warn` | 유효한 세션의 요청에 함께 온 자격 증명이 무효하거나 만료됐으면 401, 세션과 다른 주체의 것이면 403으로 거절한다. 자격 증명을 보내지 않은 요청은 그대로 처리한다. |
-| `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `off` | 관리 인증이 연속 5회 실패하면 다음 시도를 최대 60초 늦춘다. `TRUST_PROXY_HOPS`가 설정된 설치는 실패한 요청 주소의 시도만 늦추고, 설정되지 않은 설치는 모든 시도를 늦춘다. 지연 중에는 올바른 키도 429(`Retry-After`)를 받는다. |
+| `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `on` | 관리 인증이 연속 5회 실패하면 다음 시도를 최대 60초 늦춘다. 실패한 요청 주소의 시도만 늦추고, `TRUST_PROXY_HOPS`만으로 전달 헤더를 믿는 설치는 주소를 믿을 수 없으므로 모든 시도를 늦춘다. 지연 중에는 올바른 키도 429(`Retry-After`)를 받는다. |
 
 `MEMENTO_OAUTH_REDIRECT_CHECK`와 `MEMENTO_SSE_QUERY_KEY`는 기본이 거부(`enforce`, `deny`)다. `/authorize` 오류 응답은 등록되지 않은 `redirect_uri`로 이동하지 않고 400 JSON을 돌려주고, 옛 SSE의 `?accessKey=` 쿼리 키는 401을 받는다. 옛 동작이 필요한 설치만 `warn`, `allow`를 적는다.
 

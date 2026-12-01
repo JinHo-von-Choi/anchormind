@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-test("getClientIp returns first XFF entry when hops is undefined (legacy mode)", async () => {
+test("getClientIp ignores XFF and returns socket.remoteAddress when hops is undefined", async () => {
   const { getClientIp } = await import("../../lib/http/helpers.js");
   const req = {
     headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" },
     socket:  { remoteAddress: "10.0.0.1" }
   };
-  assert.equal(getClientIp(req, undefined), "1.2.3.4");
+  assert.equal(getClientIp(req, undefined), "10.0.0.1");
 });
 
 test("getClientIp returns socket.remoteAddress when hops=0 (explicit no-trust)", async () => {

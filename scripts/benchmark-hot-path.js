@@ -23,10 +23,9 @@
 import fs                from 'node:fs';
 import path              from 'node:path';
 import { execFileSync }  from 'node:child_process';
-import dotenv            from 'dotenv';
+import '../lib/env-file-load.js';
 import { MemoryManager } from '../lib/memory/MemoryManager.js';
 
-dotenv.config();
 
 /* ------------------------------------------------------------------ */
 /*  CLI                                                               */

@@ -21,8 +21,7 @@
  * 집계한다(무한 재선택 방지). 프로바이더 쿨다운이 활성화되면 즉시 중단한다.
  */
 
-import dotenv from "dotenv";
-dotenv.config();
+import "../lib/env-file-load.js";
 
 import { getPrimaryPool } from "../lib/tools/db.js";
 import { MorphemeIndex }  from "../lib/memory/embedding/MorphemeIndex.js";

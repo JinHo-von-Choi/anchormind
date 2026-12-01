@@ -107,10 +107,10 @@ export const ENV_ACCESS = Object.freeze([
     reason: "레거시 SSE 쿼리 키 모드(readSseQueryKey)를 요청마다 읽는다."
   },
   {
-    file  : "lib/http/helpers.js",
+    file  : "lib/env-file.js",
     kind  : "runtime",
-    vars  : ["(env)"],
-    reason: "X-Frame-Options 모드(readFrameOptions)를 응답마다 읽는다."
+    vars  : ["DOTENV_CONFIG_PATH", "(dynamic)"],
+    reason: ".env 적재기다. 읽을 파일 경로(DOTENV_CONFIG_PATH)를 보고, 파일에 적힌 이름의 변수가 비어 있을 때만 채운다."
   },
   {
     file  : "lib/jsonrpc.js",

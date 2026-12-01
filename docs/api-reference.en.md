@@ -373,7 +373,7 @@ Policy:
 
 - Auth: `Authorization: Bearer` required (401 on failure). Missing `Mcp-Session-Id` returns 400, unknown session 404, expired session 401, ownership mismatch 403, session persistence unavailable 503
 - Origin check: without an `Origin` header only loopback-socket requests are accepted. localhost/127.0.0.1 origins are always accepted. When both `ALLOWED_ORIGINS` and `ADMIN_ALLOWED_ORIGINS` are empty any Origin is accepted; otherwise only origins in those lists. Anything else returns 403
-- Rate limit: `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN` requests per client address per minute (default 5); exceeding returns 429 with `Retry-After`. The client address follows `TRUST_PROXY_HOPS`
+- Rate limit: `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN` requests per client address per minute (default 5); exceeding returns 429 with `Retry-After`. The client address follows `MEMENTO_TRUSTED_PROXIES` (or `TRUST_PROXY_HOPS` when it is unset)
 - `reason` is an audit-log field (max 128 chars); defaults to `explicit_rotate` when omitted
 - Metrics: `mcp_session_rotation_total{outcome}` counter (outcome: `rotated`, `not_found`, `expired`, `forbidden`, `unavailable`, `error`) + `mcp_rotate_rate_limited_total` counter
 - CLI: use `memento-mcp session rotate <sessionId>` for the same capability; see `docs/cli.en.md` for details
@@ -573,7 +573,7 @@ The `PATCH /keys/:id` body holds one or more of the following fields. Only the g
 | `description` | string of at most 500 characters or `null` | Description shown in the console |
 | `owner` | string of at most 128 characters or `null` | Owner label |
 | `kind` | `^[a-z][a-z0-9_-]{0,31}$` or `null` | Key kind label |
-| `allowed_cidrs` | array of IPv4/IPv6 blocks (at most 64) or `null` | The request address must fall in one of the blocks. A single address is stored as `/32` or `/128`. `null` means no restriction, an empty array refuses every address. The request address is the value after `TRUST_PROXY_HOPS` is applied, and an IPv4-mapped IPv6 address is matched as IPv4. A request from outside the blocks gets the same 401 as an invalid key and is counted in `memento_auth_denied_total{reason="cidr_denied"}`. An open session is closed at its key state recheck when the request address is outside the blocks. The check assumes that `TRUST_PROXY_HOPS` equals the number of trusted reverse proxies in front of the server and that the server is reached only through them. With a hop count higher than the real one, or with hops 1 and a request that reaches the server directly, the client can choose its address through `X-Forwarded-For`. A server without `TRUST_PROXY_HOPS` therefore refuses list writes (including an empty array) with 409 `trust_proxy_hops_unset`; clearing with `null` is accepted |
+| `allowed_cidrs` | array of IPv4/IPv6 blocks (at most 64) or `null` | The request address must fall in one of the blocks. A single address is stored as `/32` or `/128`. `null` means no restriction, an empty array refuses every address. The request address is the value after the trusted proxy settings are applied, and an IPv4-mapped IPv6 address is matched as IPv4. A request from outside the blocks gets the same 401 as an invalid key and is counted in `memento_auth_denied_total{reason="cidr_denied"}`. An open session is closed at its key state recheck when the request address is outside the blocks. A server without trust settings judges by the socket address, and a server with `MEMENTO_TRUSTED_PROXIES` reads forwarded headers only from those proxies, so the client cannot choose its address. A server that relies on `TRUST_PROXY_HOPS` alone lets the client choose its address through `X-Forwarded-For` when the hop count is higher than the real one or a request reaches the server directly |
 
 Response 200 is `{ "success": true, ...lifecycle columns }`. Expiry and block changes clear the session recheck cache of this process at once.
 
@@ -589,7 +589,7 @@ The `POST /keys/:id/revoke` body is `{ "reason": "..." }` (1 to 500 characters).
 
 `POST /keys/:id/access-review` takes no body. It records `access_reviewed_at` and `access_reviewed_by` (the admin actor label, for example `master:bearer`).
 
-Errors: 400 `{ "error": "...", "field": "..." }` (validation), 404 (no such key), 409 `{ "error": "...", "message": "..." }` (revocation conflicts `key_revoked`, `already_revoked`, unset hop count `trust_proxy_hops_unset`), 413 (body too large).
+Errors: 400 `{ "error": "...", "field": "..." }` (validation), 404 (no such key), 409 `{ "error": "...", "message": "..." }` (revocation conflicts `key_revoked`, `already_revoked`), 413 (body too large).
 
 Clock: expiry, rotation overlap and retirement are judged with the application server clock (`valid_until` is also set from the clock of the server that took the rotation). Times written by the database (`revoked_at`, `access_reviewed_at`, `last_used_at`), `rotation_overlap_until` in the list and the backfill script's consistency report use the database clock and are not used for decisions.
 

@@ -42,9 +42,10 @@ describe("applyBaseResponseHeaders", () => {
     }
   });
 
-  it("프레임 제한은 기본으로 붙지 않는다", () => {
-    assert.equal(collect()["x-frame-options"], undefined);
-    assert.equal(collect("sameorigin")["x-frame-options"], undefined);
+  it("프레임 제한은 기본으로 붙고 off만 끈다", () => {
+    assert.equal(collect()["x-frame-options"], "DENY");
+    assert.equal(collect("sameorigin")["x-frame-options"], "DENY");
+    assert.equal(collect("off")["x-frame-options"], undefined);
   });
 
   it("MEMENTO_FRAME_OPTIONS=deny이면 DENY를 붙인다", () => {

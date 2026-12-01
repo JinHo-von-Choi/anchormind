@@ -26,7 +26,7 @@ import { withRowAuthorization } from '../lib/tools/row-authorization.js';
  */
 const IS_HOOK                = process.argv[2] === "hook";
 const DOTENV_EXEMPT_COMMANDS = new Set(["hook", "init", "admin"]);
-if (!DOTENV_EXEMPT_COMMANDS.has(process.argv[2])) await import("dotenv/config");
+if (!DOTENV_EXEMPT_COMMANDS.has(process.argv[2])) await import("../lib/env-file-load.js");
 
 /** 서브커맨드 → lazy import 매핑. 각 모듈은 `default(args)`와 선택적 `usage` 문자열을 export한다. */
 const COMMANDS = {

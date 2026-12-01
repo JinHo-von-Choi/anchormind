@@ -26,6 +26,10 @@ mock.module("../../lib/http/helpers.js", {
     authStoreUnavailableStatus: () => null,
     AUTH_STORE_RETRY_AFTER_SEC: 10,
     validateOrigin : mock.fn(() => true),
+    resourceMetadataChallenge: () => 'Bearer resource_metadata="http://localhost/.well-known/oauth-protected-resource"',
+    requestProto   : () => "http",
+    publicBaseUrl  : () => "http://localhost",
+    proxyTrustMode : () => "none",
   }
 });
 mock.module("../../lib/compression.js", {

@@ -331,15 +331,16 @@ describe("init과 .env", () => {
     return [...seen].map(f => path.relative(ROOT, f));
   }
 
-  it("init이 가져오는 모듈에 lib/config.js와 dotenv가 없다", () => {
+  it("init이 가져오는 모듈에 lib/config.js와 .env 적재 모듈이 없다", () => {
     const closure = importClosure(path.join(ROOT, "lib", "cli", "init.js"));
     assert.ok(!closure.includes(path.join("lib", "config.js")), closure.join(", "));
+    assert.ok(!closure.includes(path.join("lib", "env-file-load.js")), closure.join(", "));
   });
 
-  it("CLI 진입점은 init에서 dotenv를 불러오지 않는다", () => {
+  it("CLI 진입점은 init에서 .env를 적재하지 않는다", () => {
     const src = fs.readFileSync(path.join(ROOT, "bin", "memento.js"), "utf8");
-    assert.doesNotMatch(src, /^import\s+["']dotenv\/config["']/m);
+    assert.doesNotMatch(src, /^import\s+["'][^"']*env-file-load\.js["']/m);
     assert.match(src, /DOTENV_EXEMPT_COMMANDS\s*=\s*new Set\(\[[^\]]*["']init["']/);
-    assert.match(src, /if \(!DOTENV_EXEMPT_COMMANDS\.has\(process\.argv\[2\]\)\) await import\(["']dotenv\/config["']\)/);
+    assert.match(src, /if \(!DOTENV_EXEMPT_COMMANDS\.has\(process\.argv\[2\]\)\) await import\(["']\.\.\/lib\/env-file-load\.js["']\)/);
   });
 });

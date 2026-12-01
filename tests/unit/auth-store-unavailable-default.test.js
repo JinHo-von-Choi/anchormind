@@ -49,7 +49,7 @@ function fakeRes() {
   return res;
 }
 
-const allowAll = { allow: () => true };
+const allowAll = { allow: () => true, acquirePreAuth: () => () => {} };
 let server;
 let base;
 

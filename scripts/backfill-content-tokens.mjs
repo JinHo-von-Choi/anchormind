@@ -144,7 +144,7 @@ export function parseBackfillArgs(argv) {
 
 /**
  * 연결 설정을 검증한 대상으로 바꾼다. lib 모듈을 불러오기 전에 호출한다. 환경 파일 경로를 빈 장치로 두어
- * lib/config.js의 dotenv가 어떤 .env도 읽지 않게 한다.
+ * lib/config.js가 어떤 .env도 읽지 않게 한다.
  *
  * @param {Record<string, string|undefined>} env 수정 대상
  * @param {{host: string, port: number, database: string, user?: string, password?: string}} target

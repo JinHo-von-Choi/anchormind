@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Added
+
+- `MEMENTO_TRUSTED_PROXIES`. 소켓 상대 주소가 이 대역에 들 때만 `X-Forwarded-For`와 `X-Forwarded-Proto`를 읽는다. 서버 포트에 직접 닿은 요청은 헤더와 관계없이 소켓 주소로 판정한다.
+- `MEMENTO_PUBLIC_URL`. OAuth `issuer`, `resource`, `resource_metadata`를 요청 헤더 대신 이 origin으로 만든다.
+- 관리자 화면에 `'unsafe-inline'` 없는 `Content-Security-Policy-Report-Only`를 함께 보내고, 위반 보고를 `POST <관리 경로>/csp-report`로 받아 `memento_admin_csp_violation_total{directive}`로 센다.
+- 관측 지표 `mcp_oauth_raw_key_client_total{kind}`(키 원문 `client_id` 사용), `mcp_oauth_token_client_id_missing_total`(`client_id` 없는 코드 교환).
+
+### Changed
+
+- `TRUST_PROXY_HOPS`도 `MEMENTO_TRUSTED_PROXIES`도 없으면 `X-Forwarded-For`를 읽지 않고 소켓 주소를 클라이언트 주소로 쓴다. 키 허용 대역(`allowed_cidrs`)은 이 상태에서도 저장할 수 있다.
+- 기본값 변경: `MEMENTO_REMEMBER_ATOMIC=true`, `MEMENTO_ADMIN_AUTH_BACKOFF=on`, `MEMENTO_FRAME_OPTIONS=deny`(관리 화면 CSP에 `frame-ancestors 'none'` 포함). `MEMENTO_FRAME_OPTIONS`는 `off`를 받는다.
+- `MEMENTO_AUTH_DISABLED=true`로 키 없이 띄운 서버는 `MEMENTO_BIND_HOST`가 비어 있으면 `127.0.0.1`에만 리슨한다.
+- OAuth: 인가 코드와 refresh 토큰은 한 번만 쓰인다. 코드 교환은 요청의 `client_id`가 다르면 `invalid_grant`, `resource`가 인가 요청과 다르면 `invalid_target`으로 거부한다. 동의 화면은 `resource`를 코드까지 전달한다. 키 원문을 `client_id`로 쓰는 호환 경로는 코드와 토큰에 키 원문 대신 키 id를 저장한다.
+- 동적 클라이언트 등록은 `redirect_uris`로 https, 루프백 http, 앱 전용 스킴만 최대 10개 받는다. 그 밖은 400 `invalid_redirect_uri`다.
+- `MCP_STRICT_ORIGIN=true`의 허용 목록에 루프백 Origin을 더하고, 레거시 `/sse`, `/message`와 `/session/rotate`에도 같은 검사를 적용한다.
+- 속도 제한기의 버킷 수에 상한(10만)을 두고, 인증 전 키 조회를 IP당 동시 4개로 제한한다. 세션 ID가 붙은 세션 복구 요청도 인증 전 IP 제한을 받는다.
+- `batch_status`는 다른 키가 만든 작업을 없는 작업으로 답하고, 작업 id는 난수 UUID로 만든다.
+- `GET /mcp`도 키 상태를 다시 확인해 폐기·만료·허용 대역 밖 키의 세션을 닫는다.
+- `dotenv`와 `node-fetch` 의존성을 지웠다. `.env`는 Node `util.parseEnv`로 읽으며, `DOTENV_CONFIG_PATH`와 이미 설정된 변수를 덮어쓰지 않는 규칙은 그대로다.
+
+### Upgrade
+
+- 리버스 프록시 뒤에서 `TRUST_PROXY_HOPS` 없이 운용하던 설치는 모든 클라이언트가 프록시 주소로 보인다. `MEMENTO_TRUSTED_PROXIES`에 프록시 주소를 넣는다. `TRUST_PROXY_HOPS`만 쓰는 설치도 같은 값을 넣으면 직접 접속한 요청의 주소 위조를 막는다.
+- 무인증 서버를 컨테이너나 다른 인터페이스에서 열던 설치는 `MEMENTO_BIND_HOST=0.0.0.0`을 적는다.
+- 이전 기본값이 필요하면 `MEMENTO_REMEMBER_ATOMIC=false`, `MEMENTO_ADMIN_AUTH_BACKOFF=off`, `MEMENTO_FRAME_OPTIONS=off`를 적는다.
+
 ## [8.3.0] - 2026-11-28
 
 ### Added

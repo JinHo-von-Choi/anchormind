@@ -45,9 +45,8 @@
  */
 
 import _path from "node:path";
-import dotenv from "dotenv";
+import "../lib/env-file-load.js";
 
-dotenv.config();
 
 /* ------------------------------------------------------------------ */
 /*  CLI                                                               */

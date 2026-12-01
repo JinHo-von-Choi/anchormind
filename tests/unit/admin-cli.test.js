@@ -46,19 +46,19 @@ function importClosure(entry) {
 }
 
 describe("가져오기 폐포", () => {
-  it("설정 모듈, 서버 DB 모듈, dotenv를 가져오지 않는다", () => {
+  it("설정 모듈, 서버 DB 모듈, .env 적재 모듈을 가져오지 않는다", () => {
     const { files, packages } = importClosure(path.join(ROOT, "lib", "cli", "admin.js"));
     assert.ok(files.includes(path.join("lib", "admin", "AdminUserStore.js")));
-    for (const banned of [path.join("lib", "config.js"), path.join("lib", "tools", "db.js"), path.join("lib", "logger.js")]) {
+    for (const banned of [path.join("lib", "config.js"), path.join("lib", "tools", "db.js"), path.join("lib", "logger.js"), path.join("lib", "env-file-load.js")]) {
       assert.ok(!files.includes(banned), `${banned}가 폐포에 있다`);
     }
     assert.ok(!packages.some((p) => p.startsWith("dotenv")), packages.join(","));
   });
 
-  it("bin은 admin 명령에서 dotenv를 불러오지 않고 환경을 명령에 넘긴다", () => {
+  it("bin은 admin 명령에서 .env를 적재하지 않고 환경을 명령에 넘긴다", () => {
     const bin = readFileSync(path.join(ROOT, "bin", "memento.js"), "utf8");
     assert.match(bin, /DOTENV_EXEMPT_COMMANDS = new Set\(\[[^\]]*"admin"[^\]]*\]\)/);
-    assert.doesNotMatch(bin, /^import\s+["']dotenv\/config["']/m);
+    assert.doesNotMatch(bin, /^import\s+["'][^"']*env-file-load\.js["']/m);
     assert.match(bin, /if \(cmd === "admin"\)\s+return \{ env: process\.env \};/);
     assert.match(bin, /mod\.default\(args, commandOverrides\(cmd\)\)/);
   });

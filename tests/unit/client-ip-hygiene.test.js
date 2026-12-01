@@ -13,7 +13,7 @@ const { getClientIp } = await import("../../lib/http/helpers.js");
 const SOCKET = "10.0.0.1";
 const reqWith = (xff) => ({ headers: xff === undefined ? {} : { "x-forwarded-for": xff }, socket: { remoteAddress: SOCKET } });
 
-const HOPS_MODES = [["미설정", undefined], ["1", 1], ["2", 2], ["5", 5]];
+const HOPS_MODES = [["1", 1], ["2", 2], ["5", 5]];
 
 describe("getClientIp 값 검증", () => {
   for (const [label, hops] of HOPS_MODES) {
@@ -58,6 +58,11 @@ describe("getClientIp 값 검증", () => {
     });
   }
 
+  it("hops 미설정은 헤더를 읽지 않고 소켓 주소를 쓴다", () => {
+    assert.equal(getClientIp(reqWith("203.0.113.9"), undefined), SOCKET);
+    assert.equal(getClientIp(reqWith("bad value"), undefined), SOCKET);
+  });
+
   it("hops=0은 헤더를 무시하고 소켓 주소를 쓴다", () => {
     assert.equal(getClientIp(reqWith("203.0.113.9"), 0), SOCKET);
     assert.equal(getClientIp(reqWith("bad value"), 0), SOCKET);
@@ -66,8 +71,6 @@ describe("getClientIp 값 검증", () => {
   it("선택된 항목만 검사한다", () => {
     assert.equal(getClientIp(reqWith("bad value, 203.0.113.9"), 1), "203.0.113.9");
     assert.equal(getClientIp(reqWith("203.0.113.9, bad value"), 1), SOCKET);
-    assert.equal(getClientIp(reqWith("203.0.113.9, bad value"), undefined), "203.0.113.9");
-    assert.equal(getClientIp(reqWith("bad value, 203.0.113.9"), undefined), SOCKET);
   });
 
   it("소켓 주소도 없으면 unknown이다", () => {

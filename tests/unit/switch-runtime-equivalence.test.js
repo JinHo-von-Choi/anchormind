@@ -119,9 +119,14 @@ const RUNTIME = {
  * 사용처가 호출 시점에 isLiteralTrue(env, 이름)으로 읽고 값을 모듈 밖으로 내보내지 않는 불리언 스위치.
  */
 const LITERAL_TRUE = [
-  "MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN", "MEMENTO_REMEMBER_ATOMIC",
+  "MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN",
   "ENABLE_RECONSOLIDATION", "ENABLE_SPREADING_ACTIVATION", "UPDATE_REQUIRE_SIGNED_TAG"
 ];
+
+/**
+ * 사용처가 호출 시점에 isNotLiteralFalse(env, 이름)으로 읽는 기본 켜짐 불리언 스위치.
+ */
+const LITERAL_NOT_FALSE = ["MEMENTO_REMEMBER_ATOMIC"];
 
 /**
  * 호출 시점에 열거를 읽는 스위치와 사용처가 부르는 판독 함수. 판독 함수는 lib/env-parse.js에 있다.
@@ -228,7 +233,7 @@ describe("스위치 대장과 사용처 판독", () => {
     const names = new Set(SWITCHES.map((s) => s.name));
     for (const name of Object.keys(RUNTIME)) assert.ok(names.has(name), `${name}은 대장에 없다`);
     const rest = SWITCHES.filter((s) => RUNTIME[s.name] === undefined).map((s) => s.name).sort();
-    const expected = [...LITERAL_TRUE, ...Object.keys(ENUM_READERS)].sort();
+    const expected = [...LITERAL_TRUE, ...LITERAL_NOT_FALSE, ...Object.keys(ENUM_READERS)].sort();
     assert.deepEqual(rest, expected, "판독 식이 없는 스위치와 판독 함수 목록이 다르다");
   });
 
@@ -303,6 +308,25 @@ describe("호출 시점에 리터럴 true를 읽는 불리언 스위치", () => 
 
 describe("호출 시점에 열거를 읽는 스위치", () => {
   const source = callSiteSource();
+
+  for (const name of LITERAL_NOT_FALSE) {
+    it(`${name}: 사용처가 isNotLiteralFalse로 읽고 환경을 직접 비교하지 않는다`, () => {
+      assert.match(source, new RegExp(`isNotLiteralFalse\\(process\\.env,\\s*"${name}"\\)`));
+      assert.doesNotMatch(source, new RegExp(`process\\.env\\.${name}\\b`));
+    });
+
+    it(`${name}: 모든 원시값에서 판독 값이 대장의 적용 값과 같다`, () => {
+      const spec  = SWITCHES.find((s) => s.name === name);
+      const wrong = [];
+      for (const raw of rawTableFor(spec)) {
+        const env   = envOf(name, raw);
+        const state = describeSwitches(env).find((s) => s.name === name);
+        const got   = String(readers.isNotLiteralFalse(env, name));
+        if (got !== state.value) wrong.push(`raw=${JSON.stringify(raw)} 판독=${got} 대장=${state.value}`);
+      }
+      assert.deepEqual(wrong, []);
+    });
+  }
 
   for (const [name, fn] of Object.entries(ENUM_READERS)) {
     it(`${name}: 사용처가 ${fn}으로 읽고 환경을 직접 비교하지 않는다`, () => {

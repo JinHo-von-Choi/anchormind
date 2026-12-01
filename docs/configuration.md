@@ -44,7 +44,7 @@
 | warn, reject, allow (그 밖의 값은 warn) | MEMENTO_MISSING_WORKSPACE |
 | reflect, observe, allowlist (그 밖의 값은 observe) | MEMENTO_CORS_MODE |
 | allow, deny (그 밖의 값은 deny) | MEMENTO_SSE_QUERY_KEY |
-| deny (그 밖의 값은 헤더를 붙이지 않음) | MEMENTO_FRAME_OPTIONS |
+| deny, off (그 밖의 값은 deny) | MEMENTO_FRAME_OPTIONS |
 | 401, 503 (그 밖의 값은 401) | MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS |
 | inner, outer (그 밖의 값은 inner) | MEMENTO_SEMANTIC_THRESHOLD_MODE |
 | configured, local_only (그 밖의 값은 configured) | MEMENTO_EGRESS_UNKNOWN_KEY |
@@ -52,15 +52,16 @@
 | true, false (그 밖의 값은 false) | MEMENTO_CONFIG_STRICT, MEMENTO_DB_REQUIRE_RLS |
 | true, false (그 밖의 값은 true) | MEMENTO_ADMIN_LEGACY_ASSETS |
 | true, false (그 밖의 값은 `MEMORY_CONFIG` 검증에서 기동 실패) | MEMENTO_AUTO_PROMOTE_ANCHORS (true) |
-| on, off (그 밖의 값은 off) | MEMENTO_ADMIN_AUTH_BACKOFF, MEMENTO_SESSION_LESSONS |
+| on, off (그 밖의 값은 off) | MEMENTO_SESSION_LESSONS |
+| on, off (그 밖의 값은 on) | MEMENTO_ADMIN_AUTH_BACKOFF |
 | auto, manual (그 밖의 값은 manual) | MEMENTO_RETENTION_MODE |
 | true, false (그 밖의 값은 true) | MEMENTO_RETENTION_PROTECT_PART_OF |
 | 쉼표로 나눈 `id:32바이트 키`(base64 또는 64자 hex), 그 밖은 미설정으로 동작 | MEMENTO_ADMIN_SEAL_KEY |
 | on, off (그 밖의 값은 on) | MEMENTO_WRITE_GATE, MEMENTO_OUTBOX, MEMENTO_OUTBOX_WORKER, MEMENTO_WM_PG_FALLBACK, MEMENTO_GC_THROUGHPUT, MEMENTO_CONTEXT_ANNOTATE, MEMENTO_PROVENANCE, MEMENTO_REVIEW_QUEUE, MEMENTO_HOOK_ENDPOINTS, MEMENTO_FORGET_CASCADE, MEMENTO_EGRESS_POLICY, MEMENTO_AUDIT_DB, MEMENTO_ADMIN_USERS, MEMENTO_LEXICAL_CHANNEL, MEMENTO_EVENT_TIME_EXTRACT, MEMENTO_DIGEST, MEMENTO_EMA_DECAY |
 | mask, reject, off (그 밖의 값은 mask) | MEMENTO_SENSITIVE_SCAN |
 | workspace, key (그 밖의 값은 workspace) | MEMENTO_DEDUP_SCOPE |
-| true, false (false가 아닌 값은 true) | MEMENTO_API_KEY_DELETE_GUARD, MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE, LLM_CONCURRENCY_ENABLED, MCP_REJECT_NONAPIKEY_OAUTH, MEMENTO_DERIVED_FRESHNESS_ENFORCE |
-| true, false (true가 아닌 값은 false) | MEMENTO_LOG_STDERR, MEMENTO_REMEMBER_DUPLICATE_GUARD, MEMENTO_REMEMBER_ATOMIC, MEMENTO_WORKSPACE_GATE, MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN, ENABLE_RECONSOLIDATION, ENABLE_SPREADING_ACTIVATION, UPDATE_REQUIRE_SIGNED_TAG, MEMENTO_AUTH_DISABLED, REDIS_ENABLED, REDIS_SENTINEL_ENABLED, MEMENTO_REDIS_SESSION_FAIL_CLOSED, EMBEDDING_SUPPORTS_DIMS_PARAM, MEMENTO_RERANKER_ENABLED, MEMENTO_CASE_BACKPROP_ENABLED, UPDATE_CHECK_DISABLED, ENABLE_OPENAPI, MCP_ALLOW_AUTO_DCR_REGISTER, MCP_STRICT_ORIGIN |
+| true, false (false가 아닌 값은 true) | MEMENTO_REMEMBER_ATOMIC, MEMENTO_API_KEY_DELETE_GUARD, MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE, LLM_CONCURRENCY_ENABLED, MCP_REJECT_NONAPIKEY_OAUTH, MEMENTO_DERIVED_FRESHNESS_ENFORCE |
+| true, false (true가 아닌 값은 false) | MEMENTO_LOG_STDERR, MEMENTO_REMEMBER_DUPLICATE_GUARD, MEMENTO_WORKSPACE_GATE, MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN, ENABLE_RECONSOLIDATION, ENABLE_SPREADING_ACTIVATION, UPDATE_REQUIRE_SIGNED_TAG, MEMENTO_AUTH_DISABLED, REDIS_ENABLED, REDIS_SENTINEL_ENABLED, MEMENTO_REDIS_SESSION_FAIL_CLOSED, EMBEDDING_SUPPORTS_DIMS_PARAM, MEMENTO_RERANKER_ENABLED, MEMENTO_CASE_BACKPROP_ENABLED, UPDATE_CHECK_DISABLED, ENABLE_OPENAPI, MCP_ALLOW_AUTO_DCR_REGISTER, MCP_STRICT_ORIGIN |
 | true, false (true가 아닌 값은 REDIS_ENABLED 값) | CACHE_ENABLED |
 
 ### 스위치 보고
@@ -96,7 +97,7 @@
 | 변수 | 기본값 | 설명 |
 |------|--------|------|
 | PORT | 57332 | HTTP 리슨 포트 |
-| MEMENTO_BIND_HOST | (없음) | 리슨 주소. 비워 두면 모든 인터페이스에 리슨한다. 같은 호스트의 리버스 프록시만 붙는 설치는 `127.0.0.1`을 쓴다. 컨테이너 안에서는 비워 두어야 포트 매핑이 동작한다 |
+| MEMENTO_BIND_HOST | (없음) | 리슨 주소. 비워 두면 모든 인터페이스에 리슨한다. 다만 `MEMENTO_AUTH_DISABLED=true`로 키 없이 띄운 서버는 비워 두면 `127.0.0.1`에만 리슨하므로, 무인증 서버를 다른 인터페이스에 열려면 주소를 직접 적는다. 같은 호스트의 리버스 프록시만 붙는 설치는 `127.0.0.1`을 쓴다. 컨테이너 안에서는 `0.0.0.0`을 적거나(무인증) 비워 두어야 포트 매핑이 동작한다 |
 | MEMENTO_ACCESS_KEY | (없음) | Bearer 인증 키. 미설정 상태로는 서버가 기동하지 않고 종료 코드 78로 멈춘다. 인증 없이 운용하려면 `MEMENTO_AUTH_DISABLED=true`를 함께 지정해야 한다 |
 | MEMENTO_AUTH_DISABLED | false | `true`로 설정 시 인증을 완전히 비활성화하여 모든 요청을 master 권한으로 처리. 개발·시험 전용이며 이 선언이 없으면 키 없는 기동 자체가 거부된다. `MEMENTO_ACCESS_KEY`가 비어 있을 때만 유효 |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | 사용자 요청 경로의 질의 시간 상한(ms). 0은 무제한. system·admin 유지보수 경로에는 적용하지 않는다 |
@@ -137,9 +138,9 @@
 | MEMENTO_AUTO_PROMOTE_ANCHORS | true | `false`이면 consolidate의 자동 앵커 승격 stage만 건너뜀. 기존 앵커와 다른 stage는 불변 |
 | EVALUATOR_MAX_QUEUE | 100 | MemoryEvaluator 큐 크기 상한. 넘으면 오래된 작업을 지연 목록으로 옮기고 큐가 빌 때 평가한다 |
 | OAUTH_TRUSTED_ORIGINS | (없음) | OAuth redirect_uri 신뢰 도메인 추가 목록 (쉼표 구분, origin 단위). 기본 신뢰 도메인(claude.ai, chatgpt.com, platform.openai.com, copilot.microsoft.com, gemini.google.com)에 추가로 허용할 origin만 지정 |
-| MCP_STRICT_ORIGIN | false | `true`로 설정 시 Origin 헤더 엄격 검증 활성화 (DNS rebinding 방어). 허용 목록(`OAUTH_TRUSTED_ORIGINS` + `ALLOWED_ORIGINS` + 기본 신뢰 도메인)에 없는 Origin에서 온 요청을 403으로 거부. Origin 헤더 없는 요청(CLI/curl)은 항상 허용. **opt-in** — 기본 `false`로 기존 동작 유지 |
+| MCP_STRICT_ORIGIN | false | `true`로 설정 시 Origin 헤더 엄격 검증 활성화 (DNS rebinding 방어). 허용 목록(`OAUTH_TRUSTED_ORIGINS` + `ALLOWED_ORIGINS` + 기본 신뢰 도메인)과 루프백 Origin(`localhost`, `127.0.0.1`, `[::1]`의 모든 포트)에 없는 Origin에서 온 요청을 403으로 거부. 검사 대상은 `/mcp`, 레거시 `/sse`와 `/message`, `/session/rotate`(`ALLOWED_ORIGINS`와 `ADMIN_ALLOWED_ORIGINS`가 모두 비어 있을 때)다. Origin 헤더 없는 요청(CLI/curl)은 항상 허용. **opt-in** — 기본 `false`로 기존 동작 유지 |
 | MEMENTO_CORS_MODE | observe | `ALLOWED_ORIGINS` 미설정 시 교차 출처 응답 방식. `reflect`: 요청 Origin을 그대로 돌려준다. `observe`(기본): `reflect`와 응답이 같고 처음 본 Origin을 `[CORS] cross-origin request from` 로그로 프로세스당 256건까지 남긴다. `allowlist`: 기본 신뢰 도메인과 `OAUTH_TRUSTED_ORIGINS`에 있는 Origin에만 `Access-Control-Allow-Origin`을 붙인다. Origin이 있는 응답에는 `Vary: Origin`이 붙는다. `ALLOWED_ORIGINS`가 설정되면 모드와 무관하게 목록이 우선한다. 호출 시점에 읽으므로 재시작 없이 바뀐다 |
-| MEMENTO_FRAME_OPTIONS | (없음) | `deny`로 설정 시 모든 응답에 `X-Frame-Options: DENY`를 붙인다. 미설정이거나 다른 값이면 붙이지 않는다. `X-Content-Type-Options: nosniff`와 `Referrer-Policy: no-referrer`는 모든 응답에 항상 붙는다 |
+| MEMENTO_FRAME_OPTIONS | deny | 기본 `deny`는 모든 응답에 `X-Frame-Options: DENY`를 붙이고, 관리 화면 CSP에 `frame-ancestors 'none'`을 더한다. `off`면 둘 다 붙이지 않는다. 문서 밖 값은 `deny`로 동작한다. `X-Content-Type-Options: nosniff`와 `Referrer-Policy: no-referrer`는 모든 응답에 항상 붙는다 |
 | MEMENTO_OAUTH_REDIRECT_CHECK | enforce | `/authorize` 오류 응답의 리다이렉트 대상 확인. `warn`: 등록되지 않은 `redirect_uri`로 이동시키되 `error redirect target not registered` 경고를 대상 호스트만 담아 남긴다. `enforce`(기본): 그 경우 이동 대신 400 JSON을 준다. `redirect_uri`가 없거나 URL이 아니면 두 모드 모두 400 JSON을 준다 |
 | MEMENTO_SSE_QUERY_KEY | deny | Legacy SSE의 `?accessKey=` 쿼리 키 처리. `allow`: 마스터 키 한정으로 받는다. `deny`(기본): 받지 않고 `Authorization` 헤더 사용을 안내하는 401을 준다. 쿼리 값은 프록시 접근 로그에 남는다 |
 | MCP_REJECT_NONAPIKEY_OAUTH | true | 기본 `true`는 `is_api_key=false` OAuth 토큰 인증을 거부한다. `false`는 해당 인증만 허용하며 master 권한을 부여하지 않는다. API 키 바인딩이 없는 OAuth 세션의 도구 호출은 `-32001`로 거부된다. API 키 기반 OAuth 토큰(`is_api_key=true`)과 Bearer ACCESS_KEY 직접 사용은 영향 없음 |
@@ -175,18 +176,20 @@
 | ENABLE_SPREADING_ACTIVATION | false | SpreadingActivation 활성화. true 시 recall의 contextText 파라미터로 관련 파편을 선제적 활성화한다. 레이턴시 영향 측정 후 활성화 권장 |
 | ENABLE_PATTERN_ABSTRACTION | (미사용) | 패턴 추상화 예약 변수. 현재 코드에서 읽지 않으므로 설정해도 동작에 영향이 없다 |
 | MEMENTO_METRICS_DEFAULT | (없음) | `off`로 설정하면 prom-client 기본 메트릭(CPU·메모리 등) 수집을 생략한다. 그 외 값은 수집 활성 |
-| MEMENTO_ADMIN_AUTH_BACKOFF | `off` | `on`이면 관리 인증이 연속 5회 실패한 뒤 이어지는 실패마다 다음 시도를 1, 2, 4초 순으로 최대 60초까지 늦춘다. `TRUST_PROXY_HOPS`가 설정된 설치는 실패를 요청 주소마다 세고 그 주소의 시도만 늦춘다. 설정되지 않은 설치는 요청 주소를 믿을 수 없으므로 실패를 한데 세고 모든 시도를 늦춘다. 지연 중에는 올바른 마스터 키도 지연 시간 동안 `POST /auth`와 관리 API 경로에서 429(Retry-After)를 받는다. 관리 UI 셸과 이미지 경로는 지연 중에도 계속 401을 돌려준다. 이미 발급된 쿠키 세션은 영향받지 않는다. 관리 경로에 일반 API 키 등 마스터 키가 아닌 Bearer를 보내 실패한 요청도 실패로 센다. 마지막 실패로부터 60초 동안 실패가 없으면 누적이 새로 시작되고, 인증에 성공해도 지워진다. 실패 기록은 이 값과 무관하게 남고 상태는 프로세스 메모리에 있다 |
+| MEMENTO_ADMIN_AUTH_BACKOFF | `on` | `on`(기본)이면 관리 인증이 연속 5회 실패한 뒤 이어지는 실패마다 다음 시도를 1, 2, 4초 순으로 최대 60초까지 늦춘다. `off`만 끈다. 실패는 요청 주소마다 세고 그 주소의 시도만 늦춘다. 다만 `TRUST_PROXY_HOPS`만으로 전달 헤더를 믿는 설치는 직접 접속한 클라이언트가 주소를 고를 수 있으므로 실패를 한데 세고 모든 시도를 늦춘다. 지연 중에는 올바른 마스터 키도 지연 시간 동안 `POST /auth`와 관리 API 경로에서 429(Retry-After)를 받는다. 관리 UI 셸과 이미지 경로는 지연 중에도 계속 401을 돌려준다. 이미 발급된 쿠키 세션은 영향받지 않는다. 관리 경로에 일반 API 키 등 마스터 키가 아닌 Bearer를 보내 실패한 요청도 실패로 센다. 마지막 실패로부터 60초 동안 실패가 없으면 누적이 새로 시작되고, 인증에 성공해도 지워진다. 실패 기록은 이 값과 무관하게 남고 상태는 프로세스 메모리에 있다 |
 | MEMENTO_ADMIN_METRICS_SAMPLING | (없음) | `off`로 설정하면 admin 콘솔 메트릭 샘플링을 비활성화한다. 그 외 값은 샘플링 활성 |
 | UPDATE_CHECK_DISABLED | false | `true`로 설정 시 신규 버전 확인을 수행하지 않는다 |
 | UPDATE_CHECK_INTERVAL_HOURS | 24 | 신규 버전 확인 주기(시간) |
 | UPDATE_REQUIRE_SIGNED_TAG | false | `true`로 설정 시 git 설치본 업데이트의 install 단계에 `git verify-tag <대상 태그>`가 checkout 앞에 추가된다. 서명 확인에 실패하면 업데이트가 중단된다 |
-| TRUST_PROXY_HOPS | (없음) | 신뢰하는 리버스 프록시 hop 수. `X-Forwarded-For` 체인의 오른쪽에서 이 수번째 항목을 클라이언트 주소로 채택하고, `0`이면 헤더를 무시하고 소켓 주소를 쓴다. 미설정 시 기존 동작(첫 항목 사용)이며, 이 상태에서 `X-Forwarded-For`를 처음 받으면 `[Proxy]` 경고를 프로세스당 한 번 남기고 관리 `/stats`의 `healthFlags`에 `trust_proxy_hops_unset`이 더해진다. 기동 시 운영 권장 설정 중 빠진 이름은 `[Startup] Recommended settings not applied:` 한 줄로 나열한다. 실제 프록시 단수와 정확히 일치시켜야 하며, 실제보다 크게 잡으면 클라이언트가 보낸 값이 채택된다. 단일 nginx 뒤에서는 `1` |
+| MEMENTO_TRUSTED_PROXIES | (없음) | 신뢰하는 리버스 프록시의 주소 대역(쉼표 구분, 예: `127.0.0.1,10.0.0.0/8`). 소켓 상대 주소가 이 목록에 들 때만 `X-Forwarded-For`와 `X-Forwarded-Proto`를 읽는다. `X-Forwarded-For`는 오른쪽부터 신뢰 프록시 주소를 건너뛰고 처음 나오는 주소를 클라이언트 주소로 쓴다. 프록시를 거치지 않고 서버 포트에 직접 닿은 요청은 헤더와 관계없이 소켓 주소로 판정한다. 설정하면 `TRUST_PROXY_HOPS`를 쓰지 않는다. 대역 표기가 아닌 항목이 하나라도 있으면 목록 전체를 쓰지 않고 기동 검사 목록에 올린다 |
+| TRUST_PROXY_HOPS | (없음) | 신뢰하는 리버스 프록시 hop 수. `MEMENTO_TRUSTED_PROXIES`가 없을 때만 쓴다. `X-Forwarded-For` 체인의 오른쪽에서 이 수번째 항목을 클라이언트 주소로 채택하고, `0`이면 헤더를 무시하고 소켓 주소를 쓴다. hop 수 방식은 직접 접속을 구별하지 못하므로, 서버 포트에 직접 닿은 클라이언트는 헤더로 주소를 고를 수 있다. 그래서 1 이상이면 첫 `X-Forwarded-For`에서 `[Proxy]` 경고를 한 번 남기고 `/stats`의 `healthFlags`에 `trust_proxy_hops_only`를 더한다. 미설정이면 헤더를 읽지 않고 소켓 주소를 쓴다. 이 상태에서 `X-Forwarded-For`를 받으면 프록시 뒤 설치로 보고 경고를 한 번 남기며 `healthFlags`에 `trust_proxy_hops_unset`을 더한다. 기동 시 운영 권장 설정 중 빠진 이름은 `[Startup] Recommended settings not applied:` 한 줄로 나열한다 |
+| MEMENTO_PUBLIC_URL | (없음) | 외부에서 서버를 부르는 origin(예: `https://memory.example.com`). 있으면 OAuth 메타데이터의 `issuer`, `resource`와 401 응답의 `resource_metadata`를 요청 헤더 대신 이 값으로 만든다. 경로, 쿼리, 사용자 정보가 붙은 값은 쓰지 않고 기동 검사 목록에 올린다. 없으면 요청 스킴과 `Host` 헤더로 만든다 |
 | MEMENTO_TOOL_ARGS_VALIDATION | warn | tools/call 인자를 도구의 inputSchema와 대조하는 모드. `off`: 점검 생략, `warn`: 위반을 `[ToolArgs]` 경고 로그(호출자 표기 `key=`, `sid=` 앞 8자, `ua=` 앞 64자 포함)로만 남기고 통과, `enforce`: 위반 시 JSON-RPC `-32602`로 거부. 빈 문자열은 미설정과 같이 `warn`이지만 공백만 있는 값은 잘못된 값이며 `enforce`로 적용된다(`MEMENTO_CONFIG_STRICT=true`이면 기동 시 종료 코드 78). 호출 시점에 읽으므로 재시작 없이 바뀐다 |
 | MEMENTO_MISSING_WORKSPACE | warn | remember, batch_remember, reflect가 인자에도 API 키의 `default_workspace`에도 workspace 없이 올 때의 처리. 이런 파편은 전역으로 저장되어 모든 workspace의 recall에 나온다. `warn`: 저장하고 응답 `_meta.warnings`에 `workspace_missing`을 싣는다, `reject`: JSON-RPC `-32602`로 거부, `allow`: 그대로 저장. `scope=session` remember와 모든 항목에 workspace가 있는 batch_remember는 해당하지 않는다. 호출 시점에 읽는다 |
 | MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN | false | `true`면 스키마에 없는 필드를 위반으로 세지 않는다. `enforce` 모드에서 별칭 필드를 쓰는 클라이언트를 받아 줄 때 쓴다. 이 값과 상관없이 스키마 밖 필드는 `memento_tool_args_unknown_total{tool, field}`로 세며, 허용할 때는 (도구, 필드)마다 처음 한 번 경고를 남긴다. 이 지표가 계속 0이면 꺼도 된다 |
 | MEMENTO_LLM_CLI_ENV_PASSTHROUGH | (없음) | CLI provider(gemini-cli, codex-cli, copilot-cli, qwen-cli, agy-cli, opencode-cli) 자식 프로세스에 추가로 전달할 환경변수 이름(쉼표 구분). 기본으로는 PATH, HOME 등 기본 변수와 CLI별 인증 변수만 전달된다 |
 | MEMENTO_LLM_CLI_TOOL_APPROVAL | none | gemini-cli, copilot-cli, opencode-cli의 도구 실행 승인 방식(`none`, `all`). 호출 시점에 읽으며 그 밖의 값은 `none`으로 처리하고 설정 문제로 기록한다. `none`: gemini는 `-y`를 붙이지 않고, copilot은 `--deny-tool=shell`, `--deny-tool=write`, `--deny-tool=url`, `--disable-builtin-mcps`, `--no-custom-instructions`를 더하며(비대화형 실행에 필요한 `--allow-all-tools`는 유지, 거부 규칙이 항상 우선), opencode는 `OPENCODE_PERMISSION={"*":"deny"}`를 넘기고, gemini는 임시 디렉터리를 신뢰 작업 공간으로 지정하는 `GEMINI_CLI_TRUST_WORKSPACE=true`를 자식 환경에 더한다. gemini-cli, copilot-cli, opencode-cli, codex-cli, qwen-cli, agy-cli 모두 서버 작업 디렉터리가 아닌 빈 임시 디렉터리에서 실행한다(opencode의 `--dir`는 호출자가 지정한 `cwd`가 우선). `all`: gemini `-y`, copilot `--allow-all-tools`만 쓰고 opencode는 승인 관련 설정을 더하지 않으며 서버 작업 디렉터리에서 실행한다. gemini-cli, copilot-cli, opencode-cli를 쓰는 배포는 기본에서 제한된 호출을 받고, `all`로 설정하면 승인 제한이 없는 호출을 쓴다. codex-cli, qwen-cli, agy-cli에는 작업 디렉터리 선택만 적용되고 승인 관련 인자는 더하지 않는다 |
-| MEMENTO_REMEMBER_ATOMIC | false | true 시 remember()의 quota check + INSERT를 단일 트랜잭션으로 원자화. BEGIN → api_keys FOR UPDATE(quota 재검증) → INSERT → COMMIT 순서로 TOCTOU를 완전 차단. false(기본)는 선제 quota check만 수행하며 동시 요청이 드문 환경에 적합 |
+| MEMENTO_REMEMBER_ATOMIC | true | 기본 `true`는 키가 있는 remember()의 quota check + INSERT를 단일 트랜잭션으로 묶는다. BEGIN → api_keys FOR UPDATE(quota 재검증) → INSERT → COMMIT 순서라 동시 요청으로 할당량을 넘지 못한다. `false`만 끄며, 끄면 선제 quota check만 수행한다 |
 | MEMENTO_REMEMBER_DUPLICATE_GUARD | false | `true`면 remember 중복 적중 시 기존 파편에 후처리, TTL 조정, 재색인을 하지 않고 `existing`, `duplicate`(same_scope, other_workspace, closed, unknown)로 알린다. 동일한 저장 두 건이 경합하면 먼저 들어간 행이 삽입의 충돌 경로에서 importance가 더 큰 값으로 올라가고 접근 시각이 갱신될 수 있다. 같은 범위(같은 workspace 또는 전역 파편) 적중은 이 값과 무관하게 응답에 `duplicate_of`(기존 파편 id)를 싣는다. `other_workspace`는 키 범위 판정(`MEMENTO_DEDUP_SCOPE=key` 또는 키 범위 색인이 남은 상태)에서만 나온다 |
 | MEMENTO_API_KEY_DELETE_GUARD | true | API 키 삭제 전에 그 키의 파편과 재공고화 이력을 확인하고, 있으면 409로 거부한다. `false`면 확인 없이 삭제 |
 | MEMENTO_CASE_BACKPROP_ENABLED | false | true 시 CaseRewardBackprop 활성화. 검증 이벤트(`verification_passed` +0.15, `verification_failed` -0.10)마다 그 이벤트에 연결된 `supports`, `produced_by` 근거 파편의 importance에 delta x 근거 confidence를 더한다. 같은 사례의 다른 이벤트 근거와 `contradicts` 근거는 바꾸지 않고, confidence 0.5 이하(검증 전 추론 파편이 낸 근거) 근거는 `quality_verified`를 받지 않는다. 비활성 시 호출 자체가 no-op(DB·메트릭 영향 0) |

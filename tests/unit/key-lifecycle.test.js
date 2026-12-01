@@ -15,7 +15,7 @@ import {
   evaluateKeyState, evaluateKeyCredential, rotationValidUntil, resolveGraceHours,
   validateKeyLifecyclePatch, validateRevokeReason, hashClientIp, diffKeyLifecycle,
   DEFAULT_ROTATION_GRACE_HOURS, MAX_ROTATION_GRACE_HOURS, KEY_SECRET_SOURCE,
-  parseStrictTimestamp, accessCutoff, isAccessRetired, assertCidrWritable, KeyLifecycleConflictError
+  parseStrictTimestamp, accessCutoff, isAccessRetired
 } from "../../lib/admin/key-lifecycle.js";
 import { KeyPolicyValidationError } from "../../lib/admin/key-policy.js";
 
@@ -215,15 +215,5 @@ describe("회전 퇴역 시각과 기존 접근", () => {
   it("생성 시각을 모르는 세션과 토큰은 퇴역 시각이 지났으면 끝난다", () => {
     assert.equal(isAccessRetired(undefined, [new Date(T0)], NOW), true);
     assert.equal(isAccessRetired(null, [T0], NOW), true);
-  });
-});
-
-describe("허용 대역 쓰기와 프록시 hop 설정", () => {
-  it("hop 수가 설정되지 않았으면 대역 목록 쓰기를 거부하고 해제는 허용한다", () => {
-    assert.throws(() => assertCidrWritable({ allowed_cidrs: ["192.0.2.0/24"] }, false), (err) => err instanceof KeyLifecycleConflictError && err.code === "trust_proxy_hops_unset");
-    assert.throws(() => assertCidrWritable({ allowed_cidrs: [] }, false), KeyLifecycleConflictError);
-    assert.doesNotThrow(() => assertCidrWritable({ allowed_cidrs: null }, false));
-    assert.doesNotThrow(() => assertCidrWritable({ owner: "a" }, false));
-    assert.doesNotThrow(() => assertCidrWritable({ allowed_cidrs: ["192.0.2.0/24"] }, true));
   });
 });

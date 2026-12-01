@@ -21,10 +21,10 @@ describe("TRUST_PROXY_HOPS 미설정 진단", () => {
     assert.deepEqual(proxyHealthFlags(), []);
   });
 
-  it("X-Forwarded-For를 받으면 첫 항목을 쓰고 진단 표식을 남긴다", () => {
+  it("X-Forwarded-For를 받아도 소켓 주소를 쓰고 진단 표식을 남긴다", () => {
     const ip = resolveClientIp({ headers: { "x-forwarded-for": "6.6.6.6, 203.0.113.9" }, socket: { remoteAddress: "127.0.0.1" } });
-    assert.equal(ip, "6.6.6.6");
-    assert.deepEqual(getProxyDiagnostic(), { hopsConfigured: false, forwardedSeenWithoutHops: true });
+    assert.equal(ip, "127.0.0.1");
+    assert.deepEqual(getProxyDiagnostic(), { trustMode: "none", hopsConfigured: false, forwardedSeenWithoutHops: true });
     assert.deepEqual(proxyHealthFlags(), ["trust_proxy_hops_unset"]);
   });
 });
@@ -32,15 +32,18 @@ describe("TRUST_PROXY_HOPS 미설정 진단", () => {
 describe("recommendedSettingsGap", () => {
   it("권장 묶음이 모두 설정되면 빈 목록", () => {
     assert.deepEqual(recommendedSettingsGap({
-      TRUST_PROXY_HOPS: "1", MEMENTO_CORS_MODE: "allowlist", MEMENTO_FRAME_OPTIONS: "deny",
+      TRUST_PROXY_HOPS: "1", MEMENTO_TRUSTED_PROXIES: "127.0.0.1", MEMENTO_CORS_MODE: "allowlist", MEMENTO_FRAME_OPTIONS: "deny",
       MEMENTO_OAUTH_REDIRECT_CHECK: "enforce", MEMENTO_SSE_QUERY_KEY: "deny", MEMENTO_TOOL_ARGS_VALIDATION: "enforce"
     }), []);
   });
 
-  it("빈 환경에서는 네 항목 이름만 돌려주고 값은 싣지 않는다", () => {
-    const gap = recommendedSettingsGap({});
-    assert.equal(gap.length, 4);
-    assert.equal(gap[0], "TRUST_PROXY_HOPS");
+  it("빈 환경에서는 두 항목 이름만 돌려주고 값은 싣지 않는다", () => {
+    assert.deepEqual(recommendedSettingsGap({}), ["MEMENTO_CORS_MODE=allowlist", "MEMENTO_TOOL_ARGS_VALIDATION=enforce"]);
+  });
+
+  it("hop 수만 설정하고 신뢰 프록시 목록이 없으면 목록 설정을 권한다", () => {
+    assert.ok(recommendedSettingsGap({ TRUST_PROXY_HOPS: "1" }).includes("MEMENTO_TRUSTED_PROXIES"));
+    assert.ok(!recommendedSettingsGap({ TRUST_PROXY_HOPS: "0" }).includes("MEMENTO_TRUSTED_PROXIES"));
   });
 
   it("기본이 거부인 스위치를 느슨한 값으로 적으면 항목에 든다", () => {

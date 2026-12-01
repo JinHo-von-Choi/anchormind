@@ -95,16 +95,15 @@ describe("checkRotateRateLimit", () => {
     }
   });
 
-  it("X-Forwarded-For 헤더의 첫 번째 IP로 카운트됨", () => {
+  it("신뢰 프록시 설정이 없으면 X-Forwarded-For를 무시하고 소켓 주소로 센다", () => {
     const req = fakeReq({ ip: "172.16.0.1", forwarded: "203.0.113.1, 10.0.0.1" });
     for (let i = 0; i < 5; i++) checkRotateRateLimit(req);
 
     const r6 = checkRotateRateLimit(req);
-    assert.strictEqual(r6.allowed, false, "X-Forwarded-For IP로 카운트되어야 함");
+    assert.strictEqual(r6.allowed, false, "소켓 주소로 카운트되어야 함");
 
-    /** 같은 소켓 IP지만 forwarded 없는 다른 req는 별도 카운터 */
-    const reqDirect = fakeReq({ ip: "172.16.0.1" });
-    const rDirect = checkRotateRateLimit(reqDirect);
-    assert.strictEqual(rDirect.allowed, true, "forwarded 없는 직접 접속은 별도 카운터");
+    /** 헤더만 바꿔도 같은 소켓 주소이므로 같은 카운터다 */
+    const spoofed = fakeReq({ ip: "172.16.0.1", forwarded: "198.51.100.7" });
+    assert.strictEqual(checkRotateRateLimit(spoofed).allowed, false, "헤더를 바꿔도 제한을 피하지 못한다");
   });
 });

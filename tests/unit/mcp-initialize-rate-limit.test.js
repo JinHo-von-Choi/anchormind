@@ -18,8 +18,8 @@ const SRC = readFileSync(
 describe("mcp initialize pre-auth IP rate limit", () => {
   it("IP 선차단이 _createInitializeSession 호출보다 앞선다", () => {
     const guardIdx = SRC.indexOf("rateLimiter.allow(clientIp, null)");
-    /** 함수 "정의"(227행)가 아닌 "호출"(await _createInitializeSession(...))을 앵커링한다 */
-    const initIdx  = SRC.indexOf("await _createInitializeSession(");
+    /** 함수 "정의"가 아닌 "호출"(인증 전 조회 자리 안의 _createInitializeSession(...))을 앵커링한다 */
+    const initIdx  = SRC.indexOf("() => _createInitializeSession(");
     assert.ok(guardIdx !== -1, "IP 선차단 코드가 존재해야 한다");
     assert.ok(initIdx  !== -1, "초기화 세션 생성 호출이 존재해야 한다");
     assert.ok(guardIdx < initIdx, "선차단이 초기화 세션 생성보다 먼저 실행되어야 한다");

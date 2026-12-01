@@ -23,15 +23,13 @@
  * 종료 코드: 전체 통과 0, 하나 이상 실패 1. stdout에 PASS N/5  FAIL M/5 요약 출력.
  */
 
-import { createRequire } from "module";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
+import { loadEnvFile } from "../lib/env-file.js";
 
 // .env 로드 (LLM_FALLBACKS 등 JSON 값 포함 처리)
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const require   = createRequire(import.meta.url);
-const dotenv    = require("dotenv");
-dotenv.config({ path: resolve(__dirname, "../.env") });
+loadEnvFile(resolve(__dirname, "../.env"));
 
 import { _buildReflectPrompts } from "../lib/memory/processors/AutoReflect.js";
 import { llmJson }               from "../lib/llm/index.js";

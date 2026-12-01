@@ -23,7 +23,7 @@ import http from "http";
 import { resolveClientIp, applyBaseResponseHeaders, recommendedSettingsGap } from "./lib/http/helpers.js";
 
 /** 설정 */
-import { PORT, BIND_HOST, ACCESS_KEY, AUTH_DISABLED, REDIS_ENABLED, wmPgFallbackEnabled, SESSION_TTL_MS, LOG_DIR, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, detectPgvectorSchema, PGVECTOR_SCHEMA, ENABLE_OPENAPI, SHUTDOWN_DEADLINE_MS, envInt, CONFIG_STRICT, DB_REQUIRE_RLS, getConfigIssues } from "./lib/config.js";
+import { PORT, BIND_HOST, ACCESS_KEY, AUTH_DISABLED, REJECT_NONAPIKEY_OAUTH, REDIS_ENABLED, wmPgFallbackEnabled, SESSION_TTL_MS, LOG_DIR, RATE_LIMIT_WINDOW_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, detectPgvectorSchema, PGVECTOR_SCHEMA, ENABLE_OPENAPI, SHUTDOWN_DEADLINE_MS, envInt, CONFIG_STRICT, DB_REQUIRE_RLS, getConfigIssues } from "./lib/config.js";
 import { MEMORY_CONFIG }          from "./config/memory.js";
 import { validateMemoryConfig }   from "./config/validate-memory-config.js";
 import { currentSwitchLine }      from "./config/switches.js";
@@ -94,6 +94,7 @@ import {
   handleHookPost,
   handleAdminUi,
   handleAdminImage,
+  handleAdminCspReport,
   handleAdminStatic,
   handleAdminApi,
   applyCorsOrigin,
@@ -118,10 +119,11 @@ const HEALTH_ROUTES = new Map([
   ["/health/ready", handleReady]
 ]);
 
-/** IP 요청 한도를 먼저 적용하는 OAuth POST 경로별 처리기 */
-const IP_LIMITED_OAUTH_POSTS = new Map([
+/** IP 요청 한도를 먼저 적용하는 인증 없는 POST 경로별 처리기(OAuth 토큰·등록, 관리 화면 CSP 위반 보고) */
+const IP_LIMITED_POSTS = new Map([
   ["/token",    handleOAuthToken],
-  ["/register", handleOAuthRegister]
+  ["/register", handleOAuthRegister],
+  [`${ADMIN_BASE}/csp-report`, handleAdminCspReport]
 ]);
 
 /**
@@ -234,15 +236,15 @@ const server = http.createServer(requestTracker.wrap(async (req, res) => {
     return;
   }
 
-  /* POST /token, /register: IP 요청 한도 뒤 OAuth 처리기 */
-  if (req.method === "POST" && IP_LIMITED_OAUTH_POSTS.has(url.pathname)) {
+  /* POST /token, /register, 관리 CSP 보고: IP 요청 한도 뒤 처리기 */
+  if (req.method === "POST" && IP_LIMITED_POSTS.has(url.pathname)) {
     const clientIp = resolveClientIp(req);
     if (!rateLimiter.allow(clientIp)) {
       res.writeHead(429, { "Retry-After": String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)) });
       res.end(JSON.stringify({ error: "too_many_requests" }));
       return;
     }
-    await IP_LIMITED_OAUTH_POSTS.get(url.pathname)(req, res);
+    await IP_LIMITED_POSTS.get(url.pathname)(req, res);
     return;
   }
 
@@ -339,6 +341,17 @@ if (!ACCESS_KEY && !AUTH_DISABLED) {
   process.exit(78);
 }
 
+/**
+ * 무인증 서버는 바인드 주소를 명시하지 않으면 루프백에만 연다. 모든 인터페이스에 열려면
+ * MEMENTO_BIND_HOST=0.0.0.0처럼 주소를 직접 적는다.
+ */
+const LISTEN_HOST = BIND_HOST || (!ACCESS_KEY && AUTH_DISABLED ? "127.0.0.1" : "");
+
+if (ACCESS_KEY && !REJECT_NONAPIKEY_OAUTH) {
+  logWarn("[Startup] MCP_REJECT_NONAPIKEY_OAUTH=false: OAuth tokens that are not bound to an API key are accepted without a key scope. " +
+    "This setting is removed in 9.0.0.");
+}
+
 validateMemoryConfig(MEMORY_CONFIG);
 
 /**
@@ -376,8 +389,8 @@ if (DB_REQUIRE_RLS) {
   }
 }
 
-server.listen(PORT, BIND_HOST || undefined, () => {
-  console.log(`Memento MCP HTTP server listening on ${BIND_HOST || "all interfaces"} port ${server.address().port}`);
+server.listen(PORT, LISTEN_HOST || undefined, () => {
+  console.log(`Memento MCP HTTP server listening on ${LISTEN_HOST || "all interfaces"} port ${server.address().port}`);
   console.log("Streamable HTTP endpoints: POST/GET/DELETE /mcp");
   console.log("Legacy SSE endpoints: GET /sse, POST /message");
 

@@ -65,7 +65,7 @@ export default [
     }
   },
   {
-    files: ["lib/config.js", "config/**/*.js", "bin/**/*.js", "scripts/**/*.{js,mjs}"],
+    files: ["lib/config.js", "lib/env-file.js", "config/**/*.js", "bin/**/*.js", "scripts/**/*.{js,mjs}"],
     rules: { "no-restricted-properties": "off" }
   },
   {
