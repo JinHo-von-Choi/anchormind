@@ -350,7 +350,7 @@ const LISTEN_HOST = BIND_HOST || (!ACCESS_KEY && AUTH_DISABLED ? "127.0.0.1" : "
 
 if (ACCESS_KEY && !REJECT_NONAPIKEY_OAUTH) {
   logWarn("[Startup] MCP_REJECT_NONAPIKEY_OAUTH=false: OAuth tokens that are not bound to an API key are accepted without a key scope. " +
-    "This setting is removed in 9.0.0.");
+    "This setting is removed in the next major version.");
 }
 
 validateMemoryConfig(MEMORY_CONFIG);

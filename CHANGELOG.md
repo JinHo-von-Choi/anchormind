@@ -32,7 +32,7 @@
 - LLM CLI(gemini, codex, qwen, agy, copilot, opencode)의 설치 확인이 서버를 멈추지 않는 비동기 호출로 바뀌었고, 결과를 5분 동안만 캐시한다. 서버를 띄운 뒤 설치한 CLI도 5분 안에 쓰인다.
 - 관리 콘솔 로그 통계는 오늘 로그에서 지난 요청 뒤에 늘어난 부분만 읽는다. 로그가 교체되면 처음부터 다시 센다.
 - `MIN_COMPRESS_SIZE`, `COMPRESSION_LEVEL`(0~9), `EPISODE_CONTINUITY_CACHE_TTL_MS`, `EVALUATOR_MAX_QUEUE`, `BATCH_REMEMBER_MAX_TOTAL_CHARS`, `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN`, `MEMENTO_RECALL_MIN_SIM_FLOOR`도 숫자가 아니거나 범위 밖이면 기본값을 쓰고 기동 로그에 기록한다.
-- 임베딩 모듈을 `lib/memory/embedding/`으로 옮겼다(`lib/tools/embedding.js`, `lib/embeddings/*`). 옛 경로는 9.0.0까지 같은 내용을 다시 내보낸다.
+- 임베딩 모듈을 `lib/memory/embedding/`으로 옮겼다(`lib/tools/embedding.js`, `lib/embeddings/*`). 옛 경로는 다음 메이저 버전 전까지 같은 내용을 다시 내보낸다.
 
 ### Upgrade
 
