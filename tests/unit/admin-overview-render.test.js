@@ -40,6 +40,17 @@ describe("renderOverviewCards", () => {
     assert.equal(cards.length, 7);
   });
 
+  test("저장 용량 카드는 스키마 크기를 크게, DB 전체 크기를 아래 줄에 보이고, 스키마 크기가 없으면 DB 크기를 보인다", () => {
+    const storage = (system) => [...renderOverviewCards({ system }).children].find(c => c.dataset.kpi === "저장 용량" || c.dataset.kpi === "DB 크기");
+    const withSchema = storage({ dbSizeBytes: 67 * 1024 ** 3, schemaSizeBytes: 4 * 1024 ** 3 });
+    assert.equal(withSchema.dataset.kpi, "저장 용량");
+    assert.equal(withSchema.querySelector(".metric-label").textContent, fmtBytes(4 * 1024 ** 3));
+    assert.equal(flatQuery(withSchema, ".text-primary").find(el => el.className.includes("mt-2")).textContent, `DB 전체 ${fmtBytes(67 * 1024 ** 3)}`);
+    const olderServer = storage({ dbSizeBytes: 67 * 1024 ** 3 });
+    assert.equal(olderServer.dataset.kpi, "DB 크기");
+    assert.equal(olderServer.querySelector(".metric-label").textContent, fmtBytes(67 * 1024 ** 3));
+  });
+
   test("KPI 카드에 ghost icon wrapper (opacity-10) 존재", () => {
     const stats = { fragments: 50, sessions: 2, apiCallsToday: 10, activeKeys: 1, system: {}, redis: "connected" };
     const grid = renderOverviewCards(stats);

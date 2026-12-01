@@ -231,3 +231,41 @@ describe("part_of 묶음 보호", () => {
     assert.equal(await rowOf(a), null);
   });
 });
+
+describe("허브 승격과 장기 미접근 강등", () => {
+  /** 링크 5개를 가진 허브 파편을 만든다. */
+  async function hub(workspace, opts) {
+    const id = await expirable(workspace, opts);
+    for (let i = 0; i < 5; i++) {
+      const other = await expirable(workspace);
+      await directQuery(`INSERT INTO ${SCHEMA}.fragment_links (from_id, to_id, relation_type) VALUES ($1, $2, 'related')`, [id, other]);
+    }
+    return id;
+  }
+
+  async function xminOf(id) {
+    const { rows } = await directQuery(`SELECT xmin::text AS x FROM ${SCHEMA}.fragments WHERE id = $1`, [id]);
+    return rows[0].x;
+  }
+
+  it("강등될 허브는 올리지 않아 주기를 거듭해도 고치지 않고, 강등되지 않을 허브와 보호 범위의 허브는 지금처럼 올린다", async () => {
+    await directQuery(`DELETE FROM ${SCHEMA}.fragment_links`);
+    await scope({ workspace: "keep", autoLifecycle: false });
+    const demotable = await hub("ws-a", { tier: "cold", importance: 0.2 });
+    const important = await hub("ws-a", { tier: "cold", importance: 0.6 });
+    const guarded   = await hub("keep", { tier: "cold", importance: 0.2 });
+    const pref      = await expirable("ws-a", { tier: "warm", importance: 0.2 });
+    await directQuery(`UPDATE ${SCHEMA}.fragments SET type = 'preference' WHERE id = $1`, [pref]);
+
+    const gc = new FragmentGC();
+    await gc.transitionTTL();
+    const before = await xminOf(demotable);
+    await gc.transitionTTL();
+
+    assert.equal((await rowOf(demotable)).ttl_tier, "cold");
+    assert.equal(await xminOf(demotable), before, "두 번째 주기에서 강등될 허브를 다시 고쳤다");
+    assert.equal((await rowOf(important)).ttl_tier, "permanent");
+    assert.equal((await rowOf(guarded)).ttl_tier, "permanent");
+    assert.equal((await rowOf(pref)).ttl_tier, "permanent");
+  });
+});

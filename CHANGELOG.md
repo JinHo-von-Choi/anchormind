@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- 지표 `memento_semantic_query_duration_seconds{topic, keys}`, `memento_semantic_query_failed_total{topic, keys, reason}`. 벡터 검색 질의의 시간과 실패(timeout, error)를 topic 조건 유무와 키 수(none, one, many)별로 센다.
+- 관리 `/stats`의 `system.schemaSizeBytes`. AnchorMind 스키마의 표, 색인, TOAST 크기 합이다.
+
+### Changed
+
+- 관리 콘솔 상단 카드 "DB 크기"를 "저장 용량"으로 바꿨다. 큰 숫자는 AnchorMind 스키마 크기이고, 아래 줄에 데이터베이스 전체 크기를 보인다.
+- 정리 주기의 허브 승격(링크 5개 이상 → permanent)은 같은 주기의 장기 미접근 강등이 다시 내릴 파편을 올리지 않는다. 지금까지는 이런 파편을 주기마다 올렸다가 내려 매번 계층 열을 고쳤다. 강등 조건에 맞는 warm·hot 허브는 이 과정을 거쳐 한 주기 만에 cold로 가던 것이 없어졌다. warm은 warm → cold 규칙(30일 미접근)을 따르고, hot은 hot에 남는다.
+- 장기 미접근 강등(permanent → cold)은 preference를 내리지 않는다. 미리보기의 강등 수도 같은 조건으로 센다.
+
+### Fixed
+
+- 대체 관계 후보 조회가 키 조건을 `IS NOT DISTINCT FROM`으로 비교해 색인을 쓰지 못하고, 후보마다 같은 topic의 모든 파편을 읽던 문제. 키가 있으면 같음으로, 없으면 `IS NULL`로 나눠 묻는다. 이 조회에는 문장 시간 상한(120초)을 둔다.
+- 고품질 재평가 대상 선정이 닫힌 파편을 골라, 평가기가 건너뛴 같은 파편을 주기마다 다시 뽑던 문제.
+
 ## [9.0.0] - 2026-12-01
 
 ### Added

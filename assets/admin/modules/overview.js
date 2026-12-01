@@ -12,6 +12,22 @@ import { loadStats }         from "./stats.js";
 import { createAutoRefresh } from "./auto-refresh.js";
 import { fmt, fmtBytes, loadingHtml, relativeTime } from "./format.js";
 
+/**
+ * 저장 용량 카드. 스키마 크기를 크게 보이고 데이터베이스 전체 크기를 아래 줄에 보인다.
+ * 스키마 크기를 주지 않는 서버에는 데이터베이스 전체 크기를 "DB 크기"로 보인다.
+ */
+function storageCard(system = {}) {
+  if (!system.schemaSizeBytes) {
+    return { label: "DB 크기", value: system.dbSizeBytes ? fmtBytes(system.dbSizeBytes) : "--", icon: "storage" };
+  }
+  return {
+    label: "저장 용량",
+    value: fmtBytes(system.schemaSizeBytes),
+    icon : "storage",
+    sub  : system.dbSizeBytes ? `DB 전체 ${fmtBytes(system.dbSizeBytes)}` : "--"
+  };
+}
+
 export function renderOverviewCards(stats) {
   if (!stats) return loadingHtml();
 
@@ -21,7 +37,7 @@ export function renderOverviewCards(stats) {
     { label: "오늘 요청 수",   value: fmt(stats.apiCallsToday),         icon: "api" },
     { label: "오늘 도구 호출", value: fmt(stats.toolCallsToday),        icon: "build" },
     { label: "활성 키",       value: fmt(stats.activeKeys),            icon: "vpn_key" },
-    { label: "DB 크기",       value: stats.system?.dbSizeBytes ? fmtBytes(stats.system.dbSizeBytes) : "--", icon: "storage" },
+    storageCard(stats.system),
     { label: "Redis 상태",    value: stats.redis ?? "unknown",         icon: "memory" }
   ];
 
@@ -57,7 +73,7 @@ export function renderOverviewCards(stats) {
     /* Trend */
     const trend = document.createElement("div");
     trend.className = "text-[10px] font-mono text-primary mt-2";
-    trend.textContent = "--";
+    trend.textContent = c.sub ?? "--";
     card.appendChild(trend);
 
     grid.appendChild(card);

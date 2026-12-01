@@ -73,7 +73,8 @@ const METRIC_MODULES = new Set([
   "lib/memory/read/experience-metrics.js",
   "lib/outbox/outbox-metrics.js",
   "lib/hooks/hook-metrics.js",
-  "lib/memory/lexical-metrics.js"
+  "lib/memory/lexical-metrics.js",
+  "lib/memory/read/semantic-metrics.js"
 ]);
 
 /** 검토를 마친 비리터럴 라벨 식. 키는 "파일|함수|식", 값은 값이 닫힌 집합인 근거다. */

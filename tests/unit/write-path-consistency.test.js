@@ -96,6 +96,20 @@ describe("대체 관계 후보 조회", () => {
     assert.equal(lookups[0].params[0].length, SUPERSESSION_LOOKUP_BATCH);
   });
 
+  it("키가 있는 파편은 같음(=)으로, 없는 파편은 IS NULL로 나눠 묻는다", async () => {
+    await new ContradictionDetector({})._supersessionNeighbors([
+      { id: "a", embedding: "[1]", topic: "t", type: "fact", key_id: "k1" },
+      { id: "b", embedding: "[1]", topic: "t", type: "fact", key_id: null }
+    ]);
+    const lookups = queries.filter(q => /CROSS JOIN LATERAL/.test(q.sql));
+    assert.equal(lookups.length, 2);
+    assert.match(lookups[0].sql, /c\.key_id = s\.key_id/);
+    assert.deepEqual(lookups[0].params[0], ["a"]);
+    assert.match(lookups[1].sql, /c\.key_id IS NULL/);
+    assert.deepEqual(lookups[1].params[0], ["b"]);
+    assert.ok(lookups.every(q => !/IS NOT DISTINCT FROM s\.key_id/.test(q.sql)));
+  });
+
   it("유사도 구간 밖 후보는 빼고 파편별로 묶는다", async () => {
     rowsFor = () => [
       { src_id: "a", id: "b", content: "x", stated_at: null, workspace: null, similarity: "0.8" },

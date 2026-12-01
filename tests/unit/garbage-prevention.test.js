@@ -148,4 +148,10 @@ describe("고-EMA 저-importance 재평가", () => {
         const c = new MemoryConsolidator();
         assert.strictEqual(typeof c._requeueHighEmaLowQuality, "function");
     });
+
+    it("_requeueHighEmaLowQuality는 닫힌 파편을 고르지 않는다", async () => {
+        const { MemoryConsolidator } = await import("../../lib/memory/consolidate/MemoryConsolidator.js");
+        const src = MemoryConsolidator.prototype._requeueHighEmaLowQuality.toString();
+        assert.match(src, /valid_to\s+IS NULL/);
+    });
 });

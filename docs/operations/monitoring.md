@@ -136,6 +136,15 @@ outbox 게이지는 작업자를 돌리는 프로세스만 갱신한다. 작업�
 | `memento_lexical_channel_skipped_total` | `reason`(timeout, error) | 어휘 질의를 그 요청에서 뺀 횟수. timeout은 `MEMENTO_LEXICAL_TIMEOUT_MS` 초과다 |
 | `memento_lexical_tokenize_skipped_total` | `reason`(long_run, probe_error) | 저장 경로가 `content_tokens`를 채우지 못한 횟수. long_run은 공백 없이 200자를 넘게 이어진 한글, 한자, 가나 연속, probe_error는 열 확인 질의 실패다 |
 
+### 벡터 검색 지표
+
+| 지표 | 라벨 | 의미 |
+|-|-|-|
+| `memento_semantic_query_duration_seconds` | `topic`(yes, no), `keys`(none, one, many) | 벡터 검색 질의 한 번의 시간. `topic`은 topic 조건 유무, `keys`는 키 조건의 키 수다. none은 마스터 키 질의, many는 그룹 권한 질의다 |
+| `memento_semantic_query_failed_total` | `topic`, `keys`, `reason`(timeout, error) | 실패한 벡터 검색 질의 수. timeout은 문장 시간 상한(`DB_STATEMENT_TIMEOUT_MS`, 기본 30초)에 걸려 취소된 질의다 |
+
+시간 분포의 꼬리가 어느 질의 모양에서 생기는지 보고, timeout이 늘어난 시각을 정리 주기 시각과 맞춰 본다. 정리 주기의 시작과 끝, 오래 걸린 단계는 서버 로그의 `[MemoryConsolidator] Consolidation cycle started`, `Consolidation cycle finished in …ms (slowest stages: …)` 줄에 남는다.
+
 두 게이지는 `/metrics` 수집 시점에 10분이 지났을 때만 현행 파편을 키로 묶어 다시 센다. `MEMENTO_LEXICAL_CHANNEL=off`이거나 열이 없으면(마이그레이션 053 이전) 값을 내보내지 않는다.
 
 ### recall, remember 단계별 지연 지표
