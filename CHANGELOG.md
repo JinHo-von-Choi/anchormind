@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [9.0.1] - 2026-12-02
+
 ### Added
 
 - 지표 `memento_semantic_query_duration_seconds{topic, keys}`, `memento_semantic_query_failed_total{topic, keys, reason}`. 벡터 검색 질의의 시간과 실패(timeout, error)를 topic 조건 유무와 키 수(none, one, many)별로 센다.
