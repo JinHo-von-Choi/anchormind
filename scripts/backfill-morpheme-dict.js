@@ -86,7 +86,7 @@ async function main() {
     attempted  += batch.length;
 
     /** getOrRegisterEmbeddings가 NULL 행을 miss로 취급해 재계산·조건부 UPDATE로 치유한다. */
-    await index.getOrRegisterEmbeddings(batch);
+    await index.getOrRegisterEmbeddings(batch, { vectors: false });
 
     const { rows: remain } = await pool.query(
       `SELECT morpheme FROM ${SCHEMA}.morpheme_dict

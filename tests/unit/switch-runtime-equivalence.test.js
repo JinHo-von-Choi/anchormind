@@ -93,6 +93,8 @@ const RUNTIME = {
   MEMENTO_SEGMENT_SEARCH:                   "mem.segmentEmbedding.searchEnabled",
   MEMENTO_KEYWORD_SEMANTIC_FALLBACK:        "mem.semanticSearch.keywordFallback",
   MEMENTO_CONSOLIDATE_SPLIT_LONG:           "mem.consolidate.enableRiskyStages.splitLongFragments",
+  MEMENTO_SPLIT_RETRY_BACKOFF:              "mem.fragmentSplit.retryBackoff",
+  MEMENTO_DEDUP_SKIP_UNCHANGED:             "mem.dedup.skipUnchanged",
   MEMENTO_CONSOLIDATE_DETECT_CONTRADICT:    "mem.consolidate.enableRiskyStages.detectContradictions",
   MEMENTO_CONSOLIDATE_COMPRESS_OLD:         "mem.consolidate.enableRiskyStages.compressOldFragments",
   MEMENTO_SPLIT_SUBJECT_GATE:               "mem.fragmentSplit.requireSubjectAnchor",

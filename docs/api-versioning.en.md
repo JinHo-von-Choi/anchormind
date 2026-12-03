@@ -94,7 +94,7 @@ One line is one record and the `record` field names its kind. An object without 
 
 Fragment columns: `id`, `content`, `content_hash`, `topic`, `type`, `keywords`, `importance`, `source`, `agent_id`, `key_id`, `is_anchor`, `ttl_tier`, `estimated_tokens`, `created_at`, `valid_from`, `valid_to`, `accessed_at`, `access_count`, `verified_at`, `utility_score`, `case_id`, `goal`, `outcome`, `phase`, `resolution_status`, `assertion_status`, `context_summary`, `session_id`, `workspace`, `workspace_source`, `idempotency_key`, `affect`, `validation_warnings`, `quality_verified`, `quality_rationale`.
 
-Columns that are not written: `embedding` (the target server rebuilds it), `linked_to` (rebuilt from the link lines), `ema_activation`, `ema_last_updated`, `last_decay_at`, `morpheme_indexed`, `split_attempt_failed_at`, `workspace_inferred`, `inference_confidence`, `backfill_batch_id` (server internal state). Rows closed by expiry (rows with `valid_to`) are not exported.
+Columns that are not written: `embedding` (the target server rebuilds it), `linked_to` (rebuilt from the link lines), `ema_activation`, `ema_last_updated`, `last_decay_at`, `morpheme_indexed`, `split_attempt_failed_at`, `split_failure_reason`, `split_failure_count`, `workspace_inferred`, `inference_confidence`, `backfill_batch_id` (server internal state). Rows closed by expiry (rows with `valid_to`) are not exported.
 
 ### Negotiation and downgrade
 

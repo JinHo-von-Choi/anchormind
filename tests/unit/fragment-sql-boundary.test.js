@@ -60,7 +60,7 @@ const ALLOWED = {
   "memory/signals/LessonOutcomes.js": 1, // 교훈 적용 결과 기록이 호출 키의 열린 교훈인지 같은 문장에서 확인하고 lesson_outcomes에 넣는다
   "memory/signals/UseEvents.js": 1, // 사용 사건 기록이 있는 파편만 골라 그 key_id로 fragment_use_events에 넣는다
   "memory/consolidate/MorphemeBackfill.js": 2,
-  "memory/consolidate/SemanticDedup.js": 6, // topic·묶음 선별과 묶음 벡터 적재, 병합은 잠금, 폐기, 합산을 한 트랜잭션 클라이언트로 쓴다
+  "memory/consolidate/SemanticDedup.js": 7, // topic·묶음 선별, 묶음 지문과 묶음 벡터 적재, 병합은 잠금, 폐기, 합산을 한 트랜잭션 클라이언트로 쓴다
   "memory/consolidate/UtilityBaseline.js": 1,
   "memory/consolidate/idOrderedUpdate.js": 3, // id 순 묶음 갱신은 잠금 CTE와 갱신 문장을, 재개형 백필의 후보 id 조회는 같은 조건식을 함께 쓴다
   "memory/embedding/EmbeddingWorker.js": 5, // 배치 저장은 id 순 잠금 CTE와 갱신 문장을 함께 쓴다

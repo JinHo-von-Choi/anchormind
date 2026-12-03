@@ -14,7 +14,8 @@ describe("buildSplitCandidateQuery", () => {
   it("excludes fragments within the failure backoff window", () => {
     const { sql } = buildSplitCandidateQuery([]);
     assert.match(sql, /split_attempt_failed_at\s+IS\s+NULL/i);
-    assert.match(sql, /make_interval\(hours\s*=>\s*\$3\)/i);
+    assert.match(sql, /make_interval\(hours\s*=>\s*\$3 \* CASE/i);
+    assert.match(buildSplitCandidateQuery([], { retryBackoff: false }).sql, /make_interval\(hours\s*=>\s*\$3\)/i);
   });
 
   it("excludes configured meta topics via the \\$4 parameter", () => {

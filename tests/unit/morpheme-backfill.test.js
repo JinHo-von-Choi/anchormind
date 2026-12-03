@@ -67,3 +67,16 @@ test("풀이 닫히는 중이면 남은 파편을 처리하지 않고 멈춘다"
   assert.equal(tokenized, 1, "첫 파편에서 풀 종료를 본 뒤 나머지는 건드리지 않는다");
   assert.equal(pool.updated.length, 0);
 });
+
+test("등록하지 못한 형태소가 남은 파편은 완료로 적지 않고, 프로바이더 장애 대기 중이면 멈춘다", async () => {
+  const pool    = makeMockPool(["frag-1", "frag-2", "frag-3", "frag-4"].map(id => ({ id, content: id })));
+  const results = { "frag-1": { pending: [], paused: false }, "frag-2": { pending: ["x"], paused: false }, "frag-3": { pending: ["x"], paused: true } };
+  const seen    = [];
+  const idx     = {
+    async tokenize(text) { seen.push(text); return [text]; },
+    async getOrRegisterEmbeddings([m]) { return results[m]; }
+  };
+  assert.equal(await processMorphemeBackfill({ pool, morphemeIndex: idx, batchSize: 500 }), 1);
+  assert.deepEqual(pool.updated, ["frag-1"]);
+  assert.deepEqual(seen, ["frag-1", "frag-2", "frag-3"]);
+});

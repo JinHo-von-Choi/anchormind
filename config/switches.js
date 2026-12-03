@@ -127,6 +127,8 @@ export const SWITCHES = Object.freeze([
   boolOff("MEMENTO_CASE_BACKPROP_ENABLED", "기억 처리", "케이스 검증 결과를 증거 파편 중요도에 역전파한다"),
   boolOn("MEMENTO_AUTO_PROMOTE_ANCHORS", "기억 처리", "정리 작업에서 자동 앵커 승격 단계를 실행한다", { trim: true, invalid: "fatal" }),
   boolOnStrict("MEMENTO_CONSOLIDATE_SPLIT_LONG", "기억 처리", "정리 작업에서 긴 파편 분할 단계를 실행한다"),
+  boolOnStrict("MEMENTO_SPLIT_RETRY_BACKOFF", "기억 처리", "긴 파편 분할에서 실패 기록이 없는 파편을 먼저 고르고 거듭 실패한 파편의 대기를 늘린다"),
+  boolOnStrict("MEMENTO_DEDUP_SKIP_UNCHANGED", "기억 처리", "의미 중복 검사에서 지난 주기와 내용이 같은 묶음을 건너뛴다"),
   boolOnStrict("MEMENTO_CONSOLIDATE_DETECT_CONTRADICT", "기억 처리", "정리 작업에서 모순 탐지 단계를 실행한다"),
   boolOff("MEMENTO_CONSOLIDATE_COMPRESS_OLD", "기억 처리", "정리 작업에서 오래된 파편 압축 단계를 실행한다"),
   boolOnStrict("MEMENTO_SPLIT_SUBJECT_GATE", "기억 처리", "분할 자식이 부모의 주어 앵커를 담지 못하면 폐기한다"),

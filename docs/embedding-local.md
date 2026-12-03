@@ -225,7 +225,9 @@ UPDATE agent_memory.fragments AS f
 - `/Invalid 'input\[N\]'/` 패턴으로 문제 항목 격리 후 나머지 재시도
 - 인덱스 미명시 에러 시 `_fallbackSingleRegister`로 단건 순차 처리
 
-형태소 등록 완료 후 `fragments.morpheme_indexed = true`로 갱신된다 (migration-035 컬럼). 미완료 파편은 L2 키워드 매칭에는 참여하지만 형태소 기반 L3 시맨틱 검색(`FragmentSearch._searchL3` morpheme sub-path)에서 제외된다.
+저장할 수 없는 값 때문에 multi-row INSERT가 실패하면 단건으로 저장한다.
+
+형태소 등록 완료 후 `fragments.morpheme_indexed = true`로 갱신된다 (migration-035 컬럼). 프로바이더 장애나 일시적인 DB 오류로 등록하지 못한 형태소가 있으면 갱신하지 않고 `MorphemeBackfill`이 다시 등록한다. 미완료 파편은 L2 키워드 매칭에는 참여하지만 형태소 기반 L3 시맨틱 검색(`FragmentSearch._searchL3` morpheme sub-path)에서 제외된다.
 
 ---
 

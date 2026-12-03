@@ -695,6 +695,8 @@ erDiagram
 | validation_warnings | JSONB | | PolicyRules soft gate 위반 rule 이름 목록. 위반이 없으면 NULL (migration-032) |
 | morpheme_indexed | BOOLEAN | NOT NULL DEFAULT false | MorphemeIndex 등록 완료 여부. false인 파편은 형태소 검색 대상에서 제외 (migration-035) |
 | split_attempt_failed_at | TIMESTAMPTZ | | splitLongFragments 분할 실패 시각. `failureBackoffHours` 동안 재선정에서 제외 (migration-036) |
+| split_failure_reason | TEXT | | 마지막 분할 실패 사유 (migration-088) |
+| split_failure_count | SMALLINT | NOT NULL DEFAULT 0 | 같은 사유로 이어서 실패한 횟수. 다음 시도까지의 대기를 정한다 (migration-088) |
 | workspace_source | TEXT | CHECK | workspace 값이 채워진 경로. explicit(호출자 명시) / key_default(키 default_workspace) / inferred(자동 추론 배정) / unscoped(의도적 전역). NULL은 미기록 (migration-040) |
 | quality_rationale | TEXT | | 자동 품질 평가 근거 문장. keywords와 분리해 보관 (migration-040) |
 | workspace_inferred | TEXT | | 추론된 workspace 값. 승격 전까지 workspace 컬럼은 변하지 않는다 (migration-041) |
@@ -1328,6 +1330,7 @@ Rule files (`lib/symbolic/rules/v1/`): `explain.js`, `proactive-gate.js`. `Polic
 Prometheus 메트릭 4종 (label: `rule`, `phase`):
 - `memento_symbolic_claim_extracted_total` — ClaimExtractor 추출 건수
 - `memento_symbolic_warning_total` — advisory warning 생성 건수
+- `memento_proactive_gate_verdict_total{current, proposed}` — 자동 링크 게이트의 지금 판정과, 파편의 `workspace`와 저장 시각을 읽는 비교용 판정. 링크는 current로만 정한다
 - `memento_symbolic_gate_blocked_total{phase}` — phase별 block 건수 (phase=cbr|proactive 등)
 - `memento_symbolic_op_latency_ms`: symbolic 연산 latency histogram (op=shadow_recall|explain|cbr_filter|claim_extraction)
 
@@ -1573,11 +1576,11 @@ SQL 타입 주의: `fragments.id`는 `frag-{16자 hex}` TEXT 타입이므로 mul
 
 ### MorphemeIndex 비동기 분리 + Consistency Gate
 
-`RememberPostProcessor`는 형태소 등록을 fire-and-forget으로 비동기 처리한다. 등록 완료 시 `fragments.morpheme_indexed = true`로 갱신한다.
+`RememberPostProcessor`는 형태소 등록을 fire-and-forget으로 비동기 처리한다. 모두 등록하면 `fragments.morpheme_indexed = true`로 갱신한다. 프로바이더 장애나 일시적인 DB 오류로 등록하지 못한 형태소가 있으면 갱신하지 않고 `MorphemeBackfill`이 다시 등록한다.
 
 형태소 추출은 `MorphemeTokenizer.tokenize()`가 담당한다(기본 `MEMENTO_MORPHEME_TOKENIZER=local`). 유니코드 스크립트 런을 분할하여 언어별 분석기로 라우팅한다: 한글 garu-ko(`filterHangulMorphemes`로 조사·어미·단음절 제거), 영어 Porter 어간 추출(porter-stemmer.js), 중국어 @node-rs/jieba, 일본어 kuromoji(`MEMENTO_ENABLE_KUROMOJI=false` 시 생략). `MEMENTO_MORPHEME_TOKENIZER=llm` 설정 시 기존 `_tokenizeViaLLM()` 경로로 전환한다.
 
-`getOrRegisterEmbeddings`는 누락 형태소 전체를 `generateBatchEmbeddings` 1회 + multi-row INSERT(`ON CONFLICT DO NOTHING`) 1회로 처리한다. 청크: 200건 또는 256KB 누적 중 먼저 도달. 배치 실패 시 `_parseBadIndexes` 정규식으로 문제 항목 격리 후 나머지 재시도, 인덱스 미명시 에러는 `_fallbackSingleRegister` 단건 경로.
+`getOrRegisterEmbeddings`는 누락 형태소 전체를 `generateBatchEmbeddings` 1회 + multi-row INSERT(`ON CONFLICT DO UPDATE ... WHERE embedding IS NULL`) 1회로 처리한다. 청크: 200건 또는 256KB 누적 중 먼저 도달. 배치 실패 시 `_parseBadIndexes` 정규식으로 문제 항목 격리 후 나머지 재시도, 인덱스 미명시 에러는 `_fallbackSingleRegister` 단건 경로.
 
 Consistency Gate: `FragmentReader.searchBySemantic` 파라미터 `morphemeOnly=true` 설정 시 `f.morpheme_indexed = true` 조건을 WHERE절에 추가(`lib/memory/read/FragmentReader.js`). `lib/memory/read/FragmentSearch.js`의 `_searchL3` morpheme sub-path가 이 플래그를 전달한다. 형태소 등록 미완료 파편은 키워드 매칭(L2)은 가능하지만 형태소 기반 L3 시맨틱 검색에서는 제외된다.
 

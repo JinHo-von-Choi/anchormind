@@ -22,6 +22,9 @@ await prepareLaneDatabase();
 const { LinkStore, resolveStoredRelation } = await import("../../lib/memory/link/LinkStore.js");
 const { FragmentStore }  = await import("../../lib/memory/write/FragmentStore.js");
 const { GraphLinker }    = await import("../../lib/memory/link/GraphLinker.js");
+const { writeLinksAtOnce } = await import("../../lib/memory/link/batchLinks.js");
+const { ConflictResolver } = await import("../../lib/memory/write/ConflictResolver.js");
+const { ClaimStore }     = await import("../../lib/symbolic/ClaimStore.js");
 const { MemoryLinker }   = await import("../../lib/memory/processors/MemoryLinker.js");
 const { mergeDedupPair } = await import("../../lib/memory/consolidate/SemanticDedup.js");
 const { shutdownPool }   = await import("../../lib/tools/db.js");
@@ -82,6 +85,54 @@ describe("isReachable", () => {
     await store.createLink(b, target, "caused_by");
     assert.equal(await store.isReachable(c, target, "default", keyA), false, "다른 키 파편을 지나는 경로");
     assert.equal(await store.isReachable(c, target, "default", null), true, "master는 전체 경로");
+  });
+});
+
+describe("자동 링크 묶음 쓰기", () => {
+  it("한 쌍이라도 쓸 수 없으면 아무것도 남기지 않고, 다시 실행해도 결과가 같다", async () => {
+    const [a, b, c] = await seedFragments(topic, 3);
+    const good = [b, c].map(toId => ({ fromId: a, toId, relationType: "related" }));
+
+    assert.equal(await writeLinksAtOnce(store, [...good, { fromId: a, toId: "frag-missing", relationType: "related" }], "default", "auto_link"), false);
+    assert.equal(await linkRow(a, b), null, "실패한 묶음의 쌍이 남았다");
+
+    assert.equal(await writeLinksAtOnce(store, good, "default", "auto_link"), true);
+    assert.equal(await writeLinksAtOnce(store, good, "default", "auto_link"), true);
+    assert.equal((await linkRow(a, b)).weight, 1);
+    assert.equal((await linkRow(a, c)).relation_type, "related");
+  });
+
+  it("autoLinkOnRemember는 앞 후보가 지워졌으면 네 번째 후보까지 이어서 세 건을 만든다", async () => {
+    const [source, x, y, z] = await seedFragments(topic, 4);
+    const resolver = new ConflictResolver({
+      searchByTopic: async () => ["frag-gone", x, y, z].map(id => ({ id, key_id: null })),
+      createLink   : (...args) => store.createLink(...args),
+      createLinks  : (...args) => store.createLinks(...args)
+    }, {});
+
+    assert.equal(await resolver.autoLinkOnRemember({ id: source, topic, key_id: null }, "default"), 3);
+    for (const id of [x, y, z]) assert.ok(await linkRow(source, id), `${id} 링크가 없다`);
+  });
+});
+
+describe("반대 주장 조회", () => {
+  it("기준 파편이 긍정 쪽이든 부정 쪽이든 같은 쌍을 한 번 찾고 다른 키의 주장은 보지 않는다", async () => {
+    const [pos, neg, other] = await seedFragments(topic, 3);
+    const key = await seedKey();
+    const add = (id, keyId, polarity, confidence = 0.8) => directQuery(
+      `INSERT INTO ${SCHEMA}.fragment_claims (fragment_id, key_id, subject, predicate, object, polarity, confidence, extractor, rule_version)
+       VALUES ($1, $2, 'redis', '사용', NULL, $3, $4, 'morpheme-rule', 'v1')`, [id, keyId, polarity, confidence]);
+    await add(pos, null, "positive");
+    await add(neg, null, "negative");
+    await directQuery(`UPDATE ${SCHEMA}.fragments SET key_id = $2 WHERE id = $1`, [other, key]);
+    await add(other, key, "negative");
+
+    const claims   = new ClaimStore();
+    const expected = [{ f1: pos, f2: neg, subject: "redis", predicate: "사용", object: null }];
+    assert.deepEqual((await claims.findPolarityConflicts(pos, null)).map(r => ({ ...r })), expected);
+    assert.deepEqual((await claims.findPolarityConflicts(neg, null)).map(r => ({ ...r })), expected);
+    assert.deepEqual(await claims.findPolarityConflicts(other, key), []);
+    assert.deepEqual(await claims.findPolarityConflicts(pos, null, { minConfidence: 0.9 }), []);
   });
 });
 

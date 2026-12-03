@@ -94,7 +94,7 @@
 
 파편 줄의 열: `id`, `content`, `content_hash`, `topic`, `type`, `keywords`, `importance`, `source`, `agent_id`, `key_id`, `is_anchor`, `ttl_tier`, `estimated_tokens`, `created_at`, `valid_from`, `valid_to`, `accessed_at`, `access_count`, `verified_at`, `utility_score`, `case_id`, `goal`, `outcome`, `phase`, `resolution_status`, `assertion_status`, `context_summary`, `session_id`, `workspace`, `workspace_source`, `idempotency_key`, `affect`, `validation_warnings`, `quality_verified`, `quality_rationale`.
 
-싣지 않는 열: `embedding`(대상 서버가 다시 만든다), `linked_to`(링크 줄에서 다시 만들어진다), `ema_activation`, `ema_last_updated`, `last_decay_at`, `morpheme_indexed`, `split_attempt_failed_at`, `workspace_inferred`, `inference_confidence`, `backfill_batch_id`(서버 내부 상태). 만료로 닫힌 행(`valid_to`가 있는 행)은 내보내지 않는다.
+싣지 않는 열: `embedding`(대상 서버가 다시 만든다), `linked_to`(링크 줄에서 다시 만들어진다), `ema_activation`, `ema_last_updated`, `last_decay_at`, `morpheme_indexed`, `split_attempt_failed_at`, `split_failure_reason`, `split_failure_count`, `workspace_inferred`, `inference_confidence`, `backfill_batch_id`(서버 내부 상태). 만료로 닫힌 행(`valid_to`가 있는 행)은 내보내지 않는다.
 
 ### 협상과 다운그레이드
 

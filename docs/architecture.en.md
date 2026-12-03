@@ -691,6 +691,8 @@ The store for all fragments. This is the core table of the system.
 | validation_warnings | JSONB | | PolicyRules soft gate violation rule names. NULL when there are no violations (migration-032) |
 | morpheme_indexed | BOOLEAN | NOT NULL DEFAULT false | Whether MorphemeIndex registration completed. Fragments with false are excluded from morpheme search (migration-035) |
 | split_attempt_failed_at | TIMESTAMPTZ | | Timestamp of the last failed splitLongFragments attempt. Excluded from re-selection for `failureBackoffHours` (migration-036) |
+| split_failure_reason | TEXT | | Reason of the last failed split (migration-088) |
+| split_failure_count | SMALLINT | NOT NULL DEFAULT 0 | Consecutive failures for the same reason. Decides the wait before the next attempt (migration-088) |
 | workspace_source | TEXT | CHECK | How the workspace value was filled. explicit (caller supplied) / key_default (key default_workspace) / inferred (automatic inference) / unscoped (intentionally global). NULL means not recorded (migration-040) |
 | quality_rationale | TEXT | | Rationale sentence from automatic quality evaluation, kept separate from keywords (migration-040) |
 | workspace_inferred | TEXT | | Inferred workspace value. The workspace column is unchanged until promotion (migration-041) |
@@ -1324,6 +1326,7 @@ Rule files (`lib/symbolic/rules/v1/`): `explain.js`, `proactive-gate.js`. `Polic
 4 Prometheus metrics (labels: `rule`, `phase`):
 - `memento_symbolic_claim_extracted_total` — ClaimExtractor extraction count
 - `memento_symbolic_warning_total` — advisory warning generation count
+- `memento_proactive_gate_verdict_total{current, proposed}` — the current verdict of the automatic link gate and a comparison verdict that reads the fragment's `workspace` and creation time. Links follow current only
 - `memento_symbolic_gate_blocked_total{phase}` — block count per phase (phase=cbr|proactive etc.)
 - `memento_symbolic_op_latency_ms`: symbolic operation latency histogram (op=shadow_recall|explain|cbr_filter|claim_extraction)
 
@@ -1588,11 +1591,11 @@ Related code: `lib/memory/embedding/EmbeddingWorker.js` -- `_embedMany`, `_embed
 
 ### MorphemeIndex Async Separation + Consistency Gate
 
-`RememberPostProcessor` registers morphemes asynchronously in fire-and-forget fashion. On completion it sets `fragments.morpheme_indexed = true`.
+`RememberPostProcessor` registers morphemes asynchronously in fire-and-forget fashion. When every morpheme is registered it sets `fragments.morpheme_indexed = true`. If a provider outage or a transient database error leaves a morpheme unregistered, the flag stays false and `MorphemeBackfill` registers it again.
 
 Morpheme extraction is done by `MorphemeTokenizer.tokenize()` (default `MEMENTO_MORPHEME_TOKENIZER=local`). It splits Unicode script runs and routes each to a language-specific analyzer: Korean garu-ko (`filterHangulMorphemes` removes particles, endings and single syllables), English Porter stemmer (porter-stemmer.js), Chinese @node-rs/jieba, Japanese kuromoji (skipped when `MEMENTO_ENABLE_KUROMOJI=false`). Setting `MEMENTO_MORPHEME_TOKENIZER=llm` switches to the `_tokenizeViaLLM()` path.
 
-`getOrRegisterEmbeddings` handles all missing morphemes with one `generateBatchEmbeddings` call plus one multi-row INSERT (`ON CONFLICT DO NOTHING`). Chunks: 200 items or 256KB accumulated, whichever is reached first. On batch failure, the problem items are isolated with the `_parseBadIndexes` regex and the rest retried; errors without an index take the single-row `_fallbackSingleRegister` path.
+`getOrRegisterEmbeddings` handles all missing morphemes with one `generateBatchEmbeddings` call plus one multi-row INSERT (`ON CONFLICT DO UPDATE ... WHERE embedding IS NULL`). Chunks: 200 items or 256KB accumulated, whichever is reached first. On batch failure, the problem items are isolated with the `_parseBadIndexes` regex and the rest retried; errors without an index take the single-row `_fallbackSingleRegister` path.
 
 Consistency Gate: when `FragmentReader.searchBySemantic` receives `morphemeOnly=true`, the condition `f.morpheme_indexed = true` is added to the WHERE clause (`lib/memory/read/FragmentReader.js`). The `_searchL3` morpheme sub-path in `lib/memory/read/FragmentSearch.js` passes this flag. Fragments whose morpheme registration is incomplete remain eligible for keyword matching (L2) but are excluded from morpheme-based L3 semantic search.
 

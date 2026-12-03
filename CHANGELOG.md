@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- `MEMENTO_DEDUP_SKIP_UNCHANGED`(기본 true). 의미 중복 검사가 지난 검사 뒤로 바뀌지 않은 묶음을 건너뛴다. 매번 모든 묶음을 검사하려면 false를 넣는다.
+- `MEMENTO_SPLIT_RETRY_BACKOFF`(기본 true). 긴 파편 분할이 실패하면 사유와 횟수에 따라 24시간, 72시간, 7일 뒤에 다시 시도하고, 새 후보를 먼저 고른다. 이전 방식은 false다.
+- 마이그레이션 088. `fragments`에 `split_failure_reason`, `split_failure_count` 열을 더한다.
+- 지표 `memento_proactive_gate_verdict_total{current, proposed}`. 자동 링크 게이트의 지금 판정과, 파편의 workspace와 저장 시각을 읽는 비교용 판정을 함께 센다. 링크는 current로만 정한다.
+
+### Changed
+
+- 형태소 등록은 저장된 벡터를 읽지 않는다.
+- 반대 주장 조회는 조회 두 개를 합친 SQL(UNION ALL)로 처리한다.
+- 자동 링크는 여러 건을 한 번에 쓰고, 실패하면 한 건씩 쓴다.
+
+### Fixed
+
+- 프로바이더 장애나 일시적인 DB 오류로 형태소를 등록하지 못한 파편을 등록 완료로 표시하지 않고 다시 처리한다.
+- 같은 형태소가 두 번 들어오거나 저장할 수 없는 형태소가 섞여도 나머지 형태소를 등록한다.
+
 ## [9.0.1] - 2026-12-02
 
 ### Added

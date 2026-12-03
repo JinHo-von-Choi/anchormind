@@ -355,8 +355,8 @@ split skip 건수를 `reason` 라벨별로 측정한다.
 | reason | 의미 |
 |-|-|
 | `provider_error` | split 전용 체인이 비어 `dispatchChain` throw (키/바이너리 미충족) |
-| `llm_error` | LLM 호출/파싱 기타 실패 |
-| `low_yield` | 게이트 통과 자식 수 < `minItems` |
+| `llm_error` | LLM 호출/파싱 기타 실패, 배열이 아닌 응답 |
+| `low_yield` | LLM이 돌려준 항목이나 게이트를 통과한 자식 수 < `minItems` |
 | `insert_shortfall` | insert 후 자식 수 < `minItems` (롤백됨) |
 | `anchor_loss` | 자식 합집합에 원문의 수치 앵커가 남지 않아 원본 대체 중단 |
 | `subject_loss` | 자식이 부모의 주어 앵커를 하나도 담지 못해 해당 자식 폐기 (`MEMENTO_SPLIT_SUBJECT_GATE`) |

@@ -350,6 +350,8 @@ export const MEMORY_CONFIG = {
     minFragments : Number(process.env.DEDUP_MIN_FRAGMENTS  || 5),
     /** semantic_dedup 단계의 시간 상한(ms). 넘으면 남은 topic은 다음 주기에 처음부터 다시 본다. */
     timeBudgetMs : envInt("DEDUP_TIME_BUDGET_MS", 1200000, 60000, 86400000),
+    /** 지난 주기와 내용이 같고 병합할 것이 없던 묶음을 다시 비교하지 않는다. */
+    skipUnchanged: (process.env.MEMENTO_DEDUP_SKIP_UNCHANGED ?? "true") === "true",
   },
   /** 기억 압축 정책 (consolidate 사이클) */
   compress: {
@@ -439,6 +441,8 @@ export const MEMORY_CONFIG = {
     minChildLength     : 20,   // 이 길이 미만 자식 단편은 폐기
     excludeMetaTopics  : ["session_reflect", "consolidation", "reflection"], // 분할 제외 메타 토픽
     failureBackoffHours: 24,   // 분할 실패 후 이 시간 동안 재선정 제외 (무한 재분할 차단)
+    /** 실패 기록이 없는 파편을 먼저 고르고, 같은 사유로 거듭 실패한 파편의 대기를 1배, 3배, 7배로 늘린다 */
+    retryBackoff            : (process.env.MEMENTO_SPLIT_RETRY_BACKOFF ?? "true") === "true",
     /** 부모의 주어 앵커를 하나도 담지 못한 자식을 폐기 */
     requireSubjectAnchor    : (process.env.MEMENTO_SPLIT_SUBJECT_GATE  ?? "true") === "true",
     /** 부모에 없던 양상(예정·추측·의무·의도)을 도입한 자식을 폐기 */

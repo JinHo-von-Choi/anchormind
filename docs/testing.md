@@ -205,6 +205,8 @@ MEMENTO_METRICS_DEFAULT=off node --experimental-test-module-mocks --test \
 | `linked-to-pairs.test.js` | 링크 일괄 생성 후 각 파편의 `linked_to`가 자기 쌍의 상대 id만 담고, 이미 있던 값은 중복 없이 유지됨 |
 | `score-update-lock-order.test.js` | `decayImportance`, `_updateUtilityScores`, `FragmentWriter.delete`의 `linked_to` 정리가 id 순 거래와 교착하지 않고, 묶음 감쇠의 행별 결과가 같은 기준 시각의 단일 계산과 같음 |
 | `score-update-noop.test.js` | 값이 바뀌지 않는 행을 두 번째 실행에서 다시 쓰지 않음(xmin 불변) |
+| `semantic-dedup-skip.test.js` | 의미 중복 검사가 벡터만 바뀐 묶음을 다시 검사하고, `MEMENTO_DEDUP_SKIP_UNCHANGED`를 켠 결과와 끈 결과가 같음 |
+| `split-candidates.test.js` | 긴 파편 분할의 선별 몫, 실패 사유별 대기, 실패 횟수, 본문 수정 뒤 기록 삭제 |
 | `score-update-min-delta.test.js` | `MEMENTO_DECAY_MIN_DELTA`, `MEMENTO_UTILITY_MIN_DELTA` 적용 |
 | `tuple-lock-cycle.test.js` | id 순으로 여러 행을 잠그는 쓰기 경로가 오래된 스냅숏의 키 공유 잠금이 걸린 행 버전에서도 다른 id 순 잠금 트랜잭션과 교착하지 않음(세션 순서 고정) |
 | `writer-mix.test.js` | 접근 기록, 임베딩 저장, 링크 생성, forget, 감쇠, TTL 전환, 앵커 승격과 외래키 검사를 일으키는 링크 삽입을 겹쳐 실행해 서버 교착 집계, 40P01, 잠금 충돌 재시도 지표가 모두 0. 회차 수는 `DB_LANE_ROUNDS`(기본 10) |
@@ -289,8 +291,8 @@ node scripts/measure/context-annotation-tokens.mjs --fragments <내보내기.jso
 
 ## 전체 테스트 현황
 
-- 시험 파일: 658개(tests/unit 595, 그중 tests/unit/symbolic 9, tests/structure 16, tests/integration 14, tests/e2e 4, tests/db-concurrency 29).
-- 단위 테스트: node:test 단일 러너. DB·Redis·EMBEDDING_API_KEY 불필요. 마지막 실행 기준 7397개 테스트(통과 7395, 건너뜀 2, 실패 0, tests/structure 포함).
+- 시험 파일: 742개(tests/unit 654, 그중 tests/unit/symbolic 9, tests/structure 20, tests/integration 17, tests/e2e 5, tests/db-concurrency 46).
+- 단위 테스트: node:test 단일 러너. DB·Redis·EMBEDDING_API_KEY 불필요. 마지막 실행 기준 8031개 테스트(통과 8030, 건너뜀 1, 실패 0, tests/structure 포함).
 - 통합 테스트: DB/Redis 환경에서 전체 통과
 - E2E: PostgreSQL 환경에서 전체 통과(CI e2e 작업). LLM CLI 검증은 CLI 인증 환경에서 `npm run test:integration:llm`으로 수행
 - DB 동시성 레인: PostgreSQL 환경에서 `npm run test:db`로 실행. CI에서는 결과만 보고한다.

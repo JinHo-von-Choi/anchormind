@@ -156,6 +156,7 @@
 | DEDUP_BATCH_SIZE | 100 | 시맨틱 중복 제거 배치 크기 |
 | DEDUP_MIN_FRAGMENTS | 5 | dedup 최소 파편 수. 이 수 미만이면 중복 제거를 건너뛴다 |
 | DEDUP_TIME_BUDGET_MS | 1200000 | semantic_dedup 단계의 시간 상한(ms, 60000~86400000). 넘으면 남은 topic은 다음 주기에 처음부터 본다 |
+| MEMENTO_DEDUP_SKIP_UNCHANGED | true | 지난 정리 주기에 끝까지 검사했고 병합할 것이 없던 묶음은 내용이 그대로면 다시 비교하지 않는다. 기록은 프로세스 메모리에 두므로 다시 시작하면 모든 묶음을 한 번 검사한다. 건너뛴 묶음은 게이트 차단 횟수에 들어가지 않으며 그 수를 정리 로그에 남긴다. `false`면 매 주기 모든 묶음을 비교한다 |
 | MEMENTO_REFLECT_SLOW_LOG_MS | 5000 | reflect 처리 시간이 이 값(ms) 이상이거나 실패하면 단계별 소요 시간(sessionGroups, persist, taskFeedback, autoLink, queueEmbeddings, episodes, evict)을 info 로그 한 줄로 남긴다. 0이면 끈다 |
 | COMPRESS_AGE_DAYS | 30 | 기억 압축 대상 비활성 일수 |
 | COMPRESS_MIN_GROUP | 3 | 압축 그룹 최소 크기. 이 수 미만이면 압축하지 않는다 |
@@ -210,6 +211,7 @@
 | MEMENTO_FEEDBACK_SAMPLING | true | remember·amend·forget 성공 응답에 `feedback_sampled` 힌트를 확률적으로 동봉(`config/memory.js` `feedback.sampling.enabled`). `false` 시 힌트 부착 자체를 생략한다 |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | 분할 자식이 부모의 주어 앵커를 하나도 담지 못하면 해당 자식을 폐기(`fragmentSplit.requireSubjectAnchor`). `false` 시 주어 검사를 건너뛴다 |
 | MEMENTO_SPLIT_MODALITY_GATE | true | 분할 자식이 부모에 없던 양상(예정·의도·추측·당위)을 도입하면 해당 자식을 폐기(`fragmentSplit.rejectIntroducedModality`). `false` 시 양상 검사를 건너뛴다 |
+| MEMENTO_SPLIT_RETRY_BACKOFF | true | 긴 파편 분할의 대상을 고르는 방식. `true`면 한 회차의 80%는 실패 기록이 없는 파편, 20%는 가장 오래전에 실패한 파편으로 고르고 모자란 쪽은 다른 쪽으로 채운다. 같은 사유(`low_yield`, `anchor_loss`)로 거듭 실패한 파편은 다음 시도까지 24시간, 72시간, 7일을 기다린다. 본문을 고치면 실패 기록을 지운다. `false`면 긴 파편부터 고르고 실패한 파편은 사유와 관계없이 24시간 뒤 다시 고른다 |
 
 #### workspace 스코프 & 세션 세그먼트
 
@@ -919,6 +921,7 @@ LLM 재작성이 수반되어 파편 내용을 변경할 수 있는 3개 stage�
 | `minChildLength` | `20` | 이 길이 미만 자식 단편은 품질 게이트에서 폐기 |
 | `excludeMetaTopics` | `["session_reflect","consolidation","reflection"]` | 분할 제외 topic 목록 |
 | `failureBackoffHours` | `24` | 분할 실패 후 이 시간 동안 재선정 제외 (`split_attempt_failed_at` 컬럼, migration-036) |
+| `retryBackoff` | `true` | 실패 기록이 없는 파편을 먼저 고르고, 같은 사유로 거듭 실패한 파편의 대기를 `failureBackoffHours`의 1배, 3배, 7배로 늘린다 (`split_failure_reason`, `split_failure_count` 컬럼, migration-088). ENV: `MEMENTO_SPLIT_RETRY_BACKOFF` |
 | `requireSubjectAnchor` | `true` | 부모의 주어 앵커를 하나도 담지 못한 자식을 폐기. ENV: `MEMENTO_SPLIT_SUBJECT_GATE` |
 | `rejectIntroducedModality` | `true` | 부모에 없던 양상을 도입한 자식을 폐기. ENV: `MEMENTO_SPLIT_MODALITY_GATE` |
 | `subjectAnchorMax` | `12` | 부모 원문에서 추출할 주어 앵커 상한 |
@@ -933,7 +936,7 @@ LLM 재작성이 수반되어 파편 내용을 변경할 수 있는 3개 stage�
 
 자식 파편의 `keywords`는 `remember` 경로와 동일하게 자식 본문에서 추출된다(`FragmentFactory.extractKeywords`). 부모의 keywords를 복사하지 않는다.
 
-Phase 1(gate-only)에서 통과 자식 수 < `minItems`이면 DB insert 없이 해당 파편의 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total{reason="low_yield"}`를 증가시킨다. 분할 성공 시 원본은 `valid_to = NOW()`, `ttl_tier = 'cold'`, `importance = GREATEST(0.2, importance × 0.3)` 처리된다.
+LLM이 돌려준 항목이나 Phase 1(gate-only)을 통과한 자식이 `minItems`보다 적으면 DB insert 없이 해당 파편의 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total{reason="low_yield"}`를 증가시킨다. 분할 성공 시 원본은 `valid_to = NOW()`, `ttl_tier = 'cold'`, `importance = GREATEST(0.2, importance × 0.3)` 처리된다.
 
 앵커 커버리지 검사: 분할은 원문을 자르지 않고 LLM이 다시 쓰므로 명제 하나가 통째로 누락될 수 있다. 자식 저장 직전에 원문의 수치 앵커(날짜·금액·비율·측정값)가 자식 합집합에 모두 남아 있는지 대조하고, 하나라도 빠지면 자식을 저장하지 않고 원본을 그대로 둔다. 이때 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total{reason="anchor_loss"}`를 증가시킨다. 날짜 `2026-07-15`는 `2026`/`07`/`15`로, 범위 `75~85`는 `75`/`85`로 분해 비교하므로 표기가 바뀌어도 구성 숫자가 남으면 보존으로 판정한다. 자릿수 구분자는 무시하며, 한 자리 숫자와 수치가 전혀 없는 원문은 판정 대상에서 제외한다.
 

@@ -19,6 +19,7 @@ process.env.CACHE_ENABLED           ??= "false";
 let data       = {};
 let merges     = [];
 let failMerge  = new Set();
+let closedMerge = new Set();
 let groupLoads = [];
 
 function vec(...xs) {
@@ -32,6 +33,10 @@ const db = {
     }
     if (/GROUP BY workspace, key_id/.test(sql)) {
       return { rows: (data[params[0]] ?? []).map(g => ({ workspace: g.workspace, key_id: g.key_id })) };
+    }
+    if (/AS fingerprint/.test(sql)) {
+      const g = (data[params[0]] ?? []).find(x => x.workspace === params[1] && x.key_id === (params[2] ?? null));
+      return { rows: [{ fingerprint: JSON.stringify(g?.rows ?? []) }] };
     }
     if (/embedding::text AS embedding/.test(sql)) {
       groupLoads.push(params[0]);
@@ -48,6 +53,7 @@ const db = {
         if (/FOR NO KEY UPDATE/.test(sql)) {
           pair = params[0];
           if (failMerge.has(pair.join("|"))) throw new Error("statement timeout");
+          if (closedMerge.has(pair.join("|"))) return { rowCount: 1, rows: [{ id: pair[0], access_count: 1 }] };
           return { rowCount: 2, rows: pair.map(id => ({ id, access_count: 1 })) };
         }
         if (/RETURNING id, keywords/.test(sql)) return { rows: [{ id: params[0], keywords: [], topic: "t", type: "fact", key_id: null }] };
@@ -63,7 +69,7 @@ const db = {
 mock.module("../../lib/tools/db.js", { exports: db });
 mock.module("../../lib/memory/FragmentIndex.js", { exports: { deindexRows: async () => {}, getFragmentIndex: () => ({}) } });
 
-const { runSemanticDedup, compareRecency } = await import("../../lib/memory/consolidate/SemanticDedup.js");
+const { runSemanticDedup, resetSettledGroups, compareRecency } = await import("../../lib/memory/consolidate/SemanticDedup.js");
 const { topNeighbors, toUnitVector }       = await import("../../lib/memory/consolidate/exactNeighbors.js");
 
 const noYield = { yieldEvery: async () => {} };
@@ -73,7 +79,8 @@ function row(id, createdAt, embedding, { content = "같은 본문", isAnchor = f
 }
 
 beforeEach(() => {
-  data = {}; merges = []; failMerge = new Set(); groupLoads = [];
+  data = {}; merges = []; failMerge = new Set(); closedMerge = new Set(); groupLoads = [];
+  resetSettledGroups();
 });
 
 describe("exactNeighbors", () => {
@@ -185,5 +192,40 @@ describe("runSemanticDedup", () => {
     let t = 0;
     await runSemanticDedup({ now: () => { const v = t; t += 15 * 60 * 1000; return v; } });
     assert.deepEqual(groupLoads, ["t1"]);
+  });
+});
+
+describe("바뀌지 않은 묶음 건너뛰기", () => {
+  const quiet = () => [{ workspace: null, key_id: null, rows: [row("a", "2026-01-01", vec(1, 0)), row("b", "2026-01-02", vec(0, 1))] }];
+
+  it("병합할 것이 없던 묶음은 내용이 같으면 다시 읽지 않고, 벡터만 바뀌어도 다시 검사한다", async () => {
+    data.t = quiet();
+    await runSemanticDedup();
+    await runSemanticDedup();
+    assert.deepEqual(groupLoads, ["t"]);
+
+    data.t[0].rows[1].embedding = vec(1, 0.001);
+    assert.equal(await runSemanticDedup(), 1);
+    assert.deepEqual(groupLoads, ["t", "t"]);
+  });
+
+  it("병합, 롤백, 이미 닫힌 파편이 있던 묶음은 다음 회차에 다시 검사한다", async () => {
+    const near = () => [{ workspace: null, key_id: null, rows: [row("a", "2026-01-01", vec(1, 0)), row("b", "2026-01-02", vec(1, 0.001))] }];
+    for (const [name, setup] of [["merged", () => {}], ["rolledBack", () => failMerge.add("b|a")], ["alreadyClosed", () => closedMerge.add("b|a")]]) {
+      data = { [name]: near() };
+      groupLoads = []; failMerge = new Set(); closedMerge = new Set();
+      setup();
+      await runSemanticDedup();
+      await runSemanticDedup();
+      assert.deepEqual(groupLoads, [name, name], name);
+    }
+  });
+
+  it("셋째와 넷째 이웃의 유사도가 같은 묶음은 매번 검사한다", async () => {
+    data.t = [{ workspace: null, key_id: null, rows: Array.from({ length: 5 }, (_, i) =>
+      row(`f${i}`, `2026-01-0${i + 1}`, vec(1, 0), { isAnchor: true })) }];
+    await runSemanticDedup();
+    await runSemanticDedup();
+    assert.deepEqual(groupLoads, ["t", "t"]);
   });
 });

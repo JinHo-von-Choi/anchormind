@@ -141,7 +141,7 @@ memory_consolidate 도구가 실행되거나 서버 내부 스케줄러(기본 8
 8. `gc_preview` — type별 GC 후보 카운트 조회. results.gcCandidatesByType에 Map으로 기록
 9. `split_long_fragments` — 길이 초과 파편 분할. 자식마다 `fragment_lineage`(relation=split) 행과 변경 기록을 남기고, 둘 중 하나라도 기록하지 못하면 분할을 되돌린다. 분할로 원본이 닫히는 것은 구조 변경이라 자식의 근거 상태를 바꾸지 않는다
 10. `merge_duplicates` — content_hash 기준 중복 병합. 그룹 키는 `(key_id, workspace, content_hash)`이고 열린 파편끼리만 묶는다. master 키(key_id IS NULL) 파편은 자동 병합 대상에서 제외. SQL GROUP BY 이후 scope mismatch 어설션 재검증으로 cross-tenant 병합 차단. 중복은 지우지 않고 닫으며(`valid_to`) 승계자로 `superseded_by` 링크를 남긴다
-11. `semantic_dedup` — topic·workspace·key_id 묶음 벡터를 한 번 읽어 모든 쌍의 코사인을 메모리에서 계산하고, 파편마다 정확 top-3 중 cosine >= 0.92 쌍을 게이트를 거쳐 병합한다. 생존자는 (created_at, id)가 큰 쪽이다. 단계 시간이 `DEDUP_TIME_BUDGET_MS`를 넘으면 남은 topic은 다음 주기로 넘긴다
+11. `semantic_dedup` — topic·workspace·key_id 묶음 벡터를 한 번 읽어 모든 쌍의 코사인을 메모리에서 계산하고, 파편마다 정확 top-3 중 cosine >= 0.92 쌍을 게이트를 거쳐 병합한다. 생존자는 (created_at, id)가 큰 쪽이다. 지난 주기에 병합할 것이 없었고 내용이 그대로인 묶음은 건너뛴다(`MEMENTO_DEDUP_SKIP_UNCHANGED`, 셋째와 넷째 이웃의 유사도가 같은 묶음은 매번 검사). 단계 시간이 `DEDUP_TIME_BUDGET_MS`를 넘으면 남은 topic은 다음 주기로 넘긴다
 12. `compress_old_fragments` — 장기 미접근·저중요도 파편 topic별 그룹핑 후 KNN 압축
 13. `embeddings_backfill` — embedding이 NULL인 파편 비동기 임베딩 생성
 14. `retro_link` — GraphLinker.retroLink()로 고립 파편(임베딩 있음, 링크 없음) 최대 20건 소급 자동 링크
@@ -587,6 +587,7 @@ architecture.md의 Symbolic Memory Layer 섹션이 전체 설계를 다룬다. �
 - `memento_symbolic_claim_extracted_total` (labels: extractor, polarity)
 - `memento_symbolic_warning_total` (labels: rule, severity)
 - `memento_symbolic_gate_blocked_total` (labels: phase, reason)
+- `memento_proactive_gate_verdict_total` (labels: current, proposed)
 - `memento_symbolic_op_latency_ms` histogram (labels: op, buckets: 1~500ms)
 
 `recordClaim(extractor, polarity)`, `recordWarning(rule, severity)`, `recordGateBlock(phase, reason)`, `observeLatency(op, ms)` 4개 헬퍼로 외부 호출을 통일한다. 싱글톤 `symbolicMetrics` export 및 DI 주입 방식을 동시 지원한다.

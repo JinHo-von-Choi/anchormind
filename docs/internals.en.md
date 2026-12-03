@@ -142,7 +142,7 @@ Stages are declared as a `stageDefs` array. Adding a new stage requires only a s
 8. `gc_preview` — counts GC candidates by type; written to results.gcCandidatesByType as a Map
 9. `split_long_fragments` — splits over-length fragments. Each child gets a `fragment_lineage` row (relation=split) and a change record; if either cannot be written the split is rolled back. Closing the original by a split is a structural change and does not change the children's support state
 10. `merge_duplicates` — merges duplicates by content_hash. Group key is `(key_id, workspace, content_hash)` and only open fragments are grouped. Master key (key_id IS NULL) fragments are excluded from auto-merge. Post-GROUP BY scope mismatch assertion re-validates to block cross-tenant merges. Duplicates are closed (`valid_to`) rather than deleted and get a `superseded_by` link to the survivor
-11. `semantic_dedup` — reads the vectors of each topic, workspace and key_id group once, computes the cosine of every pair in memory, and merges, through the gate, pairs with cosine >= 0.92 among each fragment's exact top 3. The survivor is the one with the larger (created_at, id). Topics left when the stage exceeds `DEDUP_TIME_BUDGET_MS` move to the next cycle
+11. `semantic_dedup` — reads the vectors of each topic, workspace and key_id group once, computes the cosine of every pair in memory, and merges, through the gate, pairs with cosine >= 0.92 among each fragment's exact top 3. The survivor is the one with the larger (created_at, id). A group that had nothing to merge in an earlier cycle is skipped while its content stays the same (`MEMENTO_DEDUP_SKIP_UNCHANGED`; a group whose third and fourth neighbors have equal similarity is examined every time). Topics left when the stage exceeds `DEDUP_TIME_BUDGET_MS` move to the next cycle
 12. `compress_old_fragments` — groups long-unaccessed low-importance fragments by topic, then KNN-compresses
 13. `embeddings_backfill` — async embedding generation for fragments with NULL embedding
 14. `retro_link` — GraphLinker.retroLink() retroactively links up to 20 orphan fragments (have embedding, no links)
@@ -568,6 +568,7 @@ The Symbolic Memory Layer section in architecture.md covers the overall design. 
 - `memento_symbolic_claim_extracted_total` (labels: extractor, polarity)
 - `memento_symbolic_warning_total` (labels: rule, severity)
 - `memento_symbolic_gate_blocked_total` (labels: phase, reason)
+- `memento_proactive_gate_verdict_total` (labels: current, proposed)
 - `memento_symbolic_op_latency_ms` histogram (labels: op, buckets: 1~500ms)
 
 Four helper methods unify external calls: `recordClaim(extractor, polarity)`, `recordWarning(rule, severity)`, `recordGateBlock(phase, reason)`, `observeLatency(op, ms)`. Supports both singleton `symbolicMetrics` export and DI injection simultaneously.

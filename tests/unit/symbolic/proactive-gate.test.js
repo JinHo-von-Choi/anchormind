@@ -21,7 +21,7 @@
 import { test, describe, mock } from "node:test";
 import assert from "node:assert/strict";
 
-const { evaluateProactiveGate, PROACTIVE_GATE_RULE_VERSION } =
+const { evaluateProactiveGate, compareProactiveGate, PROACTIVE_GATE_RULE_VERSION } =
   await import("../../../lib/symbolic/rules/v1/proactive-gate.js");
 
 function makeDetector(conflicts = []) {
@@ -243,5 +243,39 @@ describe("evaluateProactiveGate — rule pack", () => {
     );
     assert.equal(res.allowed, false);
     assert.equal(res.reason, "case_policy");
+  });
+});
+
+describe("compareProactiveGate", () => {
+  const proactiveConfig = { requireSameWorkspace: true, caseIdPolicy: "strict-or-adjacent", adjacencyWindowMs: 86400000 };
+  const old = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+
+  test("비교용 판정은 파편의 실제 열(workspace)을 읽고, 지금 판정은 바뀌지 않는다", async () => {
+    const detector = makeDetector([]);
+    const { current, proposed } = await compareProactiveGate(
+      { source: { id: "a", workspace: "w" }, target: { id: "b", workspace: "w", created_at: old } },
+      { detector, proactiveConfig }
+    );
+    assert.deepEqual([current.allowed, current.reason], [false, "case_policy"]);
+    assert.deepEqual([proposed.allowed, proposed.reason], [true, "ok"]);
+    assert.equal(detector.detectPolarityConflicts.mock.callCount(), 1);
+  });
+
+  test("저장 시각이 없는 원본은 지금 저장한 것으로 보고, 다른 workspace는 막는다", async () => {
+    const recent = new Date().toISOString();
+    const near   = await compareProactiveGate({ source: { id: "a" }, target: { id: "b", created_at: recent } }, { proactiveConfig });
+    assert.deepEqual([near.current.reason, near.proposed.reason], ["case_policy", "ok"]);
+    const other  = await compareProactiveGate(
+      { source: { id: "a", workspace: "w1" }, target: { id: "b", workspace: "w2", created_at: recent } }, { proactiveConfig });
+    assert.equal(other.proposed.reason, "workspace_mismatch");
+  });
+
+  test("두 판정이 모두 막히면 충돌을 조회하지 않고, 충돌이 있으면 두 판정이 함께 막힌다", async () => {
+    const detector = makeDetector([{ conflictWith: "a" }]);
+    await compareProactiveGate({ source: { id: "a", case_id: "1" }, target: { id: "b", case_id: "2" } }, { detector, proactiveConfig });
+    assert.equal(detector.detectPolarityConflicts.mock.callCount(), 0);
+    const { current, proposed } = await compareProactiveGate({ source: { id: "a", case_id: "1" }, target: { id: "b", case_id: "1" } }, { detector, proactiveConfig });
+    assert.deepEqual([current.reason, proposed.reason], ["polarity_conflict", "polarity_conflict"]);
+    assert.equal(detector.detectPolarityConflicts.mock.callCount(), 1);
   });
 });
