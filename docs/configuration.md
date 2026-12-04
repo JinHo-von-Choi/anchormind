@@ -871,12 +871,12 @@ importanceWeight + recencyWeight + semanticWeight의 합은 1.0이어야 한다.
 |-|-|-|-|
 | `mode` | `MEMENTO_PROACTIVE_RECALL_MODE` | `"auto"` | `"auto"`: 조건 충족 시 자동 실행. `"legacy"`: 키워드 겹침 기준만으로 링크를 만들고 workspace 불일치만 제외(symbolic gate와 caseIdPolicy 미적용). `"off"`: 비활성화 |
 | `keywordOverlapMin` | `MEMENTO_PROACTIVE_KW_OVERLAP_MIN` | `0.5` | 키워드 중복 비율 하한. 저장 파편과 후보 파편 간 공통 키워드 비율이 이 값 이상이어야 링크 생성 대상이 됨 |
-| `requireSameWorkspace` | - | `true` | workspace가 다른 파편은 ProactiveRecall 대상에서 제외 |
-| `caseIdPolicy` | `MEMENTO_PROACTIVE_CASE_POLICY` | `"strict-or-adjacent"` | `"both-required"`: 두 파편 모두 동일 case_id 필요. `"strict-or-adjacent"`: 두 파편이 모두 case_id를 가지면 일치해야 하고(불일치는 `cohort_mismatch`), 한쪽이라도 없으면 sessionId 동일, adjacencyWindowMs 이내, workspace 동일 중 하나를 요구한다. `"loose"`: case_id 불일치 시도 허용 |
-| `adjacencyWindowMs` | - | `86400000` (24h) | `"strict-or-adjacent"` 정책에서 인접 케이스 허용 시간 범위 (ms) |
+| `requireSameWorkspace` | - | `true` | 후보는 이 값과 관계없이 저장한 파편과 같은 workspace나 전역(NULL) 파편에서만 찾는다 |
+| `caseIdPolicy` | `MEMENTO_PROACTIVE_CASE_POLICY` | `"strict-or-adjacent"` | `"both-required"`: 두 파편 모두 동일 case_id 필요. `"strict-or-adjacent"`: 두 파편이 모두 case_id를 가지면 일치해야 하고(불일치는 `cohort_mismatch`), 한쪽이라도 없으면 session_id가 같아야 한다. `"loose"`: case_id 불일치 시도 허용 |
+| `adjacencyWindowMs` | - | `86400000` (24h) | 두 파편의 저장 시각 차이 허용 범위(ms). 저장 직후의 자동 링크 판정에는 쓰이지 않는다 |
 | `requireSameTopicOrType` | - | `false` | 설정값만 있고 현재 이 값을 읽는 처리는 없다 |
 
-`proactive-gate.js` symbolic 게이트는 `workspace_mismatch`와 `case_policy` 차단 사유를 평가하며, `MEMENTO_SYMBOLIC_ENABLED=true`와 `MEMENTO_SYMBOLIC_PROACTIVE_GATE=true`가 모두 설정됐을 때 `auto` 모드에서 실행된다. proactiveRecall 블록의 caseIdPolicy와 keywordOverlapMin은 런타임 중 환경변수로 변경 가능하다. 서버 재시작 없이 MEMENTO_PROACTIVE_CASE_POLICY 값을 갱신하면 다음 호출부터 즉시 반영된다. proactiveRecall 비활성화는 mode를 `"off"`로 설정한다.
+`proactive-gate.js` symbolic 게이트는 `workspace_mismatch`와 `case_policy` 차단 사유를 평가하며, `MEMENTO_SYMBOLIC_ENABLED=true`와 `MEMENTO_SYMBOLIC_PROACTIVE_GATE=true`가 모두 설정됐을 때 `auto` 모드에서 실행된다. proactiveRecall 블록의 환경변수는 서버를 시작할 때 읽으므로, 값을 바꾸면 서버를 재시작한다. proactiveRecall 비활성화는 mode를 `"off"`로 설정한다.
 
 ### consolidate.schemaFit
 

@@ -7,6 +7,7 @@
 - `MEMENTO_DEDUP_SKIP_UNCHANGED`(기본 true). 의미 중복 검사가 지난 검사 뒤로 바뀌지 않은 묶음을 건너뛴다. 매번 모든 묶음을 검사하려면 false를 넣는다.
 - `MEMENTO_SPLIT_RETRY_BACKOFF`(기본 true). 긴 파편 분할이 실패하면 사유와 횟수에 따라 24시간, 72시간, 7일 뒤에 다시 시도하고, 새 후보를 먼저 고른다. 이전 방식은 false다.
 - 마이그레이션 088. `fragments`에 `split_failure_reason`, `split_failure_count` 열을 더한다.
+- 마이그레이션 089. 쓰는 질의가 없는 색인 `idx_fragments_workspace_source`를 지운다. 적용은 `npm run migrate`로 한다.
 - 지표 `memento_proactive_gate_verdict_total{current, proposed}`. 자동 링크 게이트의 지금 판정과, 파편의 workspace와 저장 시각을 읽는 비교용 판정을 함께 센다. 링크는 current로만 정한다.
 
 ### Changed

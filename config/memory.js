@@ -372,14 +372,14 @@ export const MEMORY_CONFIG = {
   proactiveRecall: {
     mode             : process.env.MEMENTO_PROACTIVE_RECALL_MODE ?? "auto",
     keywordOverlapMin: parseFloat(process.env.MEMENTO_PROACTIVE_KW_OVERLAP_MIN ?? "0.5"),
-    // 다른 workspace 파편 간 자동 링크 금지 (mode=auto일 때만 적용)
+    // 후보 검색이 이미 같은 workspace와 전역 파편만 고른다
     requireSameWorkspace : true,
     // caseId 절충 정책:
     //   "both-required"      — 양쪽 모두 caseId 있고 일치해야 통과
-    //   "strict-or-adjacent" — null 허용하되 sessionId 동일/24h 인접/workspace 동일 중 하나 요구
+    //   "strict-or-adjacent" — 한쪽이라도 caseId가 없으면 session_id 동일 요구
     //   "loose"              — 한쪽 null이면 무조건 허용 (legacy 동작)
     caseIdPolicy         : process.env.MEMENTO_PROACTIVE_CASE_POLICY ?? "strict-or-adjacent",
-    // strict-or-adjacent에서 시간 인접 판단 폭 (ms)
+    // 저장 시각 차이 허용 폭 (ms). 저장 직후 판정에서는 원본의 저장 시각이 없어 쓰이지 않는다
     adjacencyWindowMs    : 24 * 3600 * 1000,
     // topic/type 일치 요구 — 운영 데이터 검토 후 활성화
     requireSameTopicOrType: false

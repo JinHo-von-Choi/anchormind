@@ -840,9 +840,9 @@ Post-processing settings for the automatic link creation that runs immediately a
 |-|-|-|-|
 | `mode` | `MEMENTO_PROACTIVE_RECALL_MODE` | `"auto"` | `"auto"`: runs automatically when conditions are met. `"legacy"`: links by keyword overlap alone and only skips workspace mismatches (symbolic gate and caseIdPolicy are not applied). `"off"`: disabled |
 | `keywordOverlapMin` | `MEMENTO_PROACTIVE_KW_OVERLAP_MIN` | `0.5` | Minimum keyword overlap ratio. The ratio of common keywords between the stored fragment and a candidate must reach this threshold for a link to be created |
-| `requireSameWorkspace` | - | `true` | Fragments from a different workspace are excluded from ProactiveRecall |
-| `caseIdPolicy` | `MEMENTO_PROACTIVE_CASE_POLICY` | `"strict-or-adjacent"` | `"both-required"`: both fragments must share the same case_id. `"strict-or-adjacent"`: when both fragments have a case_id they must match (a mismatch is `cohort_mismatch`), and when either lacks one it requires the same sessionId, creation within adjacencyWindowMs, or the same workspace. `"loose"`: case_id mismatches are allowed |
-| `adjacencyWindowMs` | - | `86400000` (24h) | Time window (ms) within which a different case is considered adjacent under the `"strict-or-adjacent"` policy |
+| `requireSameWorkspace` | - | `true` | Regardless of this value, candidates come only from the stored fragment's workspace and from global (NULL) fragments |
+| `caseIdPolicy` | `MEMENTO_PROACTIVE_CASE_POLICY` | `"strict-or-adjacent"` | `"both-required"`: both fragments must share the same case_id. `"strict-or-adjacent"`: when both fragments have a case_id they must match (a mismatch is `cohort_mismatch`), and when either lacks one the session_id must be the same. `"loose"`: case_id mismatches are allowed |
+| `adjacencyWindowMs` | - | `86400000` (24h) | Allowed difference (ms) between the creation times of two fragments. Not used when linking right after a store |
 | `requireSameTopicOrType` | - | `false` | A setting only; nothing currently reads this value |
 
 The `proactive-gate.js` symbolic gate evaluates `workspace_mismatch` and `case_policy` block reasons. It runs in `auto` mode only when both `MEMENTO_SYMBOLIC_ENABLED=true` and `MEMENTO_SYMBOLIC_PROACTIVE_GATE=true` are set.
