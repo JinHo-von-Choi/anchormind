@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-garu-core = { git = "https://github.com/ongjin/garu.git", rev = "c096b045b2f973d448342ad502941641d87fc0a7" }
+garu-core = { git = "https://github.com/ongjin/garu.git", rev = "870159b06ab86e105b938cb1abb7e48251f6ab81" }
 napi = { version = "3", default-features = false, features = ["napi8"] }
 napi-derive = "3"
 tiktoken-rs = "=0.12.1"
