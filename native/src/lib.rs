@@ -32,7 +32,7 @@ pub fn count_tokens(pieces: Vec<String>) -> Result<u32> {
 // The Garu core revision in Cargo.toml matches this npm model version.
 #[napi]
 pub fn garu_version() -> &'static str {
-    "0.13.1"
+    "0.15.2"
 }
 
 #[napi]
