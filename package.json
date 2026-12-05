@@ -79,10 +79,10 @@
     "@eslint/js": "^10.0.1",
     "@huggingface/transformers": "^4.3.2",
     "@tailwindcss/container-queries": "0.1.1",
-    "@tailwindcss/forms": "0.5.10",
+    "@tailwindcss/forms": "0.5.11",
     "acorn": "^8.19.0",
     "audit-ci": "^7.1.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "tailwindcss": "3.4.17"
   },
   "overrides": {
