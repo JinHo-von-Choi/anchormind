@@ -30,8 +30,9 @@ describe("mcp initialize pre-auth IP rate limit", () => {
   });
 
   it("448행 인증 후 rate limit이 initialize 요청을 이중 소비하지 않도록 가드된다", () => {
-    /** initialize는 선차단에서 IP 버킷을 소비하므로 후속 인증 rate limit에서 제외 */
-    assert.match(SRC, /!isInitializeRequest\(msg\)\s*&&\s*!rateLimiter\.allow\(clientIp,\s*sessionKeyId\)/);
+    /** 세션 없는 initialize만 선차단에서 IP 버킷을 소비하고 후속 rate limit에서 빠진다. 세션 ID를 보낸 initialize는 후속 rate limit을 받는다. */
+    assert.match(SRC, /const preAuthCounted\s*=\s*!sessionId\s*&&\s*isInitializeRequest\(msg\)/);
+    assert.match(SRC, /!preAuthCounted\s*&&\s*!rateLimiter\.allow\(clientIp,\s*sessionKeyId\)/);
   });
 });
 
