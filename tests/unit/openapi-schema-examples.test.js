@@ -102,7 +102,11 @@ describe("openapi-schema-examples: recallDefinition", () => {
 
 /** 도구 정의 모듈. link 정의는 lib/tools/link-schema.js에 있다. */
 async function loadDefinitions() {
-  return { ...(await import("../../lib/tools/memory-schemas.js")), ...(await import("../../lib/tools/link-schema.js")) };
+  return {
+    ...(await import("../../lib/tools/memory-schemas.js")),
+    ...(await import("../../lib/tools/link-schema.js")),
+    ...(await import("../../lib/tools/fragment-history-schema.js"))
+  };
 }
 
 describe("openapi-schema-examples: dryRun examples", () => {

@@ -39,7 +39,7 @@ const NON_ROUTE_MODULES = new Set([
   "admin-session-policy", "admin-user-rules", "ApiKeyLifecycleStore", "key-cidr", "admin-key-filter", "key-lifecycle", "key-lifecycle-limits",
   "key-material", "key-schema-state", "ReviewStore", "admin-handler-registry", "ToolCallUsage",
   "fragment-write-rejection", "FragmentHealth", "group-access", "stats-aggregates", "RetentionPolicyStore",
-  "WorkspaceAliasStore"
+  "WorkspaceAliasStore", "search-event-queries"
 ]);
 
 const sampleOf = (p) => p.split("/").map((seg) => (seg.startsWith(":") ? SAMPLE : seg)).join("/");
