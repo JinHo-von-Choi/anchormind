@@ -301,7 +301,7 @@ X-RateLimit-Resource: fragments
 - `TOOL_PERMISSIONS` 맵에 등록된 도구만 호출할 수 있다. 맵에 없는 도구명은 master key를 포함한 모든 호출에서 거부된다. 새 도구는 `TOOL_PERMISSIONS`에 반드시 등록해야 한다.
 - 권한 레벨은 세 가지다: `read`(recall/context 등), `write`(remember/forget/amend 등), `admin`(memory_consolidate/apply_update 등). `admin` 권한만으로 master 전용 도구를 우회할 수는 없다.
 - 권한이 없는 도구를 호출하면 JSON-RPC 오류 `-32001`이 반환되며 `message`에 사유(`Permission denied: '<도구>' requires '<레벨>' permission`)가 담긴다. master 전용 도구(memory_stats, memory_consolidate, check_update, apply_update)를 일반 키로 호출하면 `-32001`과 `Permission denied: '<도구>' requires master authentication`이 반환되며, 이 도구들은 일반 키의 tools/list에도 나타나지 않는다.
-- API 키에 `allowed_workspaces`가 있으면 읽기 도구(recall, context, graph_explore, fragment_history, reconstruct_history, search_traces)와 resources/read는 목록의 workspace와 전역(workspace 없음) 파편만 읽는다. 판정 대상은 요청의 effective workspace(명시 `workspace`, 없으면 키 기본 workspace, 둘 다 없으면 전역)이다. `MEMENTO_WORKSPACE_READ_AUTHZ=enforce`에서 목록 밖 요청은 처리되지 않고 `-32001`과 `Permission denied: the requested workspace is outside the key's allowed_workspaces`(키 기본 workspace가 목록 밖이면 `the key's default workspace is outside ...`, 목록 조회 실패면 `... could not be determined`)로 끝난다. 기본 `warn`은 요청을 처리하고 `memento_workspace_read_authz_total{outcome="would_deny"}`와 경고 로그만 남긴다.
+- API 키에 `allowed_workspaces`가 있으면 읽기 도구(recall, context, graph_explore, fragment_history, slot_list, reconstruct_history, search_traces)와 resources/read는 목록의 workspace와 전역(workspace 없음) 파편만 읽는다. 판정 대상은 요청의 effective workspace(명시 `workspace`, 없으면 키 기본 workspace, 둘 다 없으면 전역)이다. `MEMENTO_WORKSPACE_READ_AUTHZ=enforce`에서 목록 밖 요청은 처리되지 않고 `-32001`과 `Permission denied: the requested workspace is outside the key's allowed_workspaces`(키 기본 workspace가 목록 밖이면 `the key's default workspace is outside ...`, 목록 조회 실패면 `... could not be determined`)로 끝난다. 기본 `warn`은 요청을 처리하고 `memento_workspace_read_authz_total{outcome="would_deny"}`와 경고 로그만 남긴다.
 - 읽을 수 없는 다른 키의 파편을 amend나 link로 가리키면 `"Fragment not found or no permission"` 오류가 돌아온다. forget은 없는 파편과 같이 `deleted: 0`을 돌려준다. SQL에서 `key_id` 조건으로 걸러지므로 존재 여부도 드러나지 않는다.
 
 보호된 리소스에 인증 없이 접근하면 `401 Unauthorized`와 함께 `WWW-Authenticate: Bearer resource_metadata="</.well-known/oauth-protected-resource URL>"` 헤더가 반환된다.
@@ -313,7 +313,7 @@ X-RateLimit-Resource: fragments
 | Preset | 설명 | tools/list에서 제외되는 도구 |
 |--------|------|----------|
 | `recall-only` | 읽기 전용 세션. 기억 저장·수정 도구 제외. 검색 전용 에이전트에 사용. | remember, batch_remember, amend, forget, link, reflect, memory_consolidate |
-| `write-only` | 저장 전용 세션. recall, context 제외. 데이터 수집 파이프라인에 사용. | recall, context, reconstruct_history, graph_explore, fragment_history, search_traces, memory_stats |
+| `write-only` | 저장 전용 세션. recall, context 제외. 데이터 수집 파이프라인에 사용. | recall, context, reconstruct_history, graph_explore, fragment_history, slot_list, search_traces, memory_stats |
 | `onboarding` | 사용자 안내 세션. 도구는 모두 노출하고 get_skill_guide가 초심자용 안내문을 반환한다. | 없음 |
 | `audit` | 읽기·추적 세션. 쓰기 도구 제외. 감사·컴플라이언스 목적. master 세션에만 적용되며 일반 키 세션에서는 무시된다. | remember, batch_remember, amend, forget, link, reflect |
 
@@ -408,6 +408,7 @@ Content-Type: application/json
 | `reflect` | Reflect: 세션 학습 영속화 | N | N | N | N |
 | `search_traces` | Search Traces: 정확 매칭 탐색 | Y | N | Y | N |
 | `session_rotate` | Session Rotate: 세션 교체 | N | N | N | N |
+| `slot_list` | Slot List: 현재 값 슬롯 목록 조회 | Y | N | Y | N |
 | `unlink` | Unlink: 파편 관계 해제 | N | Y | Y | N |
 | `tool_feedback` | Tool Feedback: 도구 유용성 피드백 | N | N | N | N |
 
@@ -658,6 +659,7 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 | includeKeyName | boolean | - | true 시 각 파편에 key_id와 key_name(액세스 키 라벨)을 포함한다. 같은 키 그룹 스코프의 정보만 노출된다. 기본 false. |
 | asOf | string | - | ISO 8601. 해당 시점에 가까운 파편을 상위로 올리는 시간 근접 랭킹 기준으로만 쓰인다. 그 시점에 유효했던 버전만 남기는 필터가 아니며, 기간을 한정하려면 `timeRange`를 쓴다. |
 | excludeSeen | boolean | - | 같은 세션의 context()가 이미 주입한 파편은 본문을 빼고, 점수 순 최대 5개를 응답 `alreadySeen`(`id`, `type`, 첫 문장 `summary`)에 싣는다. 대화 압축으로 본문을 잃었으면 그 id로 다시 조회하거나 `excludeSeen:false`로 본문을 받는다. 기본 true. |
+| sessionId | string | - | context에 넘긴 것과 같은 세션 ID. excludeSeen은 이 세션에 주입된 파편을 빼고, 문맥 활성화와 함께 검색된 파편 링크, 검색 기록(`search_events.session_id`)도 이 세션으로 남긴다. 생략하면 연결 세션을 쓴다. |
 | includeKeywords | boolean | - | 각 파편의 keywords 배열을 응답에 포함 |
 | includeContext | boolean | - | context_summary + 인접 파편(`nearby_context`) 포함. 조합할 재료가 있는 상위 3건에는 `stitched_context`도 함께 반환 |
 | timeRange | object | - | {from, to, basis} 시간 범위 필터 (ISO 8601 또는 자연어). `basis`가 `created`(기본)면 저장 시각, `event`면 세계 시각(`COALESCE(event_time, mention_time, created_at)`, 색인 `idx_fragments_world_time`)과 비교한다. |
@@ -1400,7 +1402,7 @@ Anchor + Core + Learning + Working Memory와 session_reflect를 분리 로드한
 | context | string | - | 사용 맥락 요약 (50자 이내) |
 | session_id | string | - | 세션 ID |
 | trigger_type | string | - | 트리거 유형. sampled=훅 샘플링 또는 쓰기 도구의 `feedback_sampled` 힌트 응답, voluntary=AI 자발적 (기본 voluntary) |
-| irrelevance_reason | string | - | 무관 판정 원인. `not_stored`(저장된 적 없음), `search_miss`(저장됐으나 미검색), `scope_leak`(타 스코프 유입), `topic_mismatch`(주제 불일치), `other`(그 외). `relevant=false`일 때만 의미를 가지며, 그 외의 호출이나 열거값 밖의 값은 폐기되어 NULL로 기록된다. 원인별 분포는 `memory_stats`의 `irrelevance_breakdown`으로 집계된다. |
+| irrelevance_reason | string | - | 무관 판정 원인. `not_stored`(저장된 적 없음), `search_miss`(저장됐으나 미검색), `scope_leak`(타 스코프 유입), `topic_mismatch`(주제 불일치), `not_needed`(결과와 관계없이 이번 작업에 기억이 필요 없었음), `other`(그 외). `not_needed`는 판정한 파편의 점수와 링크 weight를 내리지 않고, 관련도 집계의 분모에서 빠진다. 사유 없이 `relevant=false`를 보내면 응답 `_meta.hints`에 `irrelevance_reason_missing` 안내가 실린다. `relevant=false`일 때만 의미를 가지며, 그 외의 호출이나 열거값 밖의 값은 폐기되어 NULL로 기록된다. 원인별 분포는 `memory_stats`의 `irrelevance_breakdown`으로 집계된다. |
 | search_event_id | integer | - | 직전 recall이 반환한 _meta.searchEventId. 검색 품질 분석에 사용. |
 | searchEventId | integer | - | `search_event_id`의 별칭. 둘 다 주면 `search_event_id`를 쓴다 |
 | fragment_ids | string[] | - | 피드백 대상 파편 ID 목록. 제공 시 해당 파편의 활성화 점수가 피드백에 따라 조정된다. |
@@ -1433,7 +1435,7 @@ master key 전용 파편 기억 시스템 통계 조회. 전체 파편 수, TTL 
 | task_completed_rate | number \| null | 최근 30일 `outcome='completed'` 비율. 분모는 outcome을 실제로 보고한 세션만이다(미보고를 실패로 계산하지 않는다) |
 | task_outcome_reported | number | outcome을 보고한 세션 수 |
 | task_outcome_counts | object \| null | outcome 분포. `completed`·`partial`·`blocked`·`abandoned`·`unknown`·`unreported`(미보고) |
-| irrelevance_breakdown | object \| null | `relevant=false` 피드백의 원인 분포. `total_irrelevant`(무관 판정 총건), `reported`(원인이 기록된 건), `counts`(`not_stored`·`search_miss`·`scope_leak`·`topic_mismatch`·`other`·`unreported`) |
+| irrelevance_breakdown | object \| null | `relevant=false` 피드백의 원인 분포. `total_irrelevant`(무관 판정 총건), `reported`(원인이 기록된 건), `counts`(`not_stored`·`search_miss`·`scope_leak`·`topic_mismatch`·`not_needed`·`other`·`unreported`) |
 
 `irrelevance_breakdown.counts`에서 `not_stored` 우세는 저장 습관, `search_miss` 우세는 검색 리콜, `scope_leak` 우세는 스코프 격리 문제를 가리킨다.
 
@@ -1514,6 +1516,37 @@ master key 전용 도구다(`requiresMaster: true`). 일반 API 키 세션의 to
 | includePeerAgents | boolean | - | master 전용. 같은 key/workspace 범위의 다른 agent 이력 포함. 일반 API 키는 권한 오류. 기본 false. |
 | workspace | string | - | 현재 파편·버전·superseded chain의 범위. 생략 시 key 기본 workspace를 사용하며 둘 다 없으면 전역(NULL)만 조회. |
 | allWorkspaces | boolean | - | master 전용. true이면 현재 파편·버전·superseded chain의 workspace 필터를 제거한다. agent/key 경계는 유지. 기본 false. |
+
+---
+
+## MCP 도구 — slot_list
+
+호출 범위에 저장된 slot 목록을 돌려준다. remember의 slot(`주체.속성`)은 값이 바뀌는 사실의 자리이고, 이 도구로 어떤 slot이 있는지와 각 slot의 현재 값 파편 id를 확인한다. 현재 값의 내용은 `recall(slot=...)`이나 `fragment_history(id=currentId)`로 읽는다.
+
+### 파라미터
+
+| 이름 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| prefix | string | - | 이 문자열로 시작하는 slot만 돌려준다. 대소문자를 가리지 않고, `%`와 `_`는 글자 그대로 비교한다. |
+| workspace | string | - | 이 workspace와 전역(NULL) slot을 함께 돌려준다. 생략 시 key 기본 workspace를 사용하며 둘 다 없으면 전역만 조회. |
+| agentId | string | - | 에이전트 ID |
+| limit | integer | - | 한 번에 돌려줄 항목 수. 기본 100, 최대 500. |
+| cursor | string | - | 직전 응답의 `nextCursor`. 생략하면 처음부터 읽는다. |
+
+### 응답
+
+`{ success, slots: [...], nextCursor }`. 항목은 slot 이름과 층(key, workspace, agentId)마다 하나이고, slot 이름과 층 순서로 정렬된다. `nextCursor`가 null이면 마지막 쪽이다.
+
+| 필드 | 설명 |
+|------|------|
+| slot | slot 이름(`slot:` 접두어를 뗀 값) |
+| keyId, workspace, agentId | 값이 저장된 층. 대체 판정도 이 층 안에서만 한다. |
+| currentId | 열린 값 가운데 가장 늦게 저장된 파편 id. 열린 값이 없으면 null. |
+| currentAt | currentId 파편의 저장 시각 |
+| updatedAt | 이 층에서 가장 늦게 저장된 값의 시각 |
+| openCount | 열린 값 개수. 보통 1이다. |
+| pastCount | 대체되어 닫힌 지난 값 개수 |
+| split | 같은 이름의 slot이 호출 범위 안의 여러 층에 따로 열려 있으면 true |
 
 ---
 

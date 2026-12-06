@@ -56,6 +56,7 @@ const ALLOWED = {
   "memory/consolidate/ConsolidationRollback.js": 5, // 주기 되돌리기는 다시 열기, 생성 파편 삭제, 앵커 해제, EMA 복원, 존재 확인을 변경 기록 잠금과 같은 트랜잭션 클라이언트로 한다
   "memory/consolidate/DailyMetrics.js": 1, // 일별 지표의 30일 미사용률은 30일 전 그날 만든 파편을 사용 사건 표와 한 문장에서 센다. 정리 주기의 집계 전용 질의다
   "memory/consolidate/LessonProbe.js": 3, // 교훈 자기 점검은 저장된 cue 벡터와 교훈 본문 벡터로 이웃을 찾는다(LIMIT 안쪽 색인 탐색 뒤 키와 유효성 조건). 하루 한 번 도는 보고 전용 질의다
+  "memory/read/SlotList.js": 1, // slot_list는 slot 파편을 층별로 묶어 현재 값, 열린 값 수, 지난 값 수를 한 문장에서 센다. 조건식이 부분 색인(idx_fragments_slot) 술어와 글자까지 같아야 해서 질의를 이 모듈에 둔다
   "memory/read/LessonIndex.js": 1, // context 교훈 색인 후보 조회. 교훈 머리말, agent, 키, workspace, 근거 상태, 검토 대기 조건을 한 문장에 둔다
   "memory/signals/LessonOutcomes.js": 1, // 교훈 적용 결과 기록이 호출 키의 열린 교훈인지 같은 문장에서 확인하고 lesson_outcomes에 넣는다
   "memory/signals/UseEvents.js": 1, // 사용 사건 기록이 있는 파편만 골라 그 key_id로 fragment_use_events에 넣는다

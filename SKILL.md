@@ -1132,7 +1132,7 @@ task_effectiveness 세부 필드:
 | context | string | - | 사용 맥락 (50자) |
 | session_id | string | - | 세션 ID |
 | trigger_type | string | - | sampled 또는 voluntary |
-| irrelevance_reason | string | - | not_stored / search_miss / scope_leak / topic_mismatch / other. relevant=false일 때만 기록되며, 그 외에는 값을 보내도 폐기된다 |
+| irrelevance_reason | string | - | not_stored / search_miss / scope_leak / topic_mismatch / not_needed / other. relevant=false일 때만 기록되며, 그 외에는 값을 보내도 폐기된다. 결과와 관계없이 이번 작업에 기억이 필요 없었으면 not_needed를 고른다. 이 사유는 파편 점수를 내리지 않는다 |
 | fragment_ids | string[] | - | 피드백 대상 파편 ID (EMA 조정) |
 | fragment_judgments | object[] | - | 파편별 판정 `{id, relevant}`(최대 50개). 주면 `fragment_ids` 대신 쓴다. relevant인 파편은 EMA +0.1, 아닌 파편은 -0.15이고 relevant 판정은 그 파편의 사용 사건이 된다. `search_event_id`를 주면 그 recall이 돌려준 파편만 받는다. 응답 `fragments_judged`, `fragments_ignored`로 건수를 알린다. |
 | search_event_id | integer | - | recall의 _searchEventId |
@@ -1178,6 +1178,18 @@ startId가 타 테넌트 소유 파편인 경우 `"Fragment not found or no perm
 | allWorkspaces | boolean | - | master 전용. workspace 필터를 제거하고 agent/key 범위는 유지. 기본 false. |
 
 id가 타 테넌트 소유 파편인 경우 `"Fragment not found or no permission"` 오류가 반환된다.
+
+### slot_list
+
+호출 범위의 slot 목록. 항목은 slot 이름과 층(key, workspace, agentId)마다 하나이고, currentId(가장 늦게 저장된 열린 값), openCount, pastCount(대체된 지난 값), split(같은 이름이 여러 층에 열려 있음)을 싣는다. 값의 내용은 recall(slot=...)이나 fragment_history(id=currentId)로 읽는다.
+
+| 이름 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| prefix | string | - | 이 문자열로 시작하는 slot만. 대소문자 무시 |
+| workspace | string | - | 생략 시 key 기본값, 둘 다 없으면 전역(NULL) 범위. 지정한 workspace와 전역 slot을 함께 돌려준다. |
+| agentId | string | - | 에이전트 ID |
+| limit | integer | - | 기본 100, 최대 500 |
+| cursor | string | - | 직전 응답의 nextCursor |
 
 ### get_skill_guide
 

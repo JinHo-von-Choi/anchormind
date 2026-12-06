@@ -75,7 +75,7 @@ AnchorMind는 세션 사이의 지식을 파편(1~3문장의 자기완결 단위
 - similarity 0.7 이상은 답변에 명시적으로 반영하고, 0.4~0.7은 참고하되 사용자 확인을 받는다.
 - `stale_warning`이 있으면 "기록상 X였으나 오래된 정보"라고 밝히고 확인을 요청한다. 시점 판단은 응답 `_meta.serverTime`을 기준으로 한다.
 - 응답 메타는 `_meta.searchEventId`, `_meta.hints`, `_meta.suggestion`으로만 읽는다.
-- recall 뒤에는 `tool_feedback`을 보낸다: `tool_feedback(tool_name="recall", relevant=true|false, sufficient=true|false, fragment_ids=[...], search_event_id=_meta.searchEventId)`. 쓴 파편은 relevant=true, 무관한 파편은 relevant=false.
+- recall 뒤에는 `tool_feedback`을 보낸다: `tool_feedback(tool_name="recall", relevant=true|false, sufficient=true|false, fragment_ids=[...], search_event_id=_meta.searchEventId)`. 쓴 파편은 relevant=true, 무관한 파편은 relevant=false. relevant=false에는 `irrelevance_reason`을 넣는다. 결과와 관계없이 이번 작업에 기억이 필요 없었으면 `not_needed`를 고른다.
 - `_meta.hints[0].signal`별 후속 행동:
 
 | signal | 행동 |
@@ -131,6 +131,7 @@ AnchorMind는 세션 사이의 지식을 파편(1~3문장의 자기완결 단위
 | `tool_feedback` | 검색과 도구 결과의 유용성 피드백 |
 | `graph_explore` | 인과 체인 추적 |
 | `fragment_history` | 파편 변경 이력 조회 |
+| `slot_list` | slot 목록과 각 slot의 현재 값 파편 id 조회(prefix로 거름, cursor로 다음 쪽) |
 | `reconstruct_history` | caseId 또는 entity(topic, keywords) 단위 작업 흐름 재구성 |
 | `search_traces` | 정확 매칭 탐색 |
 | `get_skill_guide` | 정본 활용 가이드 전체 또는 섹션 조회 |

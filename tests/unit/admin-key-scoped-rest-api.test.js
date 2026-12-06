@@ -524,28 +524,41 @@ describe("PUT /keys/:id/fragment-limit 불변조건", () => {
   });
 
   it("상한이 실사용 이상이면 갱신 진행", async () => {
-    queryResults = [{ rows: [{ count: 5 }] }, { rowCount: 1, rows: [] }];
+    queryResults = [{ rows: [{ count: 5 }] }, { rowCount: 1, rows: [{ fragment_limit: 100 }] }];
     const res = fakeRes();
     await handleKeys(
       jsonReq("PUT", { fragment_limit: 100 }),
       res, makeUrl(`${ADMIN_BASE}/keys/key-1/fragment-limit`)
     );
     assert.equal(res.statusCode, 200);
+    /** 호출자는 응답의 fragment_limit을 요청 값과 대조한다 */
+    assert.equal(JSON.parse(res.body).fragment_limit, 100);
     /** 사용량 조회 + UPDATE 2건 */
     assert.equal(queryCalls.length, 2);
     assert.match(queryCalls[1].sql, /UPDATE agent_memory.api_keys SET fragment_limit/);
   });
 
   it("null(무제한)은 사용량 검사 없이 통과", async () => {
-    queryResults = [{ rowCount: 1, rows: [] }];
+    queryResults = [{ rowCount: 1, rows: [{ fragment_limit: null }] }];
     const res = fakeRes();
     await handleKeys(
       jsonReq("PUT", { fragment_limit: null }),
       res, makeUrl(`${ADMIN_BASE}/keys/key-1/fragment-limit`)
     );
     assert.equal(res.statusCode, 200);
+    assert.equal(JSON.parse(res.body).fragment_limit, null);
     /** 사용량 조회 없이 UPDATE 1건만 */
     assert.equal(queryCalls.length, 1);
     assert.match(queryCalls[0].sql, /UPDATE agent_memory.api_keys SET fragment_limit/);
+  });
+
+  it("없는 키는 404", async () => {
+    queryResults = [{ rowCount: 0, rows: [] }];
+    const res = fakeRes();
+    await handleKeys(
+      jsonReq("PUT", { fragment_limit: null }),
+      res, makeUrl(`${ADMIN_BASE}/keys/missing/fragment-limit`)
+    );
+    assert.equal(res.statusCode, 404);
   });
 });

@@ -178,4 +178,22 @@ describe("splitLongFragments quality gate", () => {
     assert.match(tombstoneSql, /GREATEST\(0\.2,/);
     assert.match(tombstoneSql, /ttl_tier\s*=\s*'cold'/);
   });
+
+  it("원본을 닫지 못하면(그사이 닫혔거나 slot을 얻음) 자식을 지우고 분할을 세지 않는다", async () => {
+    const { store, inserted } = makeStubs();
+    const deleted = [];
+    store.delete  = async (id) => { deleted.push(id); return true; };
+    const pool = {
+      query: async (sql) => {
+        if (/SELECT id, content/.test(sql)) {
+          return { rows: [{ id: "parent-1", content: "x".repeat(400), topic: "infra", type: "fact", importance: 0.9, agent_id: "default", key_id: null }], rowCount: 1 };
+        }
+        if (/WITH target AS/.test(sql)) return { rowCount: 0, rows: [] };
+        return { rowCount: 1, rows: [] };
+      }
+    };
+    const count = await new ConsolidatorGC(store).splitLongFragments({ pool });
+    assert.equal(count, 0);
+    assert.deepEqual(deleted, inserted.map(f => f.id));
+  });
 });

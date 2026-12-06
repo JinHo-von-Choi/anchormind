@@ -57,6 +57,10 @@
     { "name": "idx_fragment_links_part_of_from", "table": "fragment_links",
       "definition": "ON agent_memory.fragment_links (from_id, to_id) WHERE relation_type = 'part_of' AND deleted_at IS NULL" },
     { "name": "idx_fragment_links_part_of_to", "table": "fragment_links",
-      "definition": "ON agent_memory.fragment_links (to_id, from_id) WHERE relation_type = 'part_of' AND deleted_at IS NULL" }
+      "definition": "ON agent_memory.fragment_links (to_id, from_id) WHERE relation_type = 'part_of' AND deleted_at IS NULL" },
+    { "name": "idx_fragments_slot", "table": "fragments",
+      "definition": "ON agent_memory.fragments (key_id, created_at DESC, id DESC) WHERE agent_memory.fragment_slots(keywords) <> '{}'::text[]" },
+    { "name": "idx_fragment_links_contradicts", "table": "fragment_links",
+      "definition": "ON agent_memory.fragment_links (created_at DESC) WHERE relation_type = 'contradicts'" }
   ]
 }

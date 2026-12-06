@@ -297,7 +297,7 @@ All MCP tool calls must pass RBAC validation.
 - Only tools registered in the `TOOL_PERMISSIONS` map can be called. A tool name missing from the map is refused for every caller, including the master key. Register every new tool in `TOOL_PERMISSIONS`.
 - Three permission levels exist: `read` (recall/context etc.), `write` (remember/forget/amend etc.), and `admin` (memory_consolidate/apply_update etc.). The `admin` permission does not bypass tools that require explicit master authentication.
 - Calling a tool without the required permission returns JSON-RPC error `-32001` whose `message` carries the reason (`Permission denied: '<tool>' requires '<level>' permission`). Master-only tools (memory_stats, memory_consolidate, check_update, apply_update) called with an API key return `-32001` with `Permission denied: '<tool>' requires master authentication`, and they are absent from that key's tools/list.
-- When an API key has `allowed_workspaces`, the read tools (recall, context, graph_explore, fragment_history, reconstruct_history, search_traces) and resources/read read only the listed workspaces and global (no workspace) fragments. The check applies to the request's effective workspace (the explicit `workspace`, else the key's default workspace, else global). With `MEMENTO_WORKSPACE_READ_AUTHZ=enforce`, a request outside the list is not processed and ends with `-32001` and `Permission denied: the requested workspace is outside the key's allowed_workspaces` (`the key's default workspace is outside ...` when the key's default workspace is outside the list, `... could not be determined` when the list lookup fails). The default `warn` processes the request and only records `memento_workspace_read_authz_total{outcome="would_deny"}` and a warning log.
+- When an API key has `allowed_workspaces`, the read tools (recall, context, graph_explore, fragment_history, slot_list, reconstruct_history, search_traces) and resources/read read only the listed workspaces and global (no workspace) fragments. The check applies to the request's effective workspace (the explicit `workspace`, else the key's default workspace, else global). With `MEMENTO_WORKSPACE_READ_AUTHZ=enforce`, a request outside the list is not processed and ends with `-32001` and `Permission denied: the requested workspace is outside the key's allowed_workspaces` (`the key's default workspace is outside ...` when the key's default workspace is outside the list, `... could not be determined` when the list lookup fails). The default `warn` processes the request and only records `memento_workspace_read_authz_total{outcome="would_deny"}` and a warning log.
 - Pointing amend or link at a fragment of another key that this key cannot read returns the error `"Fragment not found or no permission"`; forget answers `deleted: 0`, as for a missing fragment. The SQL filters on `key_id`, so the fragment's existence is not revealed.
 
 Accessing a protected resource without authentication returns `401 Unauthorized` with a `WWW-Authenticate: Bearer resource_metadata="</.well-known/oauth-protected-resource URL>"` header.
@@ -309,7 +309,7 @@ The session behavior mode can be set via the `X-Memento-Mode` header or `params.
 | Preset | Description | Tools removed from tools/list |
 |--------|-------------|---------------|
 | `recall-only` | Read-only session. Removes memory write/modify tools. For search-only agents. | remember, batch_remember, amend, forget, link, reflect, memory_consolidate |
-| `write-only` | Write-only session. Removes recall and context. For data ingestion pipelines. | recall, context, reconstruct_history, graph_explore, fragment_history, search_traces, memory_stats |
+| `write-only` | Write-only session. Removes recall and context. For data ingestion pipelines. | recall, context, reconstruct_history, graph_explore, fragment_history, slot_list, search_traces, memory_stats |
 | `onboarding` | New user guidance session. All tools stay exposed and get_skill_guide returns the beginner guide. | none |
 | `audit` | Read and trace session. Removes write tools. For auditing and compliance. Applies to master sessions only; ignored for API-key sessions | remember, batch_remember, amend, forget, link, reflect |
 
@@ -404,6 +404,7 @@ Tools appear in the order `recall`, `context`, `remember`, followed by the rest 
 | `reflect` | Reflect: 세션 학습 영속화 | N | N | N | N |
 | `search_traces` | Search Traces: 정확 매칭 탐색 | Y | N | Y | N |
 | `session_rotate` | Session Rotate: 세션 교체 | N | N | N | N |
+| `slot_list` | Slot List: 현재 값 슬롯 목록 조회 | Y | N | Y | N |
 | `unlink` | Unlink: 파편 관계 해제 | N | Y | Y | N |
 | `tool_feedback` | Tool Feedback: 도구 유용성 피드백 | N | N | N | N |
 
@@ -656,6 +657,7 @@ ID lookups through `fragment_history` and `graph_explore` now apply workspace fi
 | includeKeyName | boolean | - | When true, each fragment carries key_id and key_name (the access key label). Only information within the same key group scope is exposed. Default false. |
 | asOf | string | - | ISO 8601. Used only as the time-proximity ranking reference that lifts fragments close to that time. It is not a filter that keeps only the versions valid at that time; use `timeRange` to bound a period. |
 | excludeSeen | boolean | - | Fragments already injected by context() in the same session lose their body, and up to 5 of them by score are listed in the response `alreadySeen` (`id`, `type`, first sentence `summary`). If the conversation was compacted and the body is gone, query that id again or pass `excludeSeen:false` to get bodies. Default true. |
+| sessionId | string | - | The same session ID passed to context. excludeSeen leaves out the fragments injected into this session, and context activation, co-retrieval links and the search record (`search_events.session_id`) use this session too. Defaults to the connection session. |
 | includeKeywords | boolean | - | Include each fragment's keywords array in the response |
 | includeContext | boolean | - | Include context_summary + adjacent fragments |
 | timeRange | object | - | {from, to, basis} time range filter (ISO 8601 or natural language). With `basis` `created` (default) it compares the storage time; with `event` it compares world time (`COALESCE(event_time, mention_time, created_at)`, index `idx_fragments_world_time`). |
@@ -1383,7 +1385,7 @@ Usefulness feedback on tool usage results. Evaluates whether the target tool's r
 | context | string | - | Usage context summary (50 characters max) |
 | session_id | string | - | Session ID |
 | trigger_type | string | - | Trigger type. sampled=hook sampling or a reply to a write tool's `feedback_sampled` hint, voluntary=AI voluntary (default voluntary) |
-| irrelevance_reason | string | - | Why the result was judged irrelevant. `not_stored` (never stored), `search_miss` (stored but not retrieved), `scope_leak` (leaked in from another scope), `topic_mismatch` (wrong subject), `other`. Meaningful only when `relevant=false`; other calls and values outside the enum are discarded and stored as NULL. The distribution is aggregated as `irrelevance_breakdown` in `memory_stats`. |
+| irrelevance_reason | string | - | Why the result was judged irrelevant. `not_stored` (never stored), `search_miss` (stored but not retrieved), `scope_leak` (leaked in from another scope), `topic_mismatch` (wrong subject), `not_needed` (the task needed no memory, whatever the results were), `other`. `not_needed` does not lower the judged fragments' scores or link weights and is left out of relevance rates. A `relevant=false` call without a reason gets an `irrelevance_reason_missing` hint in `_meta.hints`. Meaningful only when `relevant=false`; other calls and values outside the enum are discarded and stored as NULL. The distribution is aggregated as `irrelevance_breakdown` in `memory_stats`. |
 | search_event_id | integer | - | _meta.searchEventId returned by the most recent recall. Used for search quality analysis. |
 | searchEventId | integer | - | Alias of `search_event_id`. `search_event_id` wins when both are given |
 | fragment_ids | string[] | - | Fragment ID list for feedback targets. When provided, activation scores of the specified fragments are adjusted based on the feedback. |
@@ -1416,7 +1418,7 @@ Returns search quality and downstream task outcome indicators. Ratio fields are 
 | task_completed_rate | number \| null | Share of `outcome='completed'` over the last 30 days, denominated only by sessions that actually reported an outcome (unreported sessions are not counted as failures) |
 | task_outcome_reported | number | Sessions that reported an outcome |
 | task_outcome_counts | object \| null | Outcome distribution: `completed`, `partial`, `blocked`, `abandoned`, `unknown`, `unreported` |
-| irrelevance_breakdown | object \| null | Cause distribution for `relevant=false` feedback: `total_irrelevant`, `reported` (entries carrying a reason), and `counts` (`not_stored`, `search_miss`, `scope_leak`, `topic_mismatch`, `other`, `unreported`) |
+| irrelevance_breakdown | object \| null | Cause distribution for `relevant=false` feedback: `total_irrelevant`, `reported` (entries carrying a reason), and `counts` (`not_stored`, `search_miss`, `scope_leak`, `topic_mismatch`, `not_needed`, `other`, `unreported`) |
 
 Within `irrelevance_breakdown.counts`, a `not_stored` majority points at storage habits, `search_miss` at search recall, and `scope_leak` at scope isolation.
 
@@ -1493,6 +1495,37 @@ Query the complete change history of a fragment. Returns previous versions modif
 | includePeerAgents | boolean | - | Master only. Includes other agents' history within the same key/workspace scope. Ordinary API keys receive a permission error. Default false. |
 | workspace | string | - | Scope for the current fragment, versions and superseded chain. Falls back to the key default; global (NULL) only when neither is set. |
 | allWorkspaces | boolean | - | Master only. Removes workspace filters from the current fragment, versions and superseded chain, preserving agent/key boundaries. Default false. |
+
+---
+
+## MCP Tool — slot_list
+
+Lists the slots stored in the caller's scope. A remember slot (`subject.attribute`) holds a fact whose value changes; use this tool to see which slots exist and the id of each slot's current value. Read the current value through `recall(slot=...)` or `fragment_history(id=currentId)`.
+
+### Parameters
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| prefix | string | - | Return only slots starting with this text. Case-insensitive; `%` and `_` match literally. |
+| workspace | string | - | Returns slots in this workspace and global (NULL) slots. Falls back to the key default; global only when neither is set. |
+| agentId | string | - | Agent ID |
+| limit | integer | - | Items per page. Default 100, max 500. |
+| cursor | string | - | `nextCursor` from the previous response. Omit to start from the beginning. |
+
+### Response
+
+`{ success, slots: [...], nextCursor }`. One item per slot name and layer (key, workspace, agentId), sorted by slot name and layer. A null `nextCursor` marks the last page.
+
+| Field | Description |
+|------|------|
+| slot | Slot name without the `slot:` prefix |
+| keyId, workspace, agentId | The layer holding the value. Supersession also happens only within this layer. |
+| currentId | The latest stored open value. Null when no value is open. |
+| currentAt | When the currentId fragment was stored |
+| updatedAt | When the latest value in this layer was stored |
+| openCount | Number of open values, normally 1 |
+| pastCount | Number of earlier values that were superseded |
+| split | True when the same slot name is open in more than one layer within the caller's scope |
 
 ---
 
