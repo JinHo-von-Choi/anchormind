@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-06
+
 ### Added
 
 - `MEMENTO_DEDUP_SKIP_UNCHANGED`(기본 true). 의미 중복 검사가 지난 검사 뒤로 바뀌지 않은 묶음을 건너뛴다. 매번 모든 묶음을 검사하려면 false를 넣는다.
