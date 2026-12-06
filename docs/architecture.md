@@ -27,7 +27,7 @@ server.js  (HTTP 서버)
     └── GET  /.well-known/oauth-protected-resource
     │
     ├── lib/jsonrpc.js        JSON-RPC 2.0 파싱 및 메서드 디스패치. `dispatchJsonRpc`는 METHOD_MAP 객체로 메서드명→핸들러를 정적 매핑
-    ├── lib/tool-registry.js  21개 도구 등록 및 라우팅 (일반 키 17개, 마스터 키 전용 4개: memory_stats, memory_consolidate, check_update, apply_update)
+    ├── lib/tool-registry.js  22개 도구 등록 및 라우팅 (일반 키 18개, 마스터 키 전용 4개: memory_stats, memory_consolidate, check_update, apply_update)
     │
     └── lib/memory/
             ├── MemoryManager.js          비즈니스 로직 조율 facade (싱글턴). 공개 메서드를 4개 processor에 위임하여 라우팅. 공유 프로퍼티는 _installSharedSync로 동기화
@@ -327,7 +327,7 @@ integrations/
 
 ```
 lib/tools/
-├── memory.js    17개 MCP 도구 핸들러
+├── memory.js    18개 MCP 도구 핸들러
 ├── memory-audit.js 기억 도구의 파일 감사 기록과 감사 이벤트 값(remember, amend, forget, link, unlink, 앵커)
 ├── reconstruct.js  reconstruct_history, search_traces 도구 핸들러 (Narrative Reconstruction)
 ├── memory-schemas.js  도구 스키마 정의 (inputSchema)
@@ -616,7 +616,7 @@ erDiagram
         boolean relevant
         boolean sufficient
         text session_id
-        text irrelevance_reason "not_stored / search_miss / scope_leak / topic_mismatch / other"
+        text irrelevance_reason "not_stored / search_miss / scope_leak / topic_mismatch / not_needed / other"
     }
     task_feedback {
         bigserial id PK
@@ -743,7 +743,7 @@ HNSW 벡터 인덱스는 `embedding IS NOT NULL` 조건부 인덱스로 생성�
 | context | TEXT | 사용 맥락 요약 (50자 이내 권장) |
 | session_id | TEXT | 세션 식별자 |
 | trigger_type | TEXT | sampled(훅 샘플링 또는 쓰기 도구의 feedback_sampled 힌트 응답) / voluntary(AI 자발적 호출) |
-| irrelevance_reason | TEXT | 무관 판정 원인. not_stored / search_miss / scope_leak / topic_mismatch / other. relevant=false인 경우에만 기록되며 그 외에는 NULL (migration-039). partial index `idx_tf_irrelevance`로 원인 분포 집계가 전체 테이블을 훑지 않는다 |
+| irrelevance_reason | TEXT | 무관 판정 원인. not_stored / search_miss / scope_leak / topic_mismatch / not_needed / other. relevant=false인 경우에만 기록되며 그 외에는 NULL (migration-039, not_needed는 migration-090). partial index `idx_tf_irrelevance`로 원인 분포 집계가 전체 테이블을 훑지 않는다 |
 | created_at | TIMESTAMPTZ | |
 
 ### task_feedback

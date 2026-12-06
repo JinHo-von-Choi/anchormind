@@ -9,17 +9,35 @@
 - 마이그레이션 088. `fragments`에 `split_failure_reason`, `split_failure_count` 열을 더한다.
 - 마이그레이션 089. 쓰는 질의가 없는 색인 `idx_fragments_workspace_source`를 지운다. 적용은 `npm run migrate`로 한다.
 - 지표 `memento_proactive_gate_verdict_total{current, proposed}`. 자동 링크 게이트의 지금 판정과, 파편의 workspace와 저장 시각을 읽는 비교용 판정을 함께 센다. 링크는 current로만 정한다.
+- `slot_list` 도구. 열린 slot마다 현재 값 파편 id, 열린 값 수, 지난 값 수, 같은 이름이 여러 층(키, workspace, agent)에 따로 열려 있는지(`split`)를 돌려준다. `prefix`로 거르고 `cursor`로 다음 쪽을 읽는다(기본 100개, 최대 500개). 읽기 권한으로 쓰고, `recall-only`와 `audit` 모드에 들어 있으며 `write-only` 모드에서는 빠진다.
+- `tool_feedback`의 `irrelevance_reason`에 `not_needed`(이번 작업에 기억이 필요 없었음)를 더했다. 이 판정은 파편 점수와 링크 weight를 내리지 않고, 관련도와 충분성 집계의 분모에서 빠진다. 사유 없이 `relevant=false`를 보내면 응답 `_meta.hints`에 `irrelevance_reason_missing` 안내가 실린다.
+- `recall`이 `sessionId`를 받는다.
+- 관리 API
+  - `POST /search`의 `sideEffects`(`all`, `access`, `none`). `none`이면 검색 기록, 학습, 접근 기록을 남기지 않는다.
+  - `GET /search-events/recent`. 최근 검색 기록을 키, 기간, 쪽 단위로 읽는다.
+  - `GET /keys?ids=`. 요청한 키만 돌려준다.
+  - 검토 승인·거절의 질의 `key_ids`. 범위 밖 파편은 404로 거절하고 아무것도 바꾸지 않는다.
+- 지표 `memento_search_access_effect_seconds{stage, outcome}`. 검색 뒤에 따로 처리하는 접근 기록의 시간을 단계별로 잰다.
+- 마이그레이션 090~093. 090은 `not_needed` 사유를 허용하고, 091은 함수 `fragment_slots`, 092는 slot 파편 부분 색인, 093은 contradicts 링크 부분 색인을 만든다. 행이 많은 설치의 적용 순서는 [업그레이드 노트 8번](docs/operations/upgrade-notes.md#8-slot-목록과-모순-목록-색인-migration-090--093)에 있다.
 
 ### Changed
 
 - 형태소 등록은 저장된 벡터를 읽지 않는다.
 - 반대 주장 조회는 조회 두 개를 합친 SQL(UNION ALL)로 처리한다.
 - 자동 링크는 여러 건을 한 번에 쓰고, 실패하면 한 건씩 쓴다.
+- 긴 파편 분할은 slot 파편을 나누지 않는다. 후보를 고른 뒤 원본이 닫혔거나 slot을 얻었으면 만든 자식을 지우고 원본을 그대로 둔다.
+- `context`의 내부 검색은 연결 파편을 후보에 더하지 않고 연결 미리보기도 붙이지 않는다.
+- DB 연결은 search_path를 연결을 맺을 때 한 번 설정한다. 트랜잭션마다 걸던 `SET`이 없어졌다.
+- 피드백 도구 이름은 서버 접두어(`anchormind_mcp_`, `anchormind.` 등)를 떼고 저장한다. 이미 저장된 이름은 `node scripts/normalize-feedback-tool-names.js --execute`로 고친다.
+- 관리 `/memory/search-events`의 `zeroResultRate`는 기간 안의 결과 0건 검색 전체로 계산한다.
 
 ### Fixed
 
 - 프로바이더 장애나 일시적인 DB 오류로 형태소를 등록하지 못한 파편을 등록 완료로 표시하지 않고 다시 처리한다.
 - 같은 형태소가 두 번 들어오거나 저장할 수 없는 형태소가 섞여도 나머지 형태소를 등록한다.
+- `PUT /keys/:id/fragment-limit`의 응답에 바뀐 `fragment_limit`이 없고, 없는 키에도 200을 주던 문제. 이제 값을 싣고 없는 키는 404다.
+- 스키마에 `workspace`가 없는 도구에 `workspace`를 보내면 인자 검사 `enforce`에서 요청이 거부되던 문제. 이 인자는 버리고 처리한다.
+- 일별 지표 `unused_30d_rate`가 사용 사건을 기록하기 전 구간까지 창에 넣어 실제보다 높게 나오던 문제. 그런 날은 값을 NULL로 두고 `detail`에 `insufficient_window`를 남긴다.
 
 ## [9.0.1] - 2026-12-02
 

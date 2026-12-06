@@ -33,6 +33,7 @@
 | 행이 수백만 건인 운영 DB | [아래 5번](#5-행이-매우-많은-운영-db) |
 | 관리자 계정에 workspace 바인딩이 있다 (migration-074) | [아래 6번](#6-관리자-workspace-바인딩-migration-074) |
 | 옛 SSE를 `?accessKey=` 쿼리 키로 붙는 클라이언트가 있거나, OAuth 클라이언트가 등록되지 않은 `redirect_uri`로 오류 응답을 받는다 | [아래 7번](#7-기본값이-거부로-바뀐-스위치) |
+| slot 목록 도구와 모순 목록 색인이 들어간 업데이트 (migration-090 ~ 093) | [아래 8번](#8-slot-목록과-모순-목록-색인-migration-090--093) |
 
 ## 1. 앵커 권한, 관리자 계정, 본문 어휘 검색 (migration-053 ~ 060)
 
@@ -223,3 +224,24 @@ SELECT u.username, b.role, b.workspace
 | `MEMENTO_SSE_QUERY_KEY` | `allow` | `deny` | 옛 SSE의 `GET /sse?accessKey=`가 401을 받는다. 클라이언트는 `Authorization: Bearer` 헤더로 키를 보낸다 |
 
 옛 동작이 필요하면 `.env`에 `MEMENTO_OAUTH_REDIRECT_CHECK=warn`, `MEMENTO_SSE_QUERY_KEY=allow`를 적고 재시작한다.
+
+## 8. slot 목록과 모순 목록 색인 (migration-090 ~ 093)
+
+migration-092는 `fragments`에, migration-093은 `fragment_links`에 부분 색인을 만든다. 행이 많은 설치에서는 `npm run migrate`가 이 색인을 만드는 동안 표에 쓰기가 막히므로, migrate 전에 `scripts/ops/online-index.mjs`로 먼저 만든다. migration-092의 색인 조건은 migration-091이 만드는 함수 `agent_memory.fragment_slots`를 쓰므로 091을 가장 먼저 실행한다.
+
+1. 백업한다. `scripts/ops/backup.sh --label pre-migration`
+2. 함수를 만든다.
+   ```bash
+   psql $DATABASE_URL -f lib/memory/migrations/migration-091-fragment-slots-function.sql
+   ```
+3. 색인 두 개를 만든다.
+   ```bash
+   node scripts/ops/online-index.mjs --dry-run --index idx_fragments_slot --index idx_fragment_links_contradicts
+   PGHOST=<호스트> PGDATABASE=<DB> PGUSER=<사용자> PGPASSWORD=<비밀번호> \
+     node scripts/ops/online-index.mjs --confirm --index idx_fragments_slot --index idx_fragment_links_contradicts --data-dir <데이터 디렉터리>
+   ```
+4. `npm run migrate`를 실행하고 서비스를 재시작한다. 091은 같은 정의로 함수를 다시 만들고, 092와 093의 `IF NOT EXISTS` 문은 이미 만든 색인을 건너뛴다.
+
+행이 적은 설치는 공통 절차대로 `npm run migrate`만 실행하면 된다.
+
+이 버전부터 피드백 도구 이름은 서버 접두어(`anchormind_mcp_`, `anchormind.` 등)를 떼고 저장한다. 이미 저장된 이름은 `node scripts/normalize-feedback-tool-names.js`로 바뀔 건수를 확인한 뒤 `--execute`로 고친다.

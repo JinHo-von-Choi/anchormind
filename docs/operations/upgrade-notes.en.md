@@ -33,6 +33,7 @@ Most upgrades stop here. Only the cases below need extra work.
 | Production DB has millions of rows | [Section 5](#5-very-large-production-databases) |
 | Admin accounts have workspace bindings (migration-074) | [Section 6](#6-admin-workspace-bindings-migration-074) |
 | A client connects to legacy SSE with the `?accessKey=` query key, or an OAuth client receives error responses on an unregistered `redirect_uri` | [Section 7 below](#7-switches-whose-default-is-now-reject) |
+| Update adds the slot list tool and the conflict list index (migration-090 to 093) | [Section 8](#8-slot-list-and-conflict-list-indexes-migration-090-to-093) |
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
@@ -223,3 +224,24 @@ Two switch defaults change. Installs that set a value in `.env` keep that value.
 | `MEMENTO_SSE_QUERY_KEY` | `allow` | `deny` | Legacy SSE `GET /sse?accessKey=` gets 401. Clients send the key in the `Authorization: Bearer` header |
 
 To keep the old behavior, set `MEMENTO_OAUTH_REDIRECT_CHECK=warn` and `MEMENTO_SSE_QUERY_KEY=allow` in `.env` and restart.
+
+## 8. Slot list and conflict list indexes (migration-090 to 093)
+
+migration-092 creates a partial index on `fragments` and migration-093 one on `fragment_links`. On a large installation `npm run migrate` blocks writes to the table while it builds them, so build them first with `scripts/ops/online-index.mjs`. The condition of the migration-092 index uses the function `agent_memory.fragment_slots` that migration-091 creates, so run 091 first.
+
+1. Back up. `scripts/ops/backup.sh --label pre-migration`
+2. Create the function.
+   ```bash
+   psql $DATABASE_URL -f lib/memory/migrations/migration-091-fragment-slots-function.sql
+   ```
+3. Build the two indexes.
+   ```bash
+   node scripts/ops/online-index.mjs --dry-run --index idx_fragments_slot --index idx_fragment_links_contradicts
+   PGHOST=<host> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password> \
+     node scripts/ops/online-index.mjs --confirm --index idx_fragments_slot --index idx_fragment_links_contradicts --data-dir <data directory>
+   ```
+4. Run `npm run migrate` and restart the service. 091 recreates the function with the same definition, and the `IF NOT EXISTS` statements in 092 and 093 skip the indexes already built.
+
+A small installation can follow the common steps and just run `npm run migrate`.
+
+From this version feedback tool names are stored without the server prefix (`anchormind_mcp_`, `anchormind.` and so on). To fix names already stored, check the count with `node scripts/normalize-feedback-tool-names.js`, then run it with `--execute`.

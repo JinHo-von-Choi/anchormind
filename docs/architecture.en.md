@@ -24,7 +24,7 @@ server.js  (HTTP server)
     +-- GET  /.well-known/oauth-protected-resource
     |
     +-- lib/jsonrpc.js        JSON-RPC 2.0 parsing and method dispatch. `dispatchJsonRpc` uses a METHOD_MAP object for static method-name-to-handler routing
-    +-- lib/tool-registry.js  Registration and routing for 21 tools (17 for every key, 4 master-only: memory_stats, memory_consolidate, check_update, apply_update)
+    +-- lib/tool-registry.js  Registration and routing for 22 tools (18 for every key, 4 master-only: memory_stats, memory_consolidate, check_update, apply_update)
     |
     +-- lib/memory/
             +-- MemoryManager.js          Business logic orchestration facade (singleton). Routes public methods to 4 processors via delegation. Shared properties synchronized via _installSharedSync
@@ -323,7 +323,7 @@ Tool implementations are separated into `lib/tools/`.
 
 ```
 lib/tools/
-+-- memory.js    17 MCP tool handlers
++-- memory.js    18 MCP tool handlers
 +-- memory-audit.js File audit records and audit event values of the memory tools (remember, amend, forget, link, unlink, anchor)
 +-- reconstruct.js  reconstruct_history, search_traces tool handlers (Narrative Reconstruction)
 +-- memory-schemas.js  Tool schema definitions (inputSchema)
@@ -612,7 +612,7 @@ erDiagram
         boolean relevant
         boolean sufficient
         text session_id
-        text irrelevance_reason "not_stored / search_miss / scope_leak / topic_mismatch / other"
+        text irrelevance_reason "not_stored / search_miss / scope_leak / topic_mismatch / not_needed / other"
     }
     task_feedback {
         bigserial id PK
@@ -739,7 +739,7 @@ Tool usefulness feedback. Records whether recall returned results matching the i
 | context | TEXT | Usage context summary (50 characters recommended) |
 | session_id | TEXT | Session identifier |
 | trigger_type | TEXT | sampled (hook sampling or a reply to a write tool's feedback_sampled hint) / voluntary (AI voluntary call) |
-| irrelevance_reason | TEXT | Why the result was judged irrelevant. not_stored / search_miss / scope_leak / topic_mismatch / other. Recorded only when relevant=false, otherwise NULL (migration-039). The partial index `idx_tf_irrelevance` keeps the cause breakdown from scanning the whole table |
+| irrelevance_reason | TEXT | Why the result was judged irrelevant. not_stored / search_miss / scope_leak / topic_mismatch / not_needed / other. Recorded only when relevant=false, otherwise NULL (migration-039; not_needed from migration-090). The partial index `idx_tf_irrelevance` keeps the cause breakdown from scanning the whole table |
 | created_at | TIMESTAMPTZ | |
 
 ### task_feedback
