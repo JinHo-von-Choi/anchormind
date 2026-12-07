@@ -203,7 +203,7 @@ Use this test. If any one of these applies, AnchorMind is worth trying; if none 
 
 #### Do I need an embedding model or an OpenAI key?
 
-Not strictly. PostgreSQL alone handles storage, keyword recall, links, and the admin features, but natural-language questions (`text` queries) return zero results without embeddings. That is why the install steps above enable local embeddings.
+Not strictly. PostgreSQL alone handles storage, keyword recall, links, and the admin features, but without embeddings natural-language questions (`text` queries) are searched through the body lexical channel (morpheme full-text search), so only fragments whose body contains words from the question are found. Finding fragments that mean the same thing in different words needs embeddings, which is why the install steps above enable local embeddings.
 
 #### Should embeddings come from a local model or an external API?
 

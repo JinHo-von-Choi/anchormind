@@ -139,4 +139,4 @@ AnchorMind는 사실 기억(fact cache)에 맞다. 전후관계가 중요할 때
 - @huggingface/transformers + ONNX Runtime (NLI 모순 분류 + 로컬 임베딩, CPU 전용)
 - MCP Protocol 2025-11-25
 
-PostgreSQL만 있어도 저장, keywords 배열 일치 회상, 링크, 관리 기능은 동작한다. 자연어 `text` 질의 회상은 임베딩이 있어야 결과를 낸다. Redis를 붙이면 L1 캐스케이드 검색과 SessionActivityTracker가 켜진다. OpenAI API 또는 `EMBEDDING_PROVIDER=transformers`를 추가하면 L3 시맨틱 검색과 자동 링크도 사용할 수 있다.
+PostgreSQL만 있어도 저장, keywords 배열 일치 회상, 링크, 관리 기능은 동작한다. 자연어 `text` 질의는 임베딩이 없으면 본문 어휘 채널로 찾는다. 질문의 낱말이 본문에 있는 파편이 후보가 되고, 어휘 점수와 중요도, 최근성으로 순위를 매긴다. Redis를 붙이면 L1 캐스케이드 검색과 SessionActivityTracker가 켜진다. OpenAI API 또는 `EMBEDDING_PROVIDER=transformers`를 추가하면 L3 시맨틱 검색과 자동 링크도 사용할 수 있다.

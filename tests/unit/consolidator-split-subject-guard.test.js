@@ -54,6 +54,8 @@ mock.module("../../lib/config.js", {
     workspaceGateEnforced  : () => false,
     DEFAULT_DAILY_LIMIT    : 1000,
     DEFAULT_FRAGMENT_LIMIT : 5000,
+    /** 파편 저장 경로의 상한 임박 경고(quotaQueries)가 읽는 값 */
+    quotaWarnRatio         : () => 0.1,
     DEFAULT_PERMISSIONS    : ["read", "write"],
     resolveSplitChainConfig: () => null,
     ALLOW_LEGACY_UNBOUND_AGENT_SCOPE: false,

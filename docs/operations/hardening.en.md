@@ -48,6 +48,18 @@ The settings below whose default is `warn` only log a warning and let the reques
 
 Before moving `MEMENTO_WORKSPACE_READ_AUTHZ` to `enforce`, review the per-key records collected during the `warn` period (`memento_workspace_read_authz_total` and the warning logs).
 
+#### Switching all at once: `MEMENTO_SECURITY_PROFILE=strict`
+
+With `MEMENTO_SECURITY_PROFILE` (`standard` by default, `strict`) set to `strict`, the switches below take their rejecting value without being set one by one.
+
+| Switch | Value under `strict` |
+|-|-|
+| `MEMENTO_WORKSPACE_READ_AUTHZ`, `MEMENTO_ANCHOR_PERMISSION`, `MEMENTO_DIRECTIVE_ORIGIN_GATE`, `MEMENTO_TOOL_ARGS_VALIDATION`, `MEMENTO_RESERVED_AGENT_IDS`, `MEMENTO_SESSION_ID_POLICY` | `enforce` |
+| `MEMENTO_MISSING_WORKSPACE` | `reject` |
+| `MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE` | `false` |
+
+A switch you set directly wins over the profile. For example, `strict` together with `MEMENTO_MISSING_WORKSPACE=warn` leaves only that switch at `warn`. A switch with an invalid value uses the profile value (`MEMENTO_TOOL_ARGS_VALIDATION` always uses `enforce`). The value-source column of the `npm run switches` table and `profile=strict (N from profile)` in the startup log show which switches take the profile value.
+
 Setting `MEMENTO_FRAME_OPTIONS=deny` adds the `X-Frame-Options: DENY` header. Without it, that header is not sent.
 
 ## Protections that are always on

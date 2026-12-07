@@ -154,13 +154,13 @@ describe("질의 프로파일의 어휘 계층 가중", () => {
 });
 
 describe("recall 최종 점수와 순서", () => {
-  it("최종 점수는 _lexicalScore를 쓰지 않는다", () => {
+  it("어휘 단독으로 보관되지 않은 후보의 최종 점수는 _lexicalScore를 쓰지 않는다", () => {
     const ctx  = { lexicalQuery: { keywords: ["k"], topic: undefined, _implicitKeywords: [] }, anchorTime: Date.parse(NOW), config: MEMORY_CONFIG, workspace: null };
     const base = frag({ id: "a" });
     assert.equal(computeRecallScore({ ...base, _lexicalScore: 1 }, ctx), computeRecallScore(base, ctx));
   });
 
-  function recallerWith(combined, seen = []) {
+  function recallerWith(combined, seen = [], linked = []) {
     const search = new FragmentSearch();
     search._executeSearch = async (sq) => {
       seen.push(sq);
@@ -175,7 +175,7 @@ describe("recall 최종 점수와 순서", () => {
     search._cacheFragments = async () => {};
     return new MemoryRecaller({
       search,
-      store           : { getLinkedFragments: async () => [] },
+      store           : { getLinkedFragments: async () => linked.map(f => ({ ...f })) },
       index           : { getSeenIds: async () => new Set() },
       suggestionEngine: { suggest: async () => null }
     });
@@ -214,6 +214,19 @@ describe("recall 최종 점수와 순서", () => {
       .fragments.map(f => f.id);
     assert.deepEqual(on.slice(0, 5), off);
     assert.deepEqual(on.slice(-2).sort(), ["lex-a", "lex-b"]);
+  });
+
+  it("모든 후보가 어휘 단독이면 어휘 점수가 순서를 정하고 연결 파편은 그 계층 안에서 겨룬다", async () => {
+    const params  = { text: "배포 절차", tokenBudget: 5000, includeLinks: true, excludeSeen: false };
+    const lexical = [
+      frag({ id: "lex-weak", content: "점검 메모", keywords: [], importance: 0.9, _lexicalScore: 0.2, _lexicalOnly: true }),
+      frag({ id: "lex-strong", content: "배포 절차 정리", keywords: [], importance: 0.3, _lexicalScore: 1, _lexicalOnly: true })
+    ];
+    const linked = [frag({ id: "linked-1", content: "연결된 다른 기록", keywords: [], importance: 1 })];
+    const ids    = (await recallerWith(lexical, [], linked).recall({ ...params })).fragments.map(f => f.id);
+    assert.equal(ids[0], "lex-strong");
+    assert.ok(ids.includes("linked-1"));
+    assert.ok(ids.indexOf("linked-1") > ids.indexOf("lex-strong"), ids.join(","));
   });
 
   it("다른 채널 후보가 5개보다 적으면 어휘 단독 후보가 남은 자리를 채운다", async () => {

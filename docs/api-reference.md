@@ -980,6 +980,8 @@ violations 있는 경우 (soft gate — 저장됨):
 
 `content_truncated`: 본문이 저장 상한(300자, episode 1000자)에서 잘렸을 때만 응답에 붙는다. `{ original_length, stored_length }`이며 `original_length`는 마스킹 뒤 절삭 직전 길이, `stored_length`는 끝의 `...`을 포함한 저장 길이다. 같은 경우 `validation_warnings`에 `contentTruncated`가 들어간다. 이 경고는 `MEMENTO_SYMBOLIC_POLICY_RULES` 설정과 상관없이 나오고, `symbolic_hard_gate`의 차단 대상이 아니다. `batch_remember`는 항목별 `results[].content_truncated`와 최상위 `truncated_count`(1건 이상일 때만)를 돌려준다. `amend`는 본문을 절삭하지 않는다.
 
+`quota`: 저장 뒤 남은 파편 수가 상한 × `MEMENTO_QUOTA_WARN_RATIO`(기본 0.1) 이하일 때만 붙는다. `{ used, limit, remaining, scope, groupId? }`이며 `scope`는 `key`(키 상한) 또는 `group`(그룹 상한)이다. 키와 그룹 상한 가운데 남은 수가 적은 쪽을 보여 준다. 같은 경우 `validation_warnings`에 `quotaNearLimit`이 들어간다. 저장은 끝난 상태이므로 다시 저장하지 않는다. 상한이 없는 키와 마스터 키, 중복으로 기존 파편을 돌려준 응답에는 붙지 않는다. `batch_remember`와 `reflect`는 같은 두 필드를 최상위에 싣는다.
+
 - `decisionHasRationale` — decision 타입이 linked_to 2건 이상 또는 근거 키워드 미포함
 - `errorHasResolutionPath` — error 타입이 cause/fix 키워드 또는 resolution_status 미포함
 - `procedureHasStepMarkers` — procedure 타입에 번호/단계 마커 부재

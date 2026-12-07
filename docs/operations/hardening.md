@@ -48,6 +48,18 @@
 
 `MEMENTO_WORKSPACE_READ_AUTHZ`는 `enforce` 전에 `warn` 기간 동안 쌓인 키별 기록(`memento_workspace_read_authz_total`과 경고 로그)을 확인한다.
 
+#### 한 번에 바꾸기: `MEMENTO_SECURITY_PROFILE=strict`
+
+`MEMENTO_SECURITY_PROFILE`(`standard` 기본, `strict`)을 `strict`로 두면 아래 스위치를 하나씩 적지 않아도 거부 쪽 값을 쓴다.
+
+| 스위치 | `strict`의 값 |
+|-|-|
+| `MEMENTO_WORKSPACE_READ_AUTHZ`, `MEMENTO_ANCHOR_PERMISSION`, `MEMENTO_DIRECTIVE_ORIGIN_GATE`, `MEMENTO_TOOL_ARGS_VALIDATION`, `MEMENTO_RESERVED_AGENT_IDS`, `MEMENTO_SESSION_ID_POLICY` | `enforce` |
+| `MEMENTO_MISSING_WORKSPACE` | `reject` |
+| `MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE` | `false` |
+
+스위치를 직접 적으면 그 값이 프로파일보다 먼저다. 예를 들어 `strict`에 `MEMENTO_MISSING_WORKSPACE=warn`을 함께 적으면 그 스위치만 `warn`으로 남는다. 값이 잘못된 스위치는 프로파일 값을 쓴다(`MEMENTO_TOOL_ARGS_VALIDATION`은 언제나 `enforce`). 어떤 스위치가 프로파일 값을 쓰는지는 `npm run switches` 표의 값 출처 칸과 기동 로그의 `profile=strict (N from profile)`에서 확인한다.
+
 `MEMENTO_FRAME_OPTIONS=deny`를 적으면 `X-Frame-Options: DENY` 헤더를 붙인다. 적지 않으면 이 헤더는 붙지 않는다.
 
 ## 항상 적용되는 보호

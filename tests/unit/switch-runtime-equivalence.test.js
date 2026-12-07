@@ -62,6 +62,7 @@ const RUNTIME = {
   MEMENTO_PROVENANCE:                       "cfg.provenanceEnabled() ? 'on' : 'off'",
   MEMENTO_REVIEW_QUEUE:                     "cfg.reviewQueueEnabled() ? 'on' : 'off'",
   MEMENTO_LEXICAL_CHANNEL:                  "cfg.lexicalChannelEnabled() ? 'on' : 'off'",
+  MEMENTO_MODEL_WORKER:                     "cfg.modelWorkerEnabled() ? 'on' : 'off'",
   MEMENTO_TOKEN_COUNTER:                    "cfg.TOKEN_COUNTER_BACKEND",
   MEMENTO_GARU_BACKEND:                      "cfg.GARU_BACKEND",
   MEMENTO_EVENT_TIME_EXTRACT:               "cfg.eventTimeExtractEnabled() ? 'on' : 'off'",
@@ -139,7 +140,8 @@ const ENUM_READERS = {
   MEMENTO_SSE_QUERY_KEY:          "readSseQueryKey",
   MEMENTO_VECTOR_FORCE_INDEX:     "readVectorForceIndex",
   MEMENTO_ADMIN_METRICS_SAMPLING: "readAdminMetricsSampling",
-  MEMENTO_METRICS_DEFAULT:        "readMetricsDefault"
+  MEMENTO_METRICS_DEFAULT:        "readMetricsDefault",
+  MEMENTO_SECURITY_PROFILE:       "readSecurityProfile"
 };
 
 /** 모든 스위치에 공통으로 넣는 원시값. undefined는 미설정이다. */
@@ -274,6 +276,70 @@ describe("스위치 대장과 사용처 판독", () => {
       assert.ok(list.includes(undefined), spec.name);
       assert.ok(list.includes("garbage"), spec.name);
       if (spec.kind === "enum") for (const v of spec.values) assert.ok(list.includes(v), `${spec.name} ${v}`);
+    }
+  });
+});
+
+/**
+ * 보안 프로파일은 다른 스위치의 미설정 값을 바꾼다. 위의 원시값 회차는 스위치마다 같은 위치의 값을 넣으므로
+ * "프로파일 strict + 개별 미설정" 조합이 생기지 않는다. 그 조합과 개별 지정이 프로파일을 이기는 조합을 따로 본다.
+ */
+describe("보안 프로파일과 개별 지정", () => {
+  const PROFILED = Object.keys(readers.SECURITY_PROFILE_STRICT);
+  const lowest   = { MEMENTO_MISSING_WORKSPACE: "allow", MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE: "true",
+    MEMENTO_RESERVED_AGENT_IDS: "warn", MEMENTO_SESSION_ID_POLICY: "warn" };
+  const envs = [
+    { MEMENTO_SECURITY_PROFILE: "strict" },
+    { MEMENTO_SECURITY_PROFILE: "strict", ...Object.fromEntries(PROFILED.map((n) => [n, lowest[n] ?? "off"])) },
+    { MEMENTO_SECURITY_PROFILE: "strict", ...Object.fromEntries(PROFILED.map((n) => [n, "garbage"])) },
+    { MEMENTO_SECURITY_PROFILE: "strict", ...Object.fromEntries(PROFILED.map((n) => [n, " "])) },
+    { MEMENTO_SECURITY_PROFILE: "garbage" },
+    { MEMENTO_SECURITY_PROFILE: "standard" }
+  ];
+  let results;
+  before(async () => {
+    results = await Promise.all(envs.map(async (env) => ({ env, runtime: await probe(env) })));
+  });
+
+  it("사용처가 읽은 값이 대장의 적용 값과 같다", () => {
+    const wrong = [];
+    for (const { env, runtime } of results) {
+      const states = describeSwitches(env);
+      for (const name of PROFILED) {
+        const state = states.find((s) => s.name === name);
+        const got   = RUNTIME[name] ? runtime[name] : readers[ENUM_READERS[name]](env);
+        if (String(got) !== state.value) wrong.push(`${name} env=${JSON.stringify(env)} 사용처=${got} 대장=${state.value}`);
+      }
+    }
+    assert.deepEqual(wrong, []);
+  });
+
+  it("strict는 개별 지정이 없는 스위치에 프로파일 값을 쓰고 출처를 profile로 적는다", () => {
+    const states = describeSwitches({ MEMENTO_SECURITY_PROFILE: "strict" });
+    for (const name of PROFILED) {
+      const state = states.find((s) => s.name === name);
+      assert.equal(state.value, String(readers.SECURITY_PROFILE_STRICT[name]), name);
+      assert.equal(state.source, "profile", name);
+    }
+  });
+
+  it("개별 지정은 프로파일을 이기고 출처를 env로 적는다", () => {
+    const states = describeSwitches(envs[1]);
+    for (const name of PROFILED) {
+      const state = states.find((s) => s.name === name);
+      assert.equal(state.value, String(envs[1][name]), name);
+      assert.equal(state.source, "env", name);
+    }
+  });
+
+  it("standard와 잘못된 프로파일 값은 프로파일이 없을 때와 같은 적용 값을 낸다", () => {
+    const base = describeSwitches({});
+    for (const env of [envs[4], envs[5]]) {
+      const states = describeSwitches(env);
+      for (const s of base) {
+        if (s.name === "MEMENTO_SECURITY_PROFILE") continue;
+        assert.equal(states.find((x) => x.name === s.name).value, s.value, s.name);
+      }
     }
   });
 });

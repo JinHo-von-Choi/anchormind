@@ -141,4 +141,4 @@ The `/metrics` endpoint provides Prometheus-compatible metrics. Master-key authe
 - @huggingface/transformers + ONNX Runtime (NLI contradiction classification + local embeddings, CPU-only)
 - MCP Protocol 2025-11-25
 
-With PostgreSQL alone, storage, keyword-array recall, links, and admin features work. Natural-language `text` recall only returns results when embeddings are configured. Redis adds L1 cascade search and SessionActivityTracker, and either the OpenAI API or `EMBEDDING_PROVIDER=transformers` adds L3 semantic search and automatic linking.
+With PostgreSQL alone, storage, keyword-array recall, links, and admin features work. Without embeddings, natural-language `text` recall searches through the body lexical channel. Fragments whose body contains words from the question become candidates and are ranked by lexical score, importance and recency. Redis adds L1 cascade search and SessionActivityTracker, and either the OpenAI API or `EMBEDDING_PROVIDER=transformers` adds L3 semantic search and automatic linking.

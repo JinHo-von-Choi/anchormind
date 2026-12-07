@@ -7,6 +7,9 @@
 import { test, mock } from "node:test";
 import assert         from "node:assert";
 
+/** 이 파일은 메인 스레드 경로를 본다. 작업 스레드 안에서는 mock.module이 적용되지 않는다. */
+process.env.MEMENTO_MODEL_WORKER = "off";
+
 let pipelineCalls = 0;
 let inferCalls    = [];
 

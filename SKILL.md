@@ -1774,6 +1774,8 @@ Gemini CLI 외 `agy-cli`, `codex-cli`, `copilot-cli`, `qwen-cli`를 포함한 18
 
 `sensitive.<규칙>` 항목은 알림이다. 서버가 비밀이나 개인 식별 번호를 이미 가려 저장했으므로 재호출하지 않는다. 이메일과 전화번호는 가리기만 하고 경고에 나타나지 않는다. 저장된 파편의 `validation_warnings` 열에도 규칙 이름만 남고 일치한 문자열은 남지 않는다. 규칙 이름: `api_key_legacy`, `password_field`, `anthropic_key`, `openai_project_key`, `api_key_generic`, `github_token`, `aws_access_key`, `slack_token`, `jwt`, `private_key`, `mmcp_key`, `bearer_token`, `rrn_kr`, `card_number`.
 
+`quotaNearLimit`도 알림이다. 저장은 끝났고, 남은 파편 수가 상한 × `MEMENTO_QUOTA_WARN_RATIO`(기본 0.1) 이하라는 뜻이다. 수치는 응답의 `quota`(`used`, `limit`, `remaining`, `scope`)에 있다. 재호출하지 않고, 사용자에게 남은 수를 알린 뒤 쓰지 않는 파편을 forget하거나 관리자에게 상한을 올려 달라고 한다.
+
 정책 경고는 soft gate이므로 기본적으로 저장을 차단하지 않는다. `api_keys.symbolic_hard_gate=true`로 전환하면 해당 키는 정책 경고와 고신뢰 `sensitive.*` 경고(레거시 규칙인 `password_field`와 `api_key_legacy` 포함) 발생 시 저장이 거부된다. `MEMENTO_SENSITIVE_SCAN=reject`이면 키와 관계없이(마스터 키 포함) 고신뢰 `sensitive.*` 탐지에서 거부된다. 이 경우 MCP 도구 에러가 아닌 JSON-RPC **프로토콜 레벨** 에러 코드 `-32003` (SYMBOLIC_POLICY_VIOLATION)이 반환된다:
 
 ```json

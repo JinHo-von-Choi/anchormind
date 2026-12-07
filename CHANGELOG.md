@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- `remember`, `batch_remember`, `reflect` 응답의 파편 상한 임박 경고. 저장 뒤 남은 파편 수가 상한 × `MEMENTO_QUOTA_WARN_RATIO`(기본 0.1) 이하이면 `validation_warnings`에 `quotaNearLimit`을, 응답에 `quota`(`used`, `limit`, `remaining`, `scope`, 그룹 상한이면 `groupId`)를 싣는다. 경고가 와도 저장은 끝난 것이므로 다시 호출하지 않는다.
+- `MEMENTO_MODEL_WORKER`(기본 `on`). 내장 NLI, 로컬 임베딩, 내장 재순위화 모델을 모델마다 작업 스레드 하나에서 적재하고 추론해, 추론하는 동안에도 요청 처리가 멈추지 않는다. 메인 스레드에서 돌리던 이전 방식은 `off`다.
+- `MEMENTO_SECURITY_PROFILE`(기본 `standard`). `strict`이면 직접 적지 않은 보안 스위치 7개를 `enforce`(`MEMENTO_MISSING_WORKSPACE`는 `reject`)로, `MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE`를 `false`로 둔다. 직접 적은 스위치는 그 값을 쓴다. 값 출처는 `npm run switches` 표, 기동 로그의 `profile=`, 관리 stats의 `switches.fromProfile`에서 본다.
+
+### Changed
+
+- 본문 어휘 채널이 순위를 매기는 일치 행 상한을 400건에서 2,000건으로 올렸다. 일치 행이 많은 질의에서 순위가 높은 파편이 읽은 범위 밖에 남는 경우가 줄어든다.
+- 어휘 채널에서만 찾은 후보는 recall 최종 점수의 유사도 자리에 어휘 점수를 쓴다. 시드가 모두 어휘 단독 후보이면 연결 파편도 같은 계층에 둔다. 임베딩이 꺼진 설치의 `text` 질의가 낱말이 맞는 파편을 위에 올리고, 임베딩을 켠 설치의 순위는 그대로다.
+
 ### Fixed
 
 - `Authorization: Bearer` 뒤에 공백이 길게 이어지는 헤더에서 정규식 처리 시간이 공백 길이의 제곱으로 늘어나지 않는다. 공백만 있는 Bearer 값은 토큰이 없는 것으로 본다.

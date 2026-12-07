@@ -23,6 +23,8 @@
  *   strictBlank true이면 빈 문자열을 미설정이 아니라 잘못된 값으로 읽는다
  *   emptyOnly   enum에서 true이면 빈 문자열만 미설정이고 공백만 있는 값은 잘못된 값이다
  *   follows     기본값이 다른 불리언 스위치의 값이고, "true"이면 그 값과 무관하게 켜진다
+ *   보안 프로파일 MEMENTO_SECURITY_PROFILE=strict이면 SECURITY_PROFILE_STRICT(lib/env-parse.js)에 있는 스위치의
+ *   기본값(미설정과 잘못된 값일 때의 값)이 그 표의 값으로 바뀐다. 개별 지정은 프로파일보다 먼저다.
  *   exception   기본값이 켜짐이 아닌 이유의 분류
  *   category    분류
  *   purpose     한 줄 용도
@@ -31,7 +33,7 @@
  * 작성일: 2026-10-03
  */
 
-import { classifyBool, classifyEnum } from "../lib/env-parse.js";
+import { classifyBool, classifyEnum, readSecurityProfile, SECURITY_PROFILE_STRICT } from "../lib/env-parse.js";
 
 /** 사용처가 `=== "true"`로 읽는 불리언 */
 const boolOff = (name, category, purpose, extra = {}) =>
@@ -58,6 +60,7 @@ const symbolicFlag = (name, purpose) => boolOff(name, "symbolic", purpose, { ci:
 
 export const SWITCHES = Object.freeze([
   /* 인증과 접근 */
+  enumOf("MEMENTO_SECURITY_PROFILE", ["standard", "strict"], "standard", "인증", "strict이면 개별 지정이 없는 보안 스위치 7개를 enforce(MEMENTO_MISSING_WORKSPACE는 reject)로, MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE를 false로 둔다"),
   boolOff("MEMENTO_AUTH_DISABLED", "인증", "인증을 끄고 모든 요청을 master 권한으로 처리한다(개발과 시험 전용)"),
   boolOn("MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE", "인증", "agent 식별 결합 이전 키의 agentId 주장을 허용한다"),
   enumOf("MEMENTO_RESERVED_AGENT_IDS", ["warn", "enforce"], "warn", "인증", "예약 agentId 사용을 경고로 두거나 거부한다"),
@@ -140,6 +143,7 @@ export const SWITCHES = Object.freeze([
   enumOf("MEMENTO_RETENTION_MODE", ["auto", "manual"], "auto", "기억 처리", "manual이면 정리 주기와 저장 경로가 자동 판단으로 파편을 지우거나 닫거나 permanent를 해제하지 않는다(보존 기간 만료와 forget은 그대로)", { invalid: "manual" }),
   boolOn("MEMENTO_RETENTION_PROTECT_PART_OF", "기억 처리", "만료 삭제, permanent 강등, 오래된 파편 압축이 아직 살아 있는 part_of 묶음의 조각을 건드리지 않는다"),
   boolOn("MEMENTO_ENABLE_KUROMOJI", "기억 처리", "일본어 형태소 분석기(kuromoji)를 로드한다"),
+  enumOf("MEMENTO_MODEL_WORKER", ["on", "off"], "on", "기억 처리", "내장 NLI, 로컬 임베딩, 내장 리랭커의 모델 적재와 추론을 작업 스레드에서 돌려 이벤트 루프를 막지 않는다", { off: ["off"] }),
 
   /* symbolic */
   symbolicFlag("MEMENTO_SYMBOLIC_ENABLED", "symbolic 서브시스템 전체 개폐(마스터 스위치)"),
@@ -222,20 +226,26 @@ function appliedOnInvalid(spec, def) {
  * @param {(name: string) => boolean|string} resolve
  */
 function describeOne(spec, env, resolve) {
-  const def      = spec.follows ? resolve(spec.follows) : spec.default;
+  const profiled = readSecurityProfile(env) === "strict" && spec.name in SECURITY_PROFILE_STRICT;
+  let   def      = spec.default;
+  if (spec.follows) def = resolve(spec.follows);
+  else if (profiled) def = SECURITY_PROFILE_STRICT[spec.name];
   const parsed   = classify(normalizeRaw(env[spec.name], spec), spec);
   const invalid  = parsed.status === "invalid";
   let   value    = def;
   if (parsed.status === "valid")  value = parsed.value;
   if (invalid)                    value = appliedOnInvalid(spec, def);
   if (spec.follows && value === false) value = def;
-  return finishState(spec, def, value, invalid);
+  let source = "default";
+  if (parsed.status !== "unset") source = "env";
+  else if (profiled)             source = "profile";
+  return finishState(spec, def, value, invalid, source);
 }
 
 /**
  * 계산한 값에서 표시용 상태 객체를 만든다. 원본 문자열은 담지 않는다.
  */
-function finishState(spec, def, value, invalid) {
+function finishState(spec, def, value, invalid, source) {
   const fatal = invalid && spec.invalid === "fatal";
   let   state = "mode";
   if (fatal)                               state = "invalid";
@@ -252,6 +262,7 @@ function finishState(spec, def, value, invalid) {
     value      : fatal ? "invalid" : String(value),
     state,
     nonDefault : !fatal && value !== def,
+    source,
     invalid,
     problem
   };
@@ -283,8 +294,10 @@ export function describeSwitches(env) {
  * 상태 목록의 개수와 기본과 다른 스위치 이름.
  *
  * @param {Record<string, string|undefined>} env
+ * fromProfile은 개별 지정 없이 보안 프로파일의 값을 쓰는 스위치 이름이다. 값은 담지 않는다.
+ *
  * @returns {{ total: number, on: number, off: number, mode: number, nonDefaultCount: number,
- *   nonDefault: string[], invalid: string[] }}
+ *   nonDefault: string[], invalid: string[], fromProfile: string[] }}
  */
 export function summarizeSwitches(env) {
   const states = describeSwitches(env);
@@ -297,7 +310,8 @@ export function summarizeSwitches(env) {
     mode           : count("mode"),
     nonDefaultCount: diff.length,
     nonDefault     : diff.map((s) => s.name),
-    invalid        : states.filter((s) => s.invalid).map((s) => s.name)
+    invalid        : states.filter((s) => s.invalid).map((s) => s.name),
+    fromProfile    : states.filter((s) => s.source === "profile").map((s) => s.name)
   };
 }
 
@@ -318,12 +332,16 @@ export function switchSummaryLine(env) {
   const parts  = [
     `[Startup] switches: total=${sum.total} on=${sum.on} off=${sum.off} mode=${sum.mode}`,
     `nonDefault=${sum.nonDefaultCount}${diff.length ? ` (${diff.join(", ")})` : ""}`,
-    `invalid=${bad.length}${bad.length ? ` (${bad.join(", ")})` : ""}`
+    `invalid=${bad.length}${bad.length ? ` (${bad.join(", ")})` : ""}`,
+    `profile=${readSecurityProfile(env)}${sum.fromProfile.length ? ` (${sum.fromProfile.length} from profile)` : ""}`
   ];
   return parts.join(" ");
 }
 
-const TABLE_HEAD = ["스위치", "적용 값", "기본값", "상태", "기본과 다름", "분류", "예외 분류", "용도"];
+const TABLE_HEAD = ["스위치", "적용 값", "기본값", "상태", "기본과 다름", "분류", "예외 분류", "용도", "값 출처"];
+
+/** 값 출처 표기: 개별 지정, 보안 프로파일, 기본값 */
+const SOURCE_LABEL = { env: "개별 지정", profile: "프로파일", default: "기본값" };
 
 /** 표 칸 안에서 줄과 칸을 깨는 문자를 지운다 */
 const cell = (text) => String(text).replace(/\|/g, "/").replace(/\r?\n/g, " ");
@@ -338,7 +356,7 @@ export function formatSwitchTable(states) {
   const rows = states.map((s) => {
     let diff = s.nonDefault ? "예" : "아니오";
     if (s.invalid) diff = "값 오류";
-    return [s.name, s.value, s.default, s.state, diff, s.category, s.exception ?? "", s.purpose];
+    return [s.name, s.value, s.default, s.state, diff, s.category, s.exception ?? "", s.purpose, SOURCE_LABEL[s.source] ?? s.source];
   });
   const line = (cols) => `| ${cols.map(cell).join(" | ")} |`;
   return [line(TABLE_HEAD), `|${"-|".repeat(TABLE_HEAD.length)}`, ...rows.map(line)].join("\n");

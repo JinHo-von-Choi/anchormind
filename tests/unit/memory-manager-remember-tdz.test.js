@@ -45,7 +45,7 @@ describe("MemoryRememberer.remember — TDZ regression guard", () => {
   it("gates quotaChecker.check with !(atomicRemember && keyId) to preserve pre-check skip intent", () => {
     assert.match(
       src,
-      /if\s*\(\s*!\s*\(\s*atomicRemember\s*&&\s*keyId\s*\)\s*\)\s*\{\s*await\s+this\.quotaChecker\.check/,
+      /if\s*\(\s*!\s*\(\s*atomicRemember\s*&&\s*keyId\s*\)\s*\)\s*\{\s*(?:preQuota\s*=\s*)?await\s+this\.quotaChecker\.check/,
       "quotaChecker.check must be gated by if (!(atomicRemember && keyId)) — atomic path re-verifies quota via FOR UPDATE"
     );
   });

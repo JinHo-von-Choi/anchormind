@@ -11,6 +11,9 @@
 import { test, describe, beforeEach } from "node:test";
 import assert                               from "node:assert/strict";
 
+/** 이 파일은 메인 스레드 경로를 본다. 작업 스레드 경로는 model-worker.test.js가 본다. */
+process.env.MEMENTO_MODEL_WORKER = "off";
+
 /**
  * 테스트용 pipeline mock 팩토리
  * 지정 차원의 Float32Array를 반환하는 pipeline 함수를 생성한다.

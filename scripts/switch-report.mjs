@@ -26,7 +26,7 @@ const summary = summarizeSwitches(process.env);
 const lines = [
   "## 스위치 현황",
   "",
-  `전체 ${summary.total}개: on ${summary.on}, off ${summary.off}, mode ${summary.mode}, 기본과 다름 ${summary.nonDefaultCount}, 값 오류 ${summary.invalid.length}`,
+  `전체 ${summary.total}개: on ${summary.on}, off ${summary.off}, mode ${summary.mode}, 기본과 다름 ${summary.nonDefaultCount}, 값 오류 ${summary.invalid.length}, 프로파일 값 ${summary.fromProfile.length}`,
   "",
   formatSwitchTable(states),
   ""

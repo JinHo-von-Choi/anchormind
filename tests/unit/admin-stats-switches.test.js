@@ -76,7 +76,7 @@ describe("GET /stats switches", () => {
   it("스위치 값은 응답에 담지 않고 이름과 개수만 담는다", async () => {
     process.env.MEMENTO_WORKSPACE_GATE = "true";
     const { switches } = await getStats();
-    assert.deepEqual(Object.keys(switches).sort(), ["invalid", "mode", "nonDefault", "nonDefaultCount", "off", "on", "total"]);
+    assert.deepEqual(Object.keys(switches).sort(), ["fromProfile", "invalid", "mode", "nonDefault", "nonDefaultCount", "off", "on", "total"]);
     assert.ok(switches.nonDefault.every((n) => typeof n === "string"));
   });
 

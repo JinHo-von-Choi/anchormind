@@ -76,10 +76,10 @@ before(async () => {
   /** 테스트 전용 API 키 생성 (fragment_limit = FRAGMENT_LIMIT) */
   const keyName = `toctou-test-${TEST_PREFIX}`;
   const { rows: [row] } = await pool.query(
-    `INSERT INTO ${SCHEMA}.api_keys (name, fragment_limit)
-     VALUES ($1, $2)
+    `INSERT INTO ${SCHEMA}.api_keys (name, key_hash, key_prefix, fragment_limit)
+     VALUES ($1, $2, $3, $4)
      RETURNING id`,
-    [keyName, FRAGMENT_LIMIT]
+    [keyName, crypto.createHash("sha256").update(keyName).digest("hex"), "toctou", FRAGMENT_LIMIT]
   );
   testKeyId = row.id;
 

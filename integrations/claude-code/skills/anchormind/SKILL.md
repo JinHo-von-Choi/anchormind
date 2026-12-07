@@ -58,7 +58,7 @@ AnchorMind는 세션 사이의 지식을 파편(1~3문장의 자기완결 단위
 - keywords는 3~5개: 프로젝트명, 토픽, 고유 식별자(호스트명, 파일명, 에러 코드). topic은 프로젝트명.
 - API 키, 비밀번호, 토큰은 저장하지 않는다.
 - 정보가 바뀌면 `supersedes`로 옛 파편을 대체한다. 절대 바뀌지 않는 핵심 규칙만 `isAnchor=true`.
-- 응답에 `validation_warnings`가 있으면 내용을 보강해 다시 저장한다(`sensitive.*` 경고는 서버가 이미 가렸으므로 다시 저장하지 않는다).
+- 응답에 `validation_warnings`가 있으면 내용을 보강해 다시 저장한다(`sensitive.*` 경고는 서버가 이미 가렸으므로 다시 저장하지 않는다). `quotaNearLimit`은 파편 상한이 얼마 남지 않았다는 알림이다. 다시 저장하지 않고, `quota.remaining`을 사용자에게 알린 뒤 쓰지 않는 파편을 정리한다.
 - 재시도할 수 있는 저장에는 `idempotencyKey`(예: `{작업명}-{날짜}-{순번}`)를 준다.
 - 여러 건은 `batch_remember`(최대 200건)로 한 번에 저장한다.
 

@@ -963,6 +963,8 @@ With violations (soft gate, stored):
 
 `content_truncated`: present only when the content was cut at the stored limit (300 characters, 1000 for episode). It is `{ original_length, stored_length }`: `original_length` is the length after masking just before the cut, `stored_length` includes the trailing `...`. The same case adds `contentTruncated` to `validation_warnings`, regardless of `MEMENTO_SYMBOLIC_POLICY_RULES`, and it is never a `symbolic_hard_gate` blocker. `batch_remember` returns per-item `results[].content_truncated` and a top-level `truncated_count` (only when at least one item was cut). `amend` does not truncate content.
 
+`quota`: present only when the fragments left after the write are at or below limit × `MEMENTO_QUOTA_WARN_RATIO` (default 0.1). It is `{ used, limit, remaining, scope, groupId? }`, where `scope` is `key` (key limit) or `group` (group limit); the limit with fewer fragments left is shown. The same case adds `quotaNearLimit` to `validation_warnings`. The write has already succeeded, so do not store it again. Keys without a limit, the master key, and responses that return an existing duplicate fragment never carry it. `batch_remember` and `reflect` put the same two fields at the top level.
+
 - `decisionHasRationale` — decision type lacks 2+ linked_to references or rationale keywords
 - `errorHasResolutionPath` — error type lacks cause/fix keywords or resolution_status
 - `procedureHasStepMarkers` — procedure type lacks numbered/step markers
