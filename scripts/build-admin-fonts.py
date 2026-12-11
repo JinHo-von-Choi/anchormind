@@ -84,7 +84,8 @@ def build_symbols(src, names):
     letters = "".join(sorted({c for name in found for c in name}))
     options = subset.Options()
     options.flavor          = "woff2"
-    options.layout_features = ["liga"]
+    # Material Symbols는 아이콘 이름을 필수 합자(rlig)로 바꾼다
+    options.layout_features = ["rlig", "liga"]
     options.notdef_outline  = True
     sub = subset.Subsetter(options)
     sub.populate(text=letters, glyphs=sorted(keep_glyphs))
