@@ -5,7 +5,7 @@
 import { describe, it, mock, beforeEach } from "node:test";
 import assert                              from "node:assert/strict";
 
-mock.module("../../lib/redis.js", { namedExports: { popFromQueue: async () => null, getQueueLength: async () => 0, redisClient: { status: "stub" } } });
+mock.module("../../lib/redis.js", { namedExports: { popFromQueue: async () => null, pushToQueue: async () => {}, getQueueLength: async () => 0, redisClient: { status: "stub" } } });
 mock.module("../../lib/logger.js", { namedExports: { logDebug: mock.fn(), logInfo: mock.fn(), logWarn: mock.fn(), logError: mock.fn() } });
 
 const { SegmentEmbeddingWorker, isSegmentEligible, validVectors } = await import("../../lib/memory/embedding/SegmentEmbeddingWorker.js");

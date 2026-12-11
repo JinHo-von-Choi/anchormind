@@ -73,7 +73,7 @@ const redisProxy = new Proxy(redisRef, {
 
 mock.module("../../lib/redis.js", { namedExports: { redisClient: redisProxy } });
 mock.module("../../lib/logger.js", {
-  namedExports: { logInfo: mock.fn(), logWarn: mock.fn(), logError: mock.fn() }
+  namedExports: { logDebug: mock.fn(), logInfo: mock.fn(), logWarn: mock.fn(), logError: mock.fn() }
 });
 mock.module("../../lib/memory/write/FragmentFactory.js", {
   namedExports: { FragmentFactory: class { extractKeywords() { return []; } } }

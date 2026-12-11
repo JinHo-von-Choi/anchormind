@@ -22,6 +22,7 @@ import { AnthropicProvider } from "../../lib/llm/providers/AnthropicProvider.js"
 import { OllamaProvider }    from "../../lib/llm/providers/OllamaProvider.js";
 import { LlmRateLimitError } from "../../lib/llm/errors.js";
 import { redisClient }       from "../../lib/redis.js";
+import { circuitBreaker }    from "../../lib/llm/util/circuit-breaker.js";
 
 // Redis 연결 해제 — 모든 테스트 완료 후 프로세스 정상 종료를 위해
 after(async () => {
@@ -105,13 +106,15 @@ describe("OpenAIProvider", () => {
     );
   });
 
-  it("callText: 401 응답 시 에러를 던진다", async () => {
+  it("callText: 401 응답 시 에러를 던지고 차단기를 바로 연다", async () => {
     mockFetch(() => errResponse(401, "unauthorized"));
 
     await assert.rejects(
       () => provider.callText("test prompt"),
       e => e.message.includes("401") || e.message.includes("openai")
     );
+    assert.equal(await provider.isCircuitOpen(), true);
+    await circuitBreaker.reset(provider.name);
   });
 
   it("callText: fetch 자체 에러(네트워크 실패) 시 에러를 던진다", async () => {
