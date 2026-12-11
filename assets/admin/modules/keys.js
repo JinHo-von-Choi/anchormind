@@ -350,6 +350,13 @@ export function renderKeyTable(keys) {
     const tr = document.createElement("tr");
     tr.className = "hover:bg-white/5 transition-colors group cursor-pointer" + (k.id === state.selectedKeyId ? " bg-white/[0.02]" : "");
     tr.dataset.keyId = k.id;
+    /**
+     * 키보드로도 행을 골라 오른쪽 상세를 연다. 표 전체가 Tab 한 번에 들어가도록 고른 행(없으면 첫 행)만
+     * Tab에 걸리고, 행 사이는 위아래 방향키로 옮긴다. 고르기는 Enter나 Space다.
+     */
+    const isTabStop = state.selectedKeyId ? k.id === state.selectedKeyId : keys[0] === k;
+    tr.tabIndex = isTabStop ? 0 : -1;
+    tr.setAttribute("aria-selected", k.id === state.selectedKeyId ? "true" : "false");
 
     /* Name */
     const td1 = document.createElement("td");
@@ -460,8 +467,12 @@ export function renderKeyTable(keys) {
     td7.className = "px-6 py-4";
     const moreBtn = document.createElement("button");
     moreBtn.className = "text-slate-500 hover:text-slate-300";
+    moreBtn.setAttribute("aria-label", `${k.name ?? "키"} 상세 열기`);
+    /** 행을 고르는 것과 같은 일을 하므로 Tab에서는 뺀다. 키보드는 행에서 Enter를 쓴다. */
+    moreBtn.tabIndex = -1;
     const moreIcon = document.createElement("span");
     moreIcon.className = "material-symbols-outlined";
+    moreIcon.setAttribute("aria-hidden", "true");
     moreIcon.textContent = "more_vert";
     moreBtn.appendChild(moreIcon);
     td7.appendChild(moreBtn);
@@ -989,9 +1000,26 @@ export async function renderKeys(container, { refetch = true } = {}) {
 
   /* Event: table row click */
   container.querySelectorAll("#keys-table tbody tr").forEach(tr => {
-    tr.addEventListener("click", () => {
+    const select = async () => {
       state.selectedKeyId = tr.dataset.keyId;
-      renderKeys(container, { refetch: false });
+      const keepFocus = document.activeElement === tr;
+      await renderKeys(container, { refetch: false });
+      if (keepFocus) container.querySelector(`#keys-table tbody tr[data-key-id="${CSS.escape(state.selectedKeyId)}"]`)?.focus();
+    };
+    tr.addEventListener("click", select);
+    tr.addEventListener("keydown", (e) => {
+      if (e.target !== tr) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        select();
+        return;
+      }
+      const next = e.key === "ArrowDown" ? tr.nextElementSibling : e.key === "ArrowUp" ? tr.previousElementSibling : null;
+      if (!next) return;
+      e.preventDefault();
+      tr.tabIndex   = -1;
+      next.tabIndex = 0;
+      next.focus();
     });
   });
 

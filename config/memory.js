@@ -6,36 +6,12 @@
  * 수정일: 2026-05-22 (morphemeIndex kanaMinChars, enableKuromoji 추가)
  */
 
-/**
- * 환경 변수를 정수로 파싱한다. 파싱 실패 시 기본값, 성공 시 min~max 클램프.
- */
-function envInt(name, def, min, max) {
-  const raw = Number.parseInt(process.env[name] ?? "", 10);
-  if (Number.isNaN(raw)) return def;
-  return Math.min(max, Math.max(min, raw));
-}
+import { readBoolOrRaw, readClampedInt, readStrictInt } from "../lib/env-parse.js";
 
-/** 환경 변수를 boolean으로 파싱한다. 잘못된 값은 기동 검증기가 보고한다. */
-function envBool(name, def) {
-  const raw = process.env[name]?.trim();
-  if (!raw) return def;
-  if (raw === "true") return true;
-  if (raw === "false") return false;
-  return raw;
-}
-
-/**
- * 환경 변수를 정수로 파싱하되 잘못된 값을 보존한다.
- *
- * 범위가 다른 설정값과의 관계로 결정되는 경우(예: reserve <= total)는 여기서
- * 클램프하지 않고 NaN/범위 밖 값을 런타임 검증기로 넘겨 fail-fast한다.
- */
-function envStrictInt(name, def) {
-  const raw = process.env[name];
-  if (raw == null || raw.trim() === "") return def;
-  if (!/^[+-]?\d+$/.test(raw.trim())) return Number.NaN;
-  return Number(raw.trim());
-}
+/** 판독 규칙은 lib/env-parse.js에 있다. 이 파일의 정수 설정은 범위 밖 값을 잘라 쓴다. */
+const envInt       = (name, def, min, max) => readClampedInt(process.env, name, def, min, max);
+const envBool      = (name, def) => readBoolOrRaw(process.env, name, def);
+const envStrictInt = (name, def) => readStrictInt(process.env, name, def);
 
 const contextAnchorLimit = envInt("MEMENTO_CONTEXT_ANCHOR_LIMIT", 20, 1, 30);
 // 기본 20/10 비율을 유지한다. total만 낮춘 기존 배포도 기동 실패하지 않고,

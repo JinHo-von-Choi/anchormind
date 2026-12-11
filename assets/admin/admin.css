@@ -146,6 +146,13 @@ body {
 /* 로그인 양식은 배치를 바꾸지 않는다. 입력 칸은 카드의 직계 자식처럼 놓인다. */
 .login-form { display: contents; }
 
+/* 키보드로 고른 표 행과 목록 항목 */
+#keys-table tbody tr:focus-visible,
+[data-frag-id]:focus-visible {
+  outline: 1px solid #aa8855;
+  outline-offset: -1px;
+}
+
 /* 화면 낭독기만 읽는 이름표 */
 .sr-only {
   position: absolute;

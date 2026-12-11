@@ -13,6 +13,7 @@ import { tmpdir }                  from "node:os";
 import path                        from "node:path";
 
 import { envInt, envFloat, envBool, envEnum, getConfigIssues } from "../../lib/config.js";
+import { readClampedInt, readBoolOrRaw, readStrictInt } from "../../lib/env-parse.js";
 
 const NAME = "P3_TEST_ENV_VALUE";
 
@@ -370,3 +371,24 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     assert.match(out, /MEMENTO_SCORE_UPDATE_BATCH="-5" below_min, using default 200/);
   });
 });
+
+/** config/memory.js가 쓰는 판독. lib/config.js의 envInt, envBool과 해석이 달라 따로 둔다. 같은 입력표로 지금 해석을 고정한다. */
+describe("config/memory.js 판독", () => {
+  const env = (value) => (value === undefined ? {} : { X: value });
+
+  it("readClampedInt는 앞쪽 숫자를 읽고 범위 안으로 잘라 쓴다", () => {
+    const table = [[undefined, 20], ["", 20], ["  ", 20], ["-5", 1], ["0", 1], ["1.5", 1], ["12abc", 12], ["999999", 30], [" 25 ", 25], ["25", 25]];
+    for (const [value, expected] of table) assert.equal(readClampedInt(env(value), "X", 20, 1, 30), expected, JSON.stringify(value));
+  });
+
+  it("readBoolOrRaw는 공백을 떼고 true, false만 값으로 보며 그 밖의 값은 그대로 넘긴다", () => {
+    const table = [[undefined, true], ["", true], ["  ", true], [" true", true], ["false", false], ["yes", "yes"]];
+    for (const [value, expected] of table) assert.equal(readBoolOrRaw(env(value), "X", true), expected, JSON.stringify(value));
+  });
+
+  it("readStrictInt는 정수 꼴만 읽고 그 밖의 값은 NaN으로 넘긴다", () => {
+    const table = [[undefined, 10], ["", 10], ["  ", 10], ["-5", -5], [" 7 ", 7], ["1.5", NaN], ["12abc", NaN]];
+    for (const [value, expected] of table) assert.deepEqual(readStrictInt(env(value), "X", 10), expected, JSON.stringify(value));
+  });
+});
+
