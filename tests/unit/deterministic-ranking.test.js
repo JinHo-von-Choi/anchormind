@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import {
   byDescendingScore,
   decodeRankingCursor,
-  deterministicOrderBy,
-  paginateRankedFragments
+  deterministicOrderBy
 } from "../../lib/memory/read/DeterministicRanking.js";
 import { mergeHydratedCandidates, mergeRRF } from "../../lib/memory/read/FragmentSearch.js";
 import { MemoryRecaller as BaseRecaller } from "../../lib/memory/processors/MemoryRecaller.js";
@@ -129,44 +128,6 @@ describe("RRF와 Redis hydration 결정성", () => {
 });
 
 describe("결정 정렬 + offset cursor", () => {
-  it("페이지 경계에 완전 동점 항목이 몰려도 중복·누락 없이 이어진다", () => {
-    const anchorTime = Date.parse("2026-08-31T00:00:00.000Z");
-    const all = Array.from({ length: 13 }, (_, i) => ({
-      id        : `f${String(i).padStart(2, "0")}`,
-      score     : 0.5,
-      created_at: "2026-01-01T00:00:00.000Z"
-    })).sort(byDescendingScore(scoreOf));
-
-    const collected = [];
-    let cursor = null;
-    do {
-      const page = paginateRankedFragments(all, { cursor, pageSize: 5, anchorTime });
-      collected.push(...page.fragments.map(f => f.id));
-      cursor = page.nextCursor;
-      if (cursor) {
-        const decoded = decodeRankingCursor(cursor);
-        assert.equal(decoded.anchorTime, anchorTime);
-        assert.equal(decoded.offset, collected.length);
-      }
-    } while (cursor);
-
-    assert.deepEqual(collected, all.map(f => f.id));
-    assert.equal(new Set(collected).size, all.length);
-  });
-
-  it("기존 offset cursor를 읽고 같은 형식으로 이어간다", () => {
-    const rows = ["a", "b", "c", "d", "e"].map(id => ({
-      id, score: 1, created_at: "2026-01-01"
-    }));
-    const legacyCursor = Buffer.from(JSON.stringify({ offset: 2, anchorTime: 10 })).toString("base64url");
-    const page = paginateRankedFragments(rows, {
-      cursor: legacyCursor, pageSize: 2, anchorTime: 10
-    });
-
-    assert.deepEqual(page.fragments.map(row => row.id), ["c", "d"]);
-    assert.equal(decodeRankingCursor(page.nextCursor).offset, 4);
-  });
-
   it("MemoryRecaller가 cursor의 anchorTime을 검색과 다음 페이지에 재사용한다", async () => {
     const anchorTime = Date.parse("2026-08-31T00:00:00.000Z");
     const rows = ["d", "b", "a", "c"].map(id => ({

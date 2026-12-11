@@ -30,7 +30,7 @@ mock.module("../../lib/tools/db.js", {
   }
 });
 mock.module("../../lib/logger.js", {
-  namedExports: { logWarn: mock.fn(), logError: mock.fn() }
+  namedExports: { logDebug: mock.fn(), logInfo: mock.fn(), logWarn: mock.fn(), logError: mock.fn() }
 });
 
 const {

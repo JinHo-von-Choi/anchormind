@@ -718,8 +718,9 @@ export function renderKeyInspector(key, container) {
       const gId = typeof g === "string" ? g : g.id;
       rmIcon.addEventListener("click", async (e) => {
         e.stopPropagation();
-        await api("/groups/" + gId + "/members/" + key.id, { method: "DELETE" });
-        showToast("Removed from group", "success");
+        const r = await api("/groups/" + gId + "/members/" + key.id, { method: "DELETE" });
+        if (!r.ok) { showToast(r.data?.error ?? "그룹에서 빼지 못했습니다", "error"); return; }
+        showToast("그룹에서 뺐습니다", "success");
         renderKeys(container);
       });
       chip.appendChild(rmIcon);
@@ -795,8 +796,9 @@ export function renderKeyInspector(key, container) {
     assignBtn.textContent = "ASSIGN";
     assignBtn.addEventListener("click", async (e) => {
       e.stopPropagation();
-      await api("/groups/" + g.id + "/members", { method: "POST", body: { key_id: key.id } });
-      showToast("Assigned to " + g.name, "success");
+      const r = await api("/groups/" + g.id + "/members", { method: "POST", body: { key_id: key.id } });
+      if (!r.ok) { showToast(r.data?.error ?? "그룹에 넣지 못했습니다", "error"); return; }
+      showToast(g.name + " 그룹에 넣었습니다", "success");
       renderKeys(container);
     });
     row.appendChild(assignBtn);
@@ -850,20 +852,33 @@ export const keysRoute = {
   }
 };
 
-export async function renderKeys(container) {
+export async function renderKeys(container, { refetch = true } = {}) {
   const ctx = beginRender();
   syncRoute();
-  container.textContent = "";
-  container.appendChild(loadingHtml());
 
-  const [res, gRes] = await Promise.all([api("/keys", { signal: ctx.signal }), api("/groups", { signal: ctx.signal })]);
-  if (!ctx.isCurrent()) return;
-  if (res.ok) state.keys   = res.data ?? [];
-  if (gRes.ok) state.groups = gRes.data ?? [];
+  /** 행 선택과 필터는 이미 받은 목록으로 다시 그린다. 화면을 처음 열 때와 키를 바꾼 뒤에만 다시 조회한다. */
+  let loadError = null;
+  if (refetch) {
+    container.textContent = "";
+    container.appendChild(loadingHtml());
+    const [res, gRes] = await Promise.all([api("/keys", { signal: ctx.signal }), api("/groups", { signal: ctx.signal })]);
+    if (!ctx.isCurrent()) return;
+    if (res.ok) state.keys   = res.data ?? [];
+    if (gRes.ok) state.groups = gRes.data ?? [];
+    const failed = [res, gRes].find(r => !r.ok && !r.aborted);
+    if (failed) loadError = `키 목록 조회 실패 (${failed.status || failed.error}). 아래는 마지막으로 받은 목록입니다.`;
+  }
 
   const selectedKey = state.keys.find(k => k.id === state.selectedKeyId) ?? null;
 
   container.textContent = "";
+  if (loadError) {
+    const banner = document.createElement("div");
+    banner.className = "glass-panel p-3 mb-4 text-xs text-error";
+    banner.setAttribute("role", "alert");
+    banner.textContent = loadError;
+    container.appendChild(banner);
+  }
 
   /* Header */
   const header = document.createElement("div");
@@ -976,7 +991,7 @@ export async function renderKeys(container) {
   container.querySelectorAll("#keys-table tbody tr").forEach(tr => {
     tr.addEventListener("click", () => {
       state.selectedKeyId = tr.dataset.keyId;
-      renderKeys(container);
+      renderKeys(container, { refetch: false });
     });
   });
 
@@ -1112,9 +1127,10 @@ export async function renderKeys(container) {
         msg.textContent = "Change this key to " + newStatus + " status?";
         showModal("Confirm Status Change", msg, [
           { id: "confirm", label: "CONFIRM", cls: "btn-primary", handler: async () => {
-            await api("/keys/" + keyId, { method: "PUT", body: { status: newStatus } });
+            const r = await api("/keys/" + keyId, { method: "PUT", body: { status: newStatus } });
+            if (!r.ok) { showToast(r.data?.error ?? "상태를 바꾸지 못했습니다", "error"); return; }
             closeModal();
-            showToast("Status updated", "success");
+            showToast("상태를 바꿨습니다", "success");
             renderKeys(container);
           }}
         ]);
@@ -1148,10 +1164,10 @@ export async function renderKeys(container) {
   /* Event: filter selects */
   document.getElementById("key-filter-group")?.addEventListener("change", (e) => {
     state.keyFilterGroup = e.target.value;
-    renderKeys(container);
+    renderKeys(container, { refetch: false });
   });
   document.getElementById("key-filter-status")?.addEventListener("change", (e) => {
     state.keyFilterStatus = e.target.value;
-    renderKeys(container);
+    renderKeys(container, { refetch: false });
   });
 }

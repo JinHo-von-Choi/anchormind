@@ -10,7 +10,7 @@
 
 | 허용 범위 | 변수 |
 |-|-|
-| 0 이상의 정수 | CACHE_DB_TTL, CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_QUERY_TIMEOUT, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, SSE_RETRY_MS, TRUST_PROXY_HOPS |
+| 0 이상의 정수 | CACHE_DB_TTL, CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_MIN_CONNECTIONS, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_AUTH_OPEN_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, SSE_RETRY_MS, TRUST_PROXY_HOPS |
 | 0 이상의 숫자 | MCP_IDLE_REFLECT_HOURS, UPDATE_CHECK_INTERVAL_HOURS |
 | 1 이상의 정수 | DEFAULT_DAILY_LIMIT, DEFAULT_FRAGMENT_LIMIT, FRAGMENT_DEFAULT_LIMIT, EMBEDDING_CONCURRENCY, EMBEDDING_DIMENSIONS, EMBEDDING_TIMEOUT_MS, LLM_CB_FAILURE_THRESHOLD, LLM_CB_FAILURE_WINDOW_MS, LLM_TOKEN_BUDGET_WINDOW_SEC, NLI_TIMEOUT_MS, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, RATE_LIMIT_WINDOW_MS, RERANKER_TIMEOUT_MS, SESSION_TTL_MINUTES, SSE_MAX_HEARTBEAT_FAILURES |
 | 2 이상의 정수 | DB_MAX_CONNECTIONS |
@@ -18,7 +18,7 @@
 | 1 이상 65535 이하의 정수 | POSTGRES_PORT, DB_PORT, REDIS_PORT |
 | 0 이상 65535 이하의 정수 | PORT |
 | 0 이상의 정수, 그 밖은 기본값 | MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET (1000), MEMENTO_SHUTDOWN_DEADLINE_MS (60000), MEMENTO_SESSION_KEY_RECHECK_MS (30000), MEMENTO_DCR_MAX_PER_HOUR (100), MEMENTO_SCORE_UPDATE_BATCH (200, 10000을 넘으면 10000) |
-| 1 이상의 정수, 그 밖은 기본값 | MEMENTO_WM_FALLBACK_MAX_ROWS (2000), MEMENTO_ANCHOR_LIMIT_PER_KEY (1000) |
+| 1 이상의 정수, 그 밖은 기본값 | MEMENTO_WM_FALLBACK_MAX_ROWS (2000), MEMENTO_ANCHOR_LIMIT_PER_KEY (1000), MEMENTO_MODEL_THREADS (4) |
 | 100 이상 4500 이하의 정수, 그 밖은 2000 | MEMENTO_HEALTH_READY_DB_TIMEOUT_MS |
 | 100 이상 100000 이하의 정수, 그 밖은 4000 | MEMENTO_GC_MAX_DELETE_PER_CYCLE |
 | 1000 이상 600000 이하의 정수, 그 밖은 60000 | MEMENTO_GC_TIME_BUDGET_MS |
@@ -102,7 +102,7 @@
 | MEMENTO_AUTH_DISABLED | false | `true`로 설정 시 인증을 완전히 비활성화하여 모든 요청을 master 권한으로 처리. 개발·시험 전용이며 이 선언이 없으면 키 없는 기동 자체가 거부된다. `MEMENTO_ACCESS_KEY`가 비어 있을 때만 유효 |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | 사용자 요청 경로의 질의 시간 상한(ms). 0은 무제한. system·admin 유지보수 경로에는 적용하지 않는다 |
 | REQUEST_TIMEOUT_MS | 60000 | 요청 수신 상한(ms). 0은 무제한 |
-| MEMENTO_CONFIG_STRICT | false | 숫자·열거·불리언 환경 변수의 값 문제와, 처리를 지운 변수(`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`)가 남아 있는지를 기동 시 한 줄로 기록한다. 숫자가 아닌 값은 기본값으로 돌아가고, 정수가 아니거나 허용 범위 밖인 값은 그대로 쓰며 기록만 한다(`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX`, `MEMENTO_LEXICAL_TIMEOUT_MS`는 범위 밖이어도 기본값). 공백만 있는 값은 미설정과 같다. `true`면 문제가 있을 때 종료 코드 78로 멈춘다 |
+| MEMENTO_CONFIG_STRICT | false | 숫자·열거·불리언 환경 변수의 값 문제와, 처리를 지운 변수(`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`, `DB_QUERY_TIMEOUT`)가 남아 있는지를 기동 시 한 줄로 기록한다. 숫자가 아닌 값은 기본값으로 돌아가고, 정수가 아니거나 허용 범위 밖인 값은 그대로 쓰며 기록만 한다(`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX`, `MEMENTO_LEXICAL_TIMEOUT_MS`는 범위 밖이어도 기본값). 공백만 있는 값은 미설정과 같다. `true`면 문제가 있을 때 종료 코드 78로 멈춘다 |
 | MEMENTO_DB_REQUIRE_RLS | false | `true`이면 주 DB와 배치 DB의 런타임 역할과 RLS 정책을 수신 시작 전에 검사한다. 검사 실패 또는 확인 불가는 종료 코드 78이다. 역할을 분리한 다음 [행 수준 보안 적용 절차](operations/row-level-security.md)를 따른다 |
 | KEEP_ALIVE_TIMEOUT_MS | 75000 | Keep-Alive 연결 유지 시간(ms). 프록시 설정과 맞춘다 |
 | HEADERS_TIMEOUT_MS | 76000 | 요청 헤더 수신 상한(ms). KEEP_ALIVE_TIMEOUT_MS보다 크게 둔다 |
@@ -169,9 +169,10 @@
 | RERANKER_TOP_K | 15 | 재정렬 뒤 남기는 파편 수(1~100) |
 | RERANKER_MIN_SCORE | 0 | 재정렬 점수 하한(0~1). 0은 끔. 0보다 크면 재정렬 뒤 `rerankerScore`(sigmoid 점수 × 최신성 보정 0.9~1.1)가 이 값보다 낮은 후보를 결과에서 빼고 searchPath에 `RerankFilter:N`을 남긴다. 관련 없는 후보 때문에 리더가 추측하는 것을 줄인다. 리랭커가 동작할 때만 적용된다. 호출 시점에 읽는다 |
 | RERANKER_TIMEOUT_MS | 5000 | 외부 리랭커 호출 타임아웃(ms) |
-| NLI_SERVICE_URL | (없음) | 외부 NLI 서비스 URL. 미설정 시 in-process ONNX |
+| NLI_SERVICE_URL | (없음) | 외부 NLI 서비스 URL. 미설정 시 in-process ONNX. 외부 호출이 실패하면 내장 모델로 판정하고, 1분마다 `/health`를 확인해 복구되면 외부로 돌아가며 내장 모델을 내린다. 외부가 계속 안 되어도 내장 추론이 10분 동안 없으면 내장 모델을 내린다 |
 | NLI_TIMEOUT_MS | 5000 | NLI 판정 한 번의 시간 상한(ms). 외부 서비스 호출과 작업 스레드의 내장 추론에 쓴다. 넘으면 그 판정을 건너뛴다 |
 | MEMENTO_MODEL_WORKER | on | `on`이면 내장 NLI, 로컬 임베딩(`EMBEDDING_PROVIDER=transformers`), 내장 리랭커가 모델 적재와 추론을 모델마다 작업 스레드 하나에서 한다. 추론하는 동안에도 이벤트 루프가 멈추지 않는다. 시간 상한은 NLI가 `NLI_TIMEOUT_MS`, 리랭커가 `RERANKER_TIMEOUT_MS`, 임베딩이 `EMBEDDING_TIMEOUT_MS`(배치는 16건마다 그만큼 더한다)다. 스레드가 비정상 종료하면 1초부터 두 배씩(최대 60초) 쉬었다가 다시 띄우고, 그동안의 판정과 재순위화는 건너뛰고 임베딩은 실패로 돌려 다음 주기에 다시 시도한다. 모델 적재가 실패하면 다시 시도하지 않는다. `off`면 메인 스레드에서 돌린다 |
+| MEMENTO_MODEL_THREADS | 4 | 내장 모델 하나가 추론에 쓰는 onnxruntime 스레드 수. 1 이상의 정수이고, 그 밖의 값은 기본값을 쓴다. 정하지 않으면 onnxruntime이 물리 코어 수만큼 스레드를 띄워 코어가 많은 장비에서 오히려 느려진다 |
 | RERANKER_EXTERNAL_COOLDOWN_MS | 60000 | `RERANKER_EXTERNAL_FALLBACK=skip`일 때의 쿨다운 유지 시간(ms). 창 만료 후 다음 recall이 external을 1건 재시도하며, 성공 시 정상 복귀·실패 시 쿨다운 재진입 |
 | QUOTA_NEAR_LIMIT_MARGIN | 10 | `QuotaChecker.check()`가 FOR UPDATE 정밀 검사로 전환하는 잔여 할당량 임계치. `remaining`이 이 값 이하일 때만 트랜잭션 락을 획득하며, 그 이상이면 10초 TTL 캐시(getUsage) 결과로 락 없이 통과한다 |
 | MEMENTO_QUOTA_WARN_RATIO | 0.1 | 저장 뒤 남은 파편 수가 상한 × 이 값 이하이면 remember, batch_remember, reflect 응답에 `quota`와 `validation_warnings`의 `quotaNearLimit`을 싣는다. 0이면 상한에 닿았을 때만 싣는다 |
@@ -315,6 +316,7 @@ Gemini CLI 외 17개 provider로 자동 fallback 가능. 기본값에서 기존 
 |------|--------|------|
 | LLM_CB_FAILURE_THRESHOLD | 5 | `LLM_CB_FAILURE_WINDOW_MS` 안의 실패가 이 횟수에 닿으면 해당 provider를 OPEN 상태로 전환한다. 성공하면 실패 기록이 초기화된다 |
 | LLM_CB_OPEN_DURATION_MS | 60000 | OPEN 지속 시간 (ms). 경과 후 자동 CLOSE |
+| LLM_CB_AUTH_OPEN_MS | 3600000 | 인증 실패(401, 403)나 잔액 부족(402)을 받은 제공자를 실패 횟수와 관계없이 이 시간(ms) 동안 쓰지 않는다. 0이면 일반 실패와 같이 센다 |
 | LLM_CB_FAILURE_WINDOW_MS | 60000 | 실패 카운트 윈도우 (ms) |
 
 REDIS_ENABLED=true면 Redis에 상태 저장, 아니면 in-memory.
@@ -478,8 +480,8 @@ POSTGRES_* 접두어가 DB_* 접두어보다 우선한다. 두 형식을 혼용�
 | PGSSLMODE | DB 연결 암호화. 풀 설정에 `ssl` 항목이 없어 값이 없으면 평문으로 연결한다. `prefer`, `require`, `verify-ca`, `verify-full`은 모두 암호화와 서버 인증서 검증을 함께 켠다(libpq와 달리 `require`도 인증서를 검증한다). `no-verify`는 검증 없이 암호화만 하고, `disable`은 평문이다. 사설 CA는 `NODE_EXTRA_CA_CERTS`로 지정한다. `BATCH_DATABASE_URL`의 쿼리 문자열에 적은 값은 이 변수보다 우선한다 |
 | DB_MAX_CONNECTIONS | 연결 풀 최대 연결 수. 기본 20 |
 | DB_IDLE_TIMEOUT_MS | 유휴 연결 반환 대기 시간 ms. 기본 30000 |
+| DB_MIN_CONNECTIONS | 유휴 시간이 지나도 닫지 않고 남겨 두는 Primary 풀 연결 수. 요청이 뜸해도 매번 연결을 새로 맺지 않는다. DB_MAX_CONNECTIONS보다 작아야 하며, 넘으면 기본값을 쓴다. 기본 2 |
 | DB_CONN_TIMEOUT_MS | 연결 획득 타임아웃 ms. 기본 10000 |
-| DB_QUERY_TIMEOUT | 쿼리 타임아웃 ms. 기본 30000 |
 | MEMENTO_HEALTH_READY_DB_TIMEOUT_MS | `GET /health/ready`가 주 DB 응답을 기다리는 상한 ms. 기본 2000, 100 이상 4500 이하의 정수만 받고 그 밖의 값은 2000을 쓴다. 와치독 curl 상한 5초보다 짧게 둔다 |
 | MEMENTO_SHUTDOWN_DEADLINE_MS | SIGTERM/SIGINT 종료 절차 전체 상한 ms. 넘기면 종료 코드 1로 강제 종료한다. 기본 60000, 0은 상한 없음. 0 이상의 정수만 받고 음수나 정수가 아닌 값은 60000을 쓴다 |
 | DB_BACKGROUND_MAX_CONNECTIONS | 스케줄러·워커가 동시에 쓰는 Primary 풀 연결 상한. 기본 DB_MAX_CONNECTIONS의 40%(최소 1). DB_MAX_CONNECTIONS-1을 넘지 않는다. 초과 요청은 FIFO로 대기한다 |

@@ -16,7 +16,7 @@ mock.module("child_process", {
   }
 });
 
-const { runOpenCodeCLI } = await import("../../lib/opencode.js");
+const { runOpenCodeCLI } = await import("../../lib/llm/runners/opencode.js");
 
 function createProcess(stdoutText, exitCode = 0) {
   const proc = new EventEmitter();

@@ -228,3 +228,22 @@ describe("MorphemeIndex — 배치 임베딩 + multi-row INSERT", () => {
     }
   });
 });
+
+describe("MorphemeIndex — 검색 경로의 사전 미스", () => {
+  beforeEach(() => resetMocks());
+
+  test("register: background는 등록을 기다리지 않고 사전에 있는 벡터만 돌려준다", async () => {
+    let finishEmbed;
+    batchEmbedFn.mock.mockImplementation(() => new Promise(r => { finishEmbed = () => r([makeVec(9)]); }));
+    const pool = makePool([{ morpheme: "있음", embedding: JSON.stringify(makeVec(1)) }]);
+    getPrimaryPool.mock.mockImplementation(() => pool);
+
+    const result = await new MorphemeIndex().getOrRegisterEmbeddings(["있음", "없음"], { register: "background" });
+
+    assert.deepEqual(result, [makeVec(1)]);
+    assert.equal(batchEmbedFn.mock.callCount(), 1, "없는 형태소 등록은 시작된다");
+    finishEmbed();
+    await new Promise(r => setImmediate(r));
+    assert.equal(pool._insertCalls.length, 1, "등록은 백그라운드에서 끝난다");
+  });
+});

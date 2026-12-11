@@ -11,16 +11,16 @@
  * 규칙
  *   providerCalls     제공자 호출(callJson, callText)은 lib/llm/index.js, LlmProvider.js, providers/ 안에만 있다.
  *   providerImports   제공자 모듈은 lib/llm 안에서만 가져온다. registry.js는 lib/llm 밖에서 listProviderNames만 가져온다.
- *   runnerImports     raw CLI 실행 함수(run*CLI)는 provider와 기존 lib/*.js 호환 shim만 가져오거나 다시 내보낸다.
+ *   runnerImports     raw CLI 실행 함수(run*CLI)는 provider와 lib/gemini.js 호환 shim만 가져오거나 다시 내보낸다.
  *   dispatchImports   dispatchChain은 lib/llm/index.js 밖에서 가져오거나 다시 내보내지 않는다(관문 없이 체인을 부르는 길).
- *   namespaceImports  진입 모듈(lib/llm/index.js, lib/gemini.js, lib/qwen.js)과 CLI 모듈은 lib/llm 밖에서
+ *   namespaceImports  진입 모듈(lib/llm/index.js, lib/gemini.js)과 CLI 모듈은 lib/llm 밖에서
  *                     이름공간(import * as, export *)으로 가져오지 않는다.
  *   dynamicImports    진입 모듈과 CLI 모듈의 동적 import는 DYNAMIC_IMPORT_ALLOW의 파일에서만, 구조 분해로
  *                     DYNAMIC_IMPORT_NAMES의 이름만 꺼낸다.
  *   gateInDispatch    dispatchChain의 모든 callJson은 egress.prepare가 돌려준 sent.prompt, sent.options를 넘기고
  *                     prepare 호출 수가 callJson 호출 수와 같다. 관문의 prepare는 assertEgressAllowed를 부른다.
  *   gateInLlmJson     llmJson은 openEgressGate로 관문을 열고 egress.filter로 거른 체인을 dispatchChain에 egress와 넘긴다.
- *   callerContext     진입 함수(llmJson, geminiCLIJson, qwenCLIJson과 별칭)를 부르는 곳은 옵션 객체 리터럴에 egress를
+ *   callerContext     진입 함수(llmJson, geminiCLIJson과 별칭)를 부르는 곳은 옵션 객체 리터럴에 egress를
  *                     싣고, 그 파일의 단계 이름은 모두 KNOWN_STAGES에 있다.
  */
 
@@ -32,14 +32,11 @@ import { KNOWN_STAGES } from "../../lib/llm/EgressPolicy.js";
 /** LLM JSON 진입 함수와 그 모듈 */
 export const ENTRY_MODULES = Object.freeze({
   "lib/llm/index.js": "llmJson",
-  "lib/gemini.js"   : "geminiCLIJson",
-  "lib/qwen.js"     : "qwenCLIJson"
+  "lib/gemini.js"   : "geminiCLIJson"
 });
 
 /** CLI 실행 함수(run*CLI)를 내보내는 모듈 */
-export const CLI_MODULES = Object.freeze([
-  "lib/gemini.js", "lib/codex.js", "lib/qwen.js", "lib/agy.js", "lib/copilot.js", "lib/opencode.js"
-]);
+export const CLI_MODULES = Object.freeze(["lib/gemini.js"]);
 
 /** provider가 직접 의존하는 순수 CLI 실행 모듈 */
 export const RUNNER_MODULES = Object.freeze([
@@ -55,11 +52,6 @@ const WATCHED_MODULES = new Set([...Object.keys(ENTRY_MODULES), ...CLI_MODULES])
 /** 동적 import로 진입 모듈을 가져와도 되는 파일과 그 이유 */
 export const DYNAMIC_IMPORT_ALLOW = Object.freeze({
   "lib/gemini.js"                                : "llmJson, isLlmAvailable 위임 shim. 정적 import는 순환을 만든다",
-  "lib/qwen.js"                                  : "llmJson, isLlmAvailable 위임 shim. 정적 import는 순환을 만든다",
-  "lib/codex.js"                                 : "isLlmAvailable 위임 shim",
-  "lib/agy.js"                                   : "isLlmAvailable 위임 shim",
-  "lib/copilot.js"                               : "isLlmAvailable 위임 shim",
-  "lib/opencode.js"                              : "isLlmAvailable 위임 shim",
   "lib/memory/embedding/MorphemeIndex.js"        : "LLM 형태소 경로(MEMENTO_MORPHEME_TOKENIZER=llm)에서만 gemini.js를 불러온다",
   "lib/memory/embedding/SyntheticQueryGenerator.js": "remember 후처리 경로가 LLM 스택 전체를 기동 시 불러오지 않게 지연 로드한다",
   "lib/memory/consolidate/MemoryConsolidator.js" : "세션 교훈 단계(MEMENTO_SESSION_LESSONS)가 켜졌을 때만 LLM 모듈을 불러온다"

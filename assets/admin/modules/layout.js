@@ -31,74 +31,29 @@ document.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.id === "sidebar-overlay") toggleSidebar(false);
 });
 
-const NAV_ITEMS = [
-  { id: "overview", label: "개요",       icon: "dashboard" },
-  { id: "keys",     label: "API 키",     icon: "vpn_key" },
-  { id: "groups",   label: "그룹",       icon: "group" },
-  { id: "memory",   label: "메모리 운영", icon: "memory" },
-  { id: "review",   label: "검토 대기",   icon: "fact_check" },
-  { id: "conflicts", label: "모순 처리",  icon: "rule" },
-  { id: "searchLab", label: "검색 진단",  icon: "manage_search" },
-  { id: "sessions", label: "세션",       icon: "settings_input_component" },
-  { id: "logs",     label: "로그",       icon: "terminal" },
-  { id: "audit",    label: "감사 로그",   icon: "policy" },
-  { id: "adminUsers", label: "관리자 계정", icon: "admin_panel_settings" },
-  { id: "graph",    label: "지식 그래프", icon: "hub" },
-  { id: "metrics",  label: "메트릭",     icon: "monitoring" }
+const NAV_SECTIONS = [
+  { label: "개요", items: [
+    { id: "overview", label: "개요",       icon: "dashboard" },
+    { id: "metrics",  label: "메트릭",     icon: "monitoring" }
+  ] },
+  { label: "접근 관리", items: [
+    { id: "keys",       label: "API 키",     icon: "vpn_key" },
+    { id: "groups",     label: "그룹",       icon: "group" },
+    { id: "adminUsers", label: "관리자 계정", icon: "admin_panel_settings" }
+  ] },
+  { label: "메모리 운영", items: [
+    { id: "memory",    label: "메모리 운영", icon: "memory" },
+    { id: "review",    label: "검토 대기",   icon: "fact_check" },
+    { id: "conflicts", label: "모순 처리",   icon: "rule" },
+    { id: "searchLab", label: "검색 진단",   icon: "manage_search" },
+    { id: "graph",     label: "지식 그래프", icon: "hub" }
+  ] },
+  { label: "세션과 로그", items: [
+    { id: "sessions", label: "세션",     icon: "settings_input_component" },
+    { id: "logs",     label: "로그",     icon: "terminal" },
+    { id: "audit",    label: "감사 로그", icon: "policy" }
+  ] }
 ];
-
-/**
- * 미구현 뷰에 플레이스홀더 스캐폴드를 렌더링한다.
- *
- * @param {HTMLElement} container - 뷰 컨테이너 엘리먼트
- * @param {string}      viewId    - 뷰 이름 ("sessions" | "logs" 등)
- */
-export function renderScaffold(container, viewId) {
-  container.textContent = "";
-  const wrap = document.createElement("div");
-  wrap.className = "space-y-6";
-
-  const scaffolds = {
-    sessions: {
-      title: "세션 관리",
-      note:  "API 연동 대기 -- 현재 세션 수는 개요에서 확인 가능",
-      sections: ["활성 세션 목록", "세션 상세", "만료된 세션 정리"]
-    },
-    logs: {
-      title: "시스템 로그",
-      note:  "API 연동 대기 -- Winston 로그 스트림 연동 예정",
-      sections: ["로그 레벨 필터", "로그 목록", "로그 상세"]
-    }
-  };
-
-  const cfg = scaffolds[viewId] ?? { title: viewId, note: "후속 구현 예정", sections: [] };
-
-  const h = document.createElement("h2");
-  h.className = "text-2xl font-headline font-bold tracking-tight";
-  h.textContent = cfg.title;
-  wrap.appendChild(h);
-
-  const note = document.createElement("p");
-  note.className = "text-sm text-slate-400 glass-panel p-4 border-l-2 border-secondary";
-  note.textContent = cfg.note;
-  wrap.appendChild(note);
-
-  for (const label of cfg.sections) {
-    const sec = document.createElement("div");
-    sec.className = "glass-panel p-6 rounded-sm";
-    const sh = document.createElement("h3");
-    sh.className = "font-headline text-sm font-bold uppercase tracking-widest text-slate-400 mb-4";
-    sh.textContent = label;
-    sec.appendChild(sh);
-    const ph = document.createElement("div");
-    ph.className = "text-sm text-slate-600 text-center py-8 border border-dashed border-white/5";
-    ph.textContent = "-- " + label + " --";
-    sec.appendChild(ph);
-    wrap.appendChild(sec);
-  }
-
-  container.appendChild(wrap);
-}
 
 /**
  * #sidebar 엘리먼트에 사이드바 네비게이션을 렌더링한다.
@@ -128,36 +83,45 @@ export function renderSidebar() {
 
   /* Nav */
   const nav = document.createElement("nav");
-  nav.className = "flex-1 px-3 space-y-1";
+  nav.className = "flex-1 px-3 space-y-4";
+  nav.setAttribute("aria-label", "관리 메뉴");
 
-  NAV_ITEMS.forEach(n => {
-    const item = document.createElement("a");
-    item.href = "#/" + n.id;
-    const isActive = n.id === state.currentView;
+  for (const section of NAV_SECTIONS) {
+    const group = document.createElement("div");
+    group.className = "space-y-1";
+    const heading = document.createElement("div");
+    heading.className = "px-4 pb-1 text-[10px] text-slate-600 tracking-[0.15em] font-medium";
+    heading.textContent = section.label;
+    group.appendChild(heading);
 
-    if (isActive) {
-      item.className = "flex items-center gap-3 px-4 py-2.5 rounded-sm text-primary bg-primary/10 border-l-2 border-primary transition-all duration-200";
-    } else {
-      item.className = "flex items-center gap-3 px-4 py-2.5 rounded-sm text-slate-500 hover:text-slate-200 hover:bg-white/5 transition-all duration-200";
+    for (const n of section.items) {
+      const item = document.createElement("a");
+      item.href = "#/" + n.id;
+      const isActive = n.id === state.currentView;
+
+      if (isActive) {
+        item.className = "flex items-center gap-3 px-4 py-2 rounded-sm text-primary bg-primary/10 border-l-2 border-primary transition-all duration-200";
+        item.setAttribute("aria-current", "page");
+      } else {
+        item.className = "flex items-center gap-3 px-4 py-2 rounded-sm text-slate-500 hover:text-slate-200 hover:bg-white/5 transition-all duration-200";
+      }
+
+      const icon = document.createElement("span");
+      icon.className = "material-symbols-outlined text-[20px]";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = n.icon;
+      item.appendChild(icon);
+
+      const label = document.createElement("span");
+      label.className = "text-sm font-medium";
+      label.textContent = n.label;
+      item.appendChild(label);
+
+      item.addEventListener("click", (e) => { e.preventDefault(); navigate(n.id); toggleSidebar(false); });
+      group.appendChild(item);
     }
-
-    if (n.scaffold) {
-      item.style.opacity = "0.6";
-    }
-
-    const icon = document.createElement("span");
-    icon.className = "material-symbols-outlined text-[20px]";
-    icon.textContent = n.icon;
-    item.appendChild(icon);
-
-    const label = document.createElement("span");
-    label.className = "text-sm font-medium";
-    label.textContent = n.label;
-    item.appendChild(label);
-
-    item.addEventListener("click", (e) => { e.preventDefault(); navigate(n.id); toggleSidebar(false); });
-    nav.appendChild(item);
-  });
+    nav.appendChild(group);
+  }
   el.appendChild(nav);
 
   /* Bottom: Settings + Logout */
@@ -204,9 +168,13 @@ export function renderCommandBar() {
   menuBtn.addEventListener("click", () => toggleSidebar());
   left.appendChild(menuBtn);
 
+  /** 지금 로그인한 방식. 관리자 계정이면 계정 이름을 함께 보인다. */
   const envBadge = document.createElement("span");
   envBadge.className = "px-2 py-0.5 bg-primary/10 text-primary border border-primary/20 text-[10px] font-mono tracking-widest font-bold rounded-sm";
-  envBadge.textContent = "MASTER KEY";
+  envBadge.textContent = state.userSession
+    ? `ADMIN${state.currentUser?.username ? " · " + state.currentUser.username : ""}`
+    : "MASTER KEY";
+  envBadge.title = state.userSession ? "관리자 계정으로 로그인" : "마스터 키로 로그인";
   left.appendChild(envBadge);
 
   /** /stats healthFlags 실측 기반 상태 표시. stats 미로드 시 -- */

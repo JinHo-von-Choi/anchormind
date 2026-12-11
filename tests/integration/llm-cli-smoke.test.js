@@ -69,7 +69,7 @@ describe("LLM CLI Smoke — codex-cli", { skip: !ENABLED, timeout: 240_000 }, ()
   });
 
   it("_rawIsCodexCLIAvailable이 true를 반환한다", async () => {
-    const { _rawIsCodexCLIAvailable } = await import("../../lib/codex.js");
+    const { _rawIsCodexCLIAvailable } = await import("../../lib/llm/runners/codex.js");
     const available                   = await _rawIsCodexCLIAvailable();
     assert.equal(available, true, "codex 바이너리가 PATH에 없음 — `which codex` 확인 필요");
   });
@@ -97,7 +97,7 @@ describe("LLM CLI Smoke — copilot-cli", { skip: !ENABLED, timeout: 240_000 }, 
   });
 
   it("_rawIsCopilotCLIAvailable이 true를 반환한다", async () => {
-    const { _rawIsCopilotCLIAvailable } = await import("../../lib/copilot.js");
+    const { _rawIsCopilotCLIAvailable } = await import("../../lib/llm/runners/copilot.js");
     const available                     = await _rawIsCopilotCLIAvailable();
     assert.equal(available, true, "copilot 바이너리가 PATH에 없음 — `which copilot` 확인 필요");
   });

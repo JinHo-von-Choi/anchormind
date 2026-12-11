@@ -87,7 +87,6 @@ export const MEMORY_CONFIG = {
     decision  : 90,
     error     : 45,
     preference: 120,
-    relation  : 90,    // 미사용: fragment_links 테이블이 관계를 담당. 향후 제거 후보
     default   : 60
   },
   /** Reciprocal Rank Fusion 검색 설정 */

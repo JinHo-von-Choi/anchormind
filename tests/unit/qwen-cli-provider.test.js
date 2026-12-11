@@ -1,7 +1,7 @@
 /**
  * Unit tests: QwenCliProvider
  *
- * 실제 qwen 바이너리 호출 0건 — lib/qwen.js를 mock.module로 차단한다.
+ * 실제 qwen 바이너리 호출 0건 — lib/llm/runners/qwen.js를 mock.module로 차단한다.
  */
 
 import { after, beforeEach, describe, it, mock } from "node:test";

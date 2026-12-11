@@ -16,7 +16,7 @@ mock.module("../../lib/tools/db.js", {
     withTransaction     : async (_pool, fn) => fn({ query: async () => ({ rows: [] }) })
   }
 });
-mock.module("../../lib/redis.js", { namedExports: { redisClient: { status: "stub" }, popFromQueue: async () => null, getQueueLength: async () => 0 } });
+mock.module("../../lib/redis.js", { namedExports: { redisClient: { status: "stub" }, popFromQueue: async () => null, pushToQueue: async () => true, getQueueLength: async () => 0 } });
 mock.module("../../lib/logger.js", { namedExports: { logDebug: mock.fn(), logInfo: mock.fn(), logWarn: mock.fn(), logError: mock.fn() } });
 
 const { MemoryLinker }        = await import("../../lib/memory/processors/MemoryLinker.js");

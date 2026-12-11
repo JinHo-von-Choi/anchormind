@@ -1,0 +1,17 @@
+AnchorMind (memento-mcp)
+
+This product bundles the following third-party fonts in assets/admin/fonts/.
+
+JetBrains Mono (assets/admin/fonts/jetbrains-mono.woff2)
+  Copyright 2020 The JetBrains Mono Project Authors
+  https://github.com/JetBrains/JetBrainsMono
+  Licensed under the SIL Open Font License, Version 1.1.
+  See assets/admin/fonts/OFL-JetBrainsMono.txt.
+  The bundled file is a subset of the original font.
+
+Material Symbols Outlined (assets/admin/fonts/material-symbols-outlined.woff2)
+  Copyright Google LLC
+  https://github.com/google/material-design-icons
+  Licensed under the Apache License, Version 2.0.
+  See assets/admin/fonts/LICENSE-MaterialSymbols.txt.
+  The bundled file is a subset of the original font, fixed to one style.

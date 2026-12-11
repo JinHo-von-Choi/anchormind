@@ -10,7 +10,7 @@ Values accepted by numeric, enumerated and boolean environment variables. Handli
 
 | Allowed range | Variables |
 |-|-|
-| Integer, 0 or more | CACHE_DB_TTL, CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_QUERY_TIMEOUT, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, SSE_RETRY_MS, TRUST_PROXY_HOPS |
+| Integer, 0 or more | CACHE_DB_TTL, CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_MIN_CONNECTIONS, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_AUTH_OPEN_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, SSE_RETRY_MS, TRUST_PROXY_HOPS |
 | Number, 0 or more | MCP_IDLE_REFLECT_HOURS, UPDATE_CHECK_INTERVAL_HOURS |
 | Integer, 1 or more | DEFAULT_DAILY_LIMIT, DEFAULT_FRAGMENT_LIMIT, FRAGMENT_DEFAULT_LIMIT, EMBEDDING_CONCURRENCY, EMBEDDING_DIMENSIONS, EMBEDDING_TIMEOUT_MS, LLM_CB_FAILURE_THRESHOLD, LLM_CB_FAILURE_WINDOW_MS, LLM_TOKEN_BUDGET_WINDOW_SEC, NLI_TIMEOUT_MS, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, RATE_LIMIT_WINDOW_MS, RERANKER_TIMEOUT_MS, SESSION_TTL_MINUTES, SSE_MAX_HEARTBEAT_FAILURES |
 | Integer, 2 or more | DB_MAX_CONNECTIONS |
@@ -18,7 +18,7 @@ Values accepted by numeric, enumerated and boolean environment variables. Handli
 | Integer, 1 to 65535 | POSTGRES_PORT, DB_PORT, REDIS_PORT |
 | Integer, 0 to 65535 | PORT |
 | Integer, 0 or more, anything else uses the default | MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET (1000), MEMENTO_SHUTDOWN_DEADLINE_MS (60000), MEMENTO_SESSION_KEY_RECHECK_MS (30000), MEMENTO_DCR_MAX_PER_HOUR (100), MEMENTO_SCORE_UPDATE_BATCH (200, values above 10000 are capped at 10000) |
-| Integer of at least 1, otherwise the default | MEMENTO_WM_FALLBACK_MAX_ROWS (2000), MEMENTO_ANCHOR_LIMIT_PER_KEY (1000) |
+| Integer of at least 1, otherwise the default | MEMENTO_WM_FALLBACK_MAX_ROWS (2000), MEMENTO_ANCHOR_LIMIT_PER_KEY (1000), MEMENTO_MODEL_THREADS (4) |
 | Integer, 100 to 4500, anything else uses 2000 | MEMENTO_HEALTH_READY_DB_TIMEOUT_MS |
 | Integer, 100 to 100000, anything else uses 4000 | MEMENTO_GC_MAX_DELETE_PER_CYCLE |
 | Integer, 1000 to 600000, anything else uses 60000 | MEMENTO_GC_TIME_BUDGET_MS |
@@ -102,7 +102,7 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_AUTH_DISABLED | false | When `true`, completely disables authentication and processes all requests with master privileges. Development/testing only. Only effective when `MEMENTO_ACCESS_KEY` is unset |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | Query time limit (ms) for user request paths. 0 means unlimited. Not applied to system and admin maintenance paths |
 | REQUEST_TIMEOUT_MS | 60000 | Request receive limit (ms). 0 means unlimited |
-| MEMENTO_CONFIG_STRICT | false | Reports problems in numeric, enumerated and boolean environment variables, and variables that are no longer read (`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`), as one startup log line. A non-numeric value falls back to the default; a non-integer or out-of-range value is used as given and only reported (`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX` and `MEMENTO_LEXICAL_TIMEOUT_MS` fall back to the default when out of range). A whitespace-only value counts as unset. When `true`, startup stops with exit code 78 if any problem is found |
+| MEMENTO_CONFIG_STRICT | false | Reports problems in numeric, enumerated and boolean environment variables, and variables that are no longer read (`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`, `DB_QUERY_TIMEOUT`), as one startup log line. A non-numeric value falls back to the default; a non-integer or out-of-range value is used as given and only reported (`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX` and `MEMENTO_LEXICAL_TIMEOUT_MS` fall back to the default when out of range). A whitespace-only value counts as unset. When `true`, startup stops with exit code 78 if any problem is found |
 | MEMENTO_DB_REQUIRE_RLS | false | When `true`, checks the primary and batch database roles and their effective row security before accepting requests. A failed or unverifiable preflight exits with code 78. See the [row-level security procedure](operations/row-level-security.md) after separating roles |
 | KEEP_ALIVE_TIMEOUT_MS | 75000 | Keep-Alive connection lifetime (ms). Match the proxy setting |
 | HEADERS_TIMEOUT_MS | 76000 | Request header receive limit (ms). Keep it larger than KEEP_ALIVE_TIMEOUT_MS |
@@ -169,9 +169,10 @@ The kind is determined automatically from the code and must match the registry.
 | RERANKER_TOP_K | 15 | Number of fragments kept after reranking (1-100) |
 | RERANKER_MIN_SCORE | 0 | Reranker score floor (0-1). 0 is off. Above 0, candidates whose `rerankerScore` (sigmoid score × recency factor 0.9-1.1) is below this value are dropped after reranking, and searchPath records `RerankFilter:N`. Reduces guessing driven by unrelated candidates. Applies only while the reranker runs. Read at call time |
 | RERANKER_TIMEOUT_MS | 5000 | External reranker call timeout (ms) |
-| NLI_SERVICE_URL | (none) | External NLI service URL. When unset, the in-process ONNX model is used |
+| NLI_SERVICE_URL | (none) | External NLI service URL. When unset, the in-process ONNX model is used. If an external call fails, the built-in model judges instead; `/health` is checked every minute, and on recovery judgments go back to the external service and the built-in model is unloaded. If the external service stays down, the built-in model is still unloaded after 10 minutes without built-in inference |
 | NLI_TIMEOUT_MS | 5000 | Time limit (ms) for one NLI judgment, used for the external service call and for built-in inference on the worker thread. Past it the judgment is skipped |
 | MEMENTO_MODEL_WORKER | on | With `on`, built-in NLI, local embedding (`EMBEDDING_PROVIDER=transformers`) and the built-in reranker load their model and run inference on one worker thread per model, so the event loop keeps running during inference. Time limits are `NLI_TIMEOUT_MS` for NLI, `RERANKER_TIMEOUT_MS` for the reranker and `EMBEDDING_TIMEOUT_MS` for embedding (batches add that much per 16 texts). If a thread exits abnormally it is restarted after a pause that starts at 1 s and doubles up to 60 s; meanwhile judgments and reranking are skipped and embedding fails so the next cycle retries. A failed model load is not retried. With `off`, inference runs on the main thread |
+| MEMENTO_MODEL_THREADS | 4 | onnxruntime threads one built-in model uses for inference. Integer of at least 1; other values use the default. Unset, onnxruntime starts one thread per physical core, which is slower on machines with many cores |
 | RERANKER_EXTERNAL_COOLDOWN_MS | 60000 | Cooldown duration (ms) when `RERANKER_EXTERNAL_FALLBACK=skip`. After the window expires, the next recall retries the external call once; success resumes normal operation, failure re-enters cooldown |
 | QUOTA_NEAR_LIMIT_MARGIN | 10 | Remaining-quota threshold at which `QuotaChecker.check()` switches to the precise FOR UPDATE check. The transaction lock is only acquired when `remaining` is at or below this value; above it, the check passes using the 10-second TTL cache (getUsage) without locking |
 | MEMENTO_QUOTA_WARN_RATIO | 0.1 | When the fragments left after a write are at or below limit × this value, remember, batch_remember and reflect responses carry `quota` and `quotaNearLimit` in `validation_warnings`. 0 reports only when the limit is reached |
@@ -320,6 +321,7 @@ Automatic fallback to 17 providers beyond Gemini CLI. Existing behavior is fully
 |----------|---------|-------------|
 | LLM_CB_FAILURE_THRESHOLD | 5 | The provider moves to OPEN state when failures within `LLM_CB_FAILURE_WINDOW_MS` reach this count. A success clears the failure record |
 | LLM_CB_OPEN_DURATION_MS | 60000 | OPEN state duration (ms). Automatically transitions to CLOSED after this interval |
+| LLM_CB_AUTH_OPEN_MS | 3600000 | After an authentication failure (401, 403) or insufficient balance (402), the provider is skipped for this many ms regardless of the failure count. 0 counts these like any other failure |
 | LLM_CB_FAILURE_WINDOW_MS | 60000 | Failure count window (ms) |
 
 When REDIS_ENABLED=true, state is stored in Redis; otherwise in-memory.
@@ -483,8 +485,8 @@ POSTGRES_* prefixes take precedence over DB_* prefixes. Both formats can be mixe
 | PGSSLMODE | Encryption of the database connection. The pool config has no `ssl` entry, so the connection is plaintext when this is unset. `prefer`, `require`, `verify-ca` and `verify-full` all turn on encryption together with server certificate verification (unlike libpq, `require` also verifies the certificate). `no-verify` encrypts without verification and `disable` is plaintext. Point `NODE_EXTRA_CA_CERTS` at a private CA. A value in the `BATCH_DATABASE_URL` query string takes precedence over this variable |
 | DB_MAX_CONNECTIONS | Connection pool max connections. Default 20 |
 | DB_IDLE_TIMEOUT_MS | Idle connection return timeout ms. Default 30000 |
+| DB_MIN_CONNECTIONS | Primary pool connections kept open past the idle timeout, so sparse requests do not open a new connection each time. Must be smaller than DB_MAX_CONNECTIONS; larger values fall back to the default. Default 2 |
 | DB_CONN_TIMEOUT_MS | Connection acquisition timeout ms. Default 10000 |
-| DB_QUERY_TIMEOUT | Query timeout ms. Default 30000 |
 | MEMENTO_HEALTH_READY_DB_TIMEOUT_MS | How long `GET /health/ready` waits for the primary DB, in ms. Default 2000, only integers from 100 to 4500 are accepted and any other value uses 2000. Keep it below the 5 second watchdog curl limit |
 | MEMENTO_SHUTDOWN_DEADLINE_MS | Upper bound for the whole SIGTERM/SIGINT shutdown sequence, in ms. Forces exit code 1 when exceeded. Default 60000, 0 means no limit. Only integers of 0 or more are accepted; a negative or non-integer value uses 60000 |
 | DB_BACKGROUND_MAX_CONNECTIONS | Primary pool connections that schedulers and workers may hold at once. Default 40% of DB_MAX_CONNECTIONS (min 1). Capped at DB_MAX_CONNECTIONS-1. Excess acquisitions wait in FIFO order |

@@ -134,6 +134,9 @@ server.js  (HTTP server)
             |   +-- MorphemeIndex.js      Morpheme-based L3 fallback index
             |   +-- embedding.js  Embedding generation (OpenAI-compatible API or local transformers).
             |   +-- LocalTransformersEmbedder.js  Local transformers embedder
+            |   +-- ModelWorker.js        Worker-thread runner for built-in models (NLI, local embeddings, reranking). With MEMENTO_MODEL_WORKER=on (default), loading and inference run in model-worker-thread.js
+            |   +-- model-worker-thread.js  Worker thread body. Loads the model, runs inference, and returns only number arrays and labels
+            |   +-- model-cache-dir.js    Model cache path rule shared by the main thread and worker threads
             |   +-- transformers-runtime.js  Loads @huggingface/transformers (optional install) and sets the model cache path (MEMENTO_MODEL_CACHE_DIR)
             |   +-- porter-stemmer.js  English Porter stemmer
             |   +-- MorphemeTokenizer.js  Local CPU morpheme analyzer. Splits Unicode script runs then routes per language: Korean garu-ko (filterHangulMorphemes strips particles/endings/single-syllable tokens), English Porter stemmer (porter-stemmer.js), Chinese @node-rs/jieba, Japanese kuromoji (skipped when enableKuromoji=false). MorphemeIndex.tokenize() delegates to it, replacing the LLM subprocess on the default path (MEMENTO_MORPHEME_TOKENIZER=local). Benchmark: 1.06ms/call, resident RSS +28.9MB.
@@ -1379,6 +1382,7 @@ ModeRegistry.resolve(mode)
 - Activated via `EMBEDDING_PROVIDER=transformers` environment variable
 - Default model: `Xenova/multilingual-e5-small` (384 dimensions, Q8 quantized, ~60MB)
 - Alternative model: `Xenova/bge-m3` (1024 dimensions, ~280MB, multilingual high-precision)
+- With `MEMENTO_MODEL_WORKER=on` (default), model loading and inference run in a `ModelWorker` thread. One inference call is limited to `EMBEDDING_TIMEOUT_MS`, and batches get that much more per 16 texts. The `init()` and pipeline notes below describe `off`, where the model runs on the main thread
 - `init()`: overlapping calls while a pipeline load is in flight share the same `_initPromise`, preventing duplicate loads. Once loaded, `_pipeline` is cached and later calls return immediately
 - `_enqueue(job)`: because the ONNX pipeline is a single instance, `embed`/`embedBatch` inference requests are serialized into a FIFO chain. A failing job does not break the chain; the caller still receives the original result
 - `embedBatch(texts)`: passes an array of inputs to the pipeline in a single inference call. Uses `tolist()` when the output supports it, otherwise falls back to `_chunkFlat`, which evenly slices the flat array by text count
@@ -1390,7 +1394,7 @@ EMBEDDING_PROVIDER=transformers
     |
     v
 LocalTransformersEmbedder.embed(text) / embedBatch(texts)
-    +-- init() -- pipeline('feature-extraction', modelId, {dtype:'q8'}) singleton cache, in-flight call dedup
+    +-- init() -- MEMENTO_MODEL_WORKER=on: wait for the ModelWorker thread to load / off: pipeline('feature-extraction', modelId, {dtype:'q8'}) singleton cache, in-flight call dedup
     +-- _enqueue(job) -- FIFO serialization queue
     +-- mean pooling + normalize (single) / single-call batch inference + tolist fallback (batch)
     +-- L2 normalize -> number[] / number[][] conversion

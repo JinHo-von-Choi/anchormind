@@ -879,7 +879,7 @@ export async function dispatchChain(chain, prompt, options = {}, deps = {})
 
 체인은 provider 설정 배열이며, 첫 번째 provider부터 순서대로 시도하여 성공 시 결과를 반환한다. 실패(429, semaphore timeout, 오류) 시 다음 fallback provider로 이동한다.
 
-CLI 경계는 세 층이다. `lib/llm/providers/*CliProvider.js`는 provider 계약을 구현하고, `lib/llm/runners/*.js`는 바이너리 확인과 프로세스 실행만 담당한다. 기존 `lib/agy.js`, `lib/codex.js`, `lib/copilot.js`, `lib/gemini.js`, `lib/opencode.js`, `lib/qwen.js`는 공개 import 호환 shim으로 유지한다. provider는 raw runner만 정적으로 import하고 shim의 체인 가용성 함수만 dispatcher를 지연 import한다. 구조 시험은 runner를 provider와 shim 외부에서 호출하는 경로와 모든 정적·동적 import 순환을 거부한다.
+CLI 경계는 세 층이다. `lib/llm/providers/*CliProvider.js`는 provider 계약을 구현하고, `lib/llm/runners/*.js`는 바이너리 확인과 프로세스 실행만 담당한다. `lib/gemini.js`는 형태소 분석의 LLM 경로가 쓰는 진입 모듈로 남아 있다. provider는 raw runner만 정적으로 import하고 `lib/gemini.js`의 체인 가용성 함수만 dispatcher를 지연 import한다. 구조 시험은 runner를 provider와 `lib/gemini.js` 밖에서 호출하는 경로와 모든 정적·동적 import 순환을 거부한다.
 
 **동시성 제어:** `getSemaphore(chainKey, limit, waitMs)`로 provider별 독립 semaphore를 획득한다. chainKey는 `provider|baseUrl|model|apiKeyHash` 조합. `LLM_CONCURRENCY_WAIT_MS`(기본 30000ms) 초과 시 해당 provider 실패 처리. chain deadline은 `deps.startedAt`과 `LLM_CHAIN_TIMEOUT_MS`로 계산하며, 잔여 시간이 0 이하이면 즉시 chain 종료.
 

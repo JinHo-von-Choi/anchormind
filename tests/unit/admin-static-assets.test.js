@@ -11,7 +11,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { handleAdminStatic } from "../../lib/admin/admin-routes.js";
+import { handleAdminStatic, pickEncoding } from "../../lib/admin/admin-routes.js";
+import zlib from "node:zlib";
 import { ACCESS_KEY } from "../../lib/config.js";
 
 const TEST_KEY = ACCESS_KEY || "test-fallback-key";
@@ -94,5 +95,44 @@ describe("handleAdminStatic", () => {
       done();
     });
     handleAdminStatic(req, res);
+  });
+});
+
+describe("관리 콘솔 자산 압축", () => {
+  const serve = (urlPath, headers) => new Promise((resolve) => {
+    handleAdminStatic({ method: "GET", url: urlPath, headers }, mockRes(resolve));
+  });
+
+  it("Accept-Encoding에서 br을 먼저 고르고 q=0으로 거절한 형식은 고르지 않는다", () => {
+    assert.equal(pickEncoding("gzip, deflate, br"), "br");
+    assert.equal(pickEncoding("br;q=0, gzip"), "gzip");
+    assert.equal(pickEncoding("*"), "br");
+    assert.equal(pickEncoding("*;q=0"), null);
+    assert.equal(pickEncoding("identity"), null);
+    assert.equal(pickEncoding(undefined), null);
+  });
+
+  it("br을 받는 브라우저에는 압축본을 보내고, 풀면 원본과 같다", async () => {
+    const plain = await serve("/v1/internal/model/nothing/assets/admin.css", {});
+    const br    = await serve("/v1/internal/model/nothing/assets/admin.css", { "accept-encoding": "gzip, br" });
+    assert.equal(plain._headers["content-encoding"], undefined);
+    assert.equal(br._headers["content-encoding"], "br");
+    assert.match(br._headers.vary, /Accept-Encoding/);
+    assert.notEqual(br._headers.etag, plain._headers.etag);
+    assert.ok(br._body.length < plain._body.length);
+    assert.deepEqual(zlib.brotliDecompressSync(br._body), plain._body);
+  });
+
+  it("압축본의 ETag로 다시 물으면 304를 준다", async () => {
+    const first  = await serve("/v1/internal/model/nothing/assets/admin.css", { "accept-encoding": "gzip" });
+    const second = await serve("/v1/internal/model/nothing/assets/admin.css", { "accept-encoding": "gzip", "if-none-match": first._headers.etag });
+    assert.equal(second.statusCode, 304);
+  });
+
+  it("글꼴 파일은 font/woff2로 압축 없이 보낸다", async () => {
+    const res = await serve("/v1/internal/model/nothing/assets/fonts/material-symbols-outlined.woff2", { "accept-encoding": "br" });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res._headers["content-type"], "font/woff2");
+    assert.equal(res._headers["content-encoding"], undefined);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildAgyArgs } from "../../lib/agy.js";
+import { buildAgyArgs } from "../../lib/llm/runners/agy.js";
 
 describe("buildAgyArgs", () => {
   it("print-only, plan, sandbox flags와 model을 항상 포함한다", () => {

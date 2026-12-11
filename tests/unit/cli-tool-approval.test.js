@@ -24,8 +24,8 @@ mock.module("child_process", {
 });
 
 const { runGeminiCLI }                          = await import("../../lib/gemini.js");
-const { runCopilotCLI }                         = await import("../../lib/copilot.js");
-const { runOpenCodeCLI }                        = await import("../../lib/opencode.js");
+const { runCopilotCLI }                         = await import("../../lib/llm/runners/copilot.js");
+const { runOpenCodeCLI }                        = await import("../../lib/llm/runners/opencode.js");
 const { cliToolApprovalMode, cliWorkDir, cleanupCliWorkDir } = await import("../../lib/llm/util/cli-approval.js");
 
 const DENY_FLAGS = ["--deny-tool=shell", "--deny-tool=write", "--deny-tool=url", "--disable-builtin-mcps", "--no-custom-instructions"];

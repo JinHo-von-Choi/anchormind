@@ -180,7 +180,16 @@ export function renderFragmentList(fragments) {
   queryBox.appendChild(queryTop);
   const queryText = document.createElement("div");
   queryText.className = "text-sm font-mono text-on-surface py-2 border-b border-white/5";
-  queryText.textContent = state.memoryFilter.topic || state.memoryFilter.type || "*";
+  /** 지금 걸린 조건을 모두 보인다. 아무 조건도 없으면 * */
+  const f0 = state.memoryFilter;
+  const conditions = [
+    f0.q        && `"${f0.q}"`,
+    f0.topic    && `topic:${f0.topic}`,
+    f0.type     && `type:${f0.type}`,
+    f0.key_id   && `key:${f0.key_id}`,
+    f0.group_id && `group:${f0.group_id}`
+  ].filter(Boolean);
+  queryText.textContent = conditions.length ? conditions.join(" · ") : "*";
   queryBox.appendChild(queryText);
   panel.appendChild(queryBox);
 
@@ -217,7 +226,7 @@ export function renderFragmentList(fragments) {
     const scoreDiv = document.createElement("div");
     const scoreLbl = document.createElement("div");
     scoreLbl.className = "text-[9px] text-slate-500 font-mono";
-    scoreLbl.textContent = "UTILITY_SCORE";
+    scoreLbl.textContent = "IMPORTANCE";
     scoreDiv.appendChild(scoreLbl);
     const scoreVal = document.createElement("div");
     scoreVal.className = "text-xs font-mono text-tertiary";
@@ -1097,12 +1106,6 @@ export async function renderMemory(container) {
   bottomGrid.appendChild(bottomCol);
   container.appendChild(bottomGrid);
 
-  const params = new URLSearchParams();
-  if (state.memoryFilter.q)        params.set("q",        state.memoryFilter.q);
-  if (state.memoryFilter.topic)    params.set("topic",    state.memoryFilter.topic);
-  if (state.memoryFilter.type)     params.set("type",     state.memoryFilter.type);
-  if (state.memoryFilter.key_id)   params.set("key_id",   state.memoryFilter.key_id);
-  if (state.memoryFilter.group_id) params.set("group_id", state.memoryFilter.group_id);
   const paginationSlot = document.createElement("div");
   let pageRequest;
   const refreshPage = async () => {
@@ -1110,14 +1113,18 @@ export async function renderMemory(container) {
     pageRequest = new AbortController();
     const signal = AbortSignal.any([pageRequest.signal, ctx.signal]);
     syncRoute();
-    const result = await fetchMemoryPage(new URLSearchParams(params), signal);
+    const result = await fetchMemoryPage(memoryQueryParams(), signal);
     if (signal.aborted || !ctx.isCurrent()) return;
     const active = document.activeElement;
     const control = active && paginationSlot.contains(active) ? active.dataset.paginationControl : null;
-    applyMemoryPage(result);
     centerCol.textContent = "";
-    if (!result.ok) centerCol.appendChild(slotError(`파편 조회 실패 (${result.status || result.error})`));
-    centerCol.appendChild(renderFragmentList(state.fragments));
+    /** 실패하면 목록과 다음 페이지 커서를 그대로 두고 오류만 보여 준다. "결과 없음"과 섞이지 않게 목록은 그리지 않는다. */
+    if (result.ok) {
+      applyMemoryPage(result);
+      centerCol.appendChild(renderFragmentList(state.fragments));
+    } else {
+      centerCol.appendChild(slotError(`파편 조회 실패 (${result.status || result.error})`));
+    }
     centerCol.appendChild(paginationSlot);
     paginationSlot.replaceChildren(renderPagination());
     if (control) restorePaginationFocus(paginationSlot, control);
@@ -1132,7 +1139,7 @@ export async function renderMemory(container) {
     if (!ctx.isCurrent()) return;
     if (result.ok) state.groups = result.data ?? [];
     filterSlot.appendChild(renderMemoryFilters());
-    wireMemoryFilters(container);
+    wireMemoryFilters(container, refreshPage);
   })();
 
   const loadAnalytics = (async () => {
@@ -1165,8 +1172,22 @@ function restorePaginationFocus(slot, control) {
   (same ?? current ?? enabled[0])?.focus();
 }
 
-/** 필터, 내보내기, 가져오기 이벤트를 연결한다. */
-function wireMemoryFilters(container) {
+/** 지금 걸린 검색 조건을 파편 목록 요청의 질의 문자열로 만든다. */
+function memoryQueryParams() {
+  const params = new URLSearchParams();
+  for (const name of ["q", "topic", "type", "key_id", "group_id"]) {
+    if (state.memoryFilter[name]) params.set(name, state.memoryFilter[name]);
+  }
+  return params;
+}
+
+/**
+ * 필터, 내보내기, 가져오기 이벤트를 연결한다. 검색은 목록 영역만 다시 받는다.
+ *
+ * @param {HTMLElement} container
+ * @param {Function} refreshPage - 목록 영역을 다시 받는 함수
+ */
+function wireMemoryFilters(container, refreshPage) {
   /* Event: search (버튼 + 입력 Enter 공용) */
   const readFilterInputs = () => {
     state.memoryFilter.q        = document.getElementById("filter-q")?.value ?? "";
@@ -1179,7 +1200,9 @@ function wireMemoryFilters(container) {
     readFilterInputs();
     state.memoryPage         = 1;
     state.selectedFragmentId = null;
-    renderMemory(container);
+    closeFragmentInspector();
+    resetMemoryCursors();
+    refreshPage();
   };
   document.getElementById("filter-search")?.addEventListener("click", applyFilters);
   ["filter-q", "filter-topic", "filter-key-id"].forEach(id => {

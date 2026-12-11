@@ -83,7 +83,7 @@ describe("renderFragmentList", () => {
     assert.ok(queryBox, "query box 존재");
   });
 
-  test("fragment item에 ID badge + UTILITY_SCORE + ACCESS", () => {
+  test("fragment item에 ID badge + IMPORTANCE + ACCESS", () => {
     const frags = [{ id: "f1", topic: "arch", type: "decision", content: "content", importance: 0.9, access_count: 5, created_at: "2024-06-01" }];
     state.selectedFragment = null;
     const panel = renderFragmentList(frags);
@@ -94,7 +94,7 @@ describe("renderFragmentList", () => {
     function walk(n) { all.push(n); (n.children ?? []).forEach(walk); }
     walk(item);
     assert.ok(all.some(n => (n.textContent ?? "").includes("#MEM_")), "ID badge");
-    assert.ok(all.some(n => (n.textContent ?? "").includes("UTILITY_SCORE")), "UTILITY_SCORE label");
+    assert.ok(all.some(n => (n.textContent ?? "").includes("IMPORTANCE")), "IMPORTANCE label");
     assert.ok(all.some(n => (n.textContent ?? "").includes("ACCESS")), "ACCESS label");
   });
 });

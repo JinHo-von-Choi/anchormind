@@ -637,8 +637,9 @@ export async function renderGroups(container) {
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const keyId = btn.dataset.removeMember;
-      await api("/groups/" + state.selectedGroupId + "/members/" + keyId, { method: "DELETE" });
-      showToast("Member removed", "success");
+      const r = await api("/groups/" + state.selectedGroupId + "/members/" + keyId, { method: "DELETE" });
+      if (!r.ok) { showToast(r.data?.error ?? "멤버를 빼지 못했습니다", "error"); return; }
+      showToast("멤버를 뺐습니다", "success");
       renderGroups(container);
     });
   });

@@ -54,15 +54,15 @@ describe("변이마다 규칙이 잡는다", () => {
     ["CLI 실행 함수 직접 호출(gemini)", "runnerImports",
       { [LEAK]: `import { runGeminiCLI } from "../../gemini.js";\nexport const f = (t) => runGeminiCLI("", t);\n` }],
     ["CLI 실행 함수 직접 호출(codex, 별칭)", "runnerImports",
-      { [LEAK]: `import { runCodexCLI as go } from "../../codex.js";\nexport const f = (t) => go("", t);\n` }],
+      { [LEAK]: `import { runCodexCLI as go } from "../../llm/runners/codex.js";\nexport const f = (t) => go("", t);\n` }],
     ["CLI 실행 함수 직접 호출(qwen, agy, copilot, opencode)", "runnerImports",
       { [LEAK]: [
-        `import { runQwenCLI } from "../../qwen.js";`, `import { runAgyCLI } from "../../agy.js";`,
-        `import { runCopilotCLI } from "../../copilot.js";`, `import { runOpenCodeCLI } from "../../opencode.js";`,
+        `import { runQwenCLI } from "../../llm/runners/qwen.js";`, `import { runAgyCLI } from "../../llm/runners/agy.js";`,
+        `import { runCopilotCLI } from "../../llm/runners/copilot.js";`, `import { runOpenCodeCLI } from "../../llm/runners/opencode.js";`,
         `export const f = (t) => [runQwenCLI("", t), runAgyCLI("", t), runCopilotCLI(t), runOpenCodeCLI(t)];`
       ].join("\n") }],
     ["CLI 실행 함수 다시 내보내기", "runnerImports",
-      { [LEAK]: `export { runCodexCLI } from "../../codex.js";\n` }],
+      { [LEAK]: `export { runCodexCLI } from "../../llm/runners/codex.js";\n` }],
     ["raw runner 직접 호출", "runnerImports",
       { [LEAK]: `import { runCodexCLI } from "../../llm/runners/codex.js";\nexport const f = (t) => runCodexCLI("", t);\n` }],
     ["진입 모듈 이름공간 import", "namespaceImports",
@@ -76,7 +76,7 @@ describe("변이마다 규칙이 잡는다", () => {
     ["허용 목록 밖의 동적 import(구조 분해)", "dynamicImports",
       { [LEAK]: `export async function f(t) {\n  const { llmJson } = await import("../../llm/index.js");\n  return llmJson(t, { egress: { stage: "split" } });\n}\n` }],
     ["허용 목록 밖의 템플릿 문자열 동적 import", "dynamicImports",
-      { [LEAK]: "export async function f(t) {\n  const m = await import(`../../codex.js`);\n  return m.runCodexCLI(\"\", t);\n}\n" }],
+      { [LEAK]: "export async function f(t) {\n  const m = await import(`../../gemini.js`);\n  return m.runGeminiCLI(\"\", t);\n}\n" }],
     ["허용 파일의 동적 import를 이름공간으로 바꿈", "dynamicImports",
       { "lib/memory/embedding/MorphemeIndex.js": replaceOnce(
         `const { geminiCLIJson, isGeminiCLIAvailable } = await import("../../gemini.js");`,

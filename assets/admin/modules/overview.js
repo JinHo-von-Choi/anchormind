@@ -101,9 +101,12 @@ export function renderHealthPanel(stats) {
   const rtDot = document.createElement("div");
   rtDot.className = "w-1.5 h-1.5 rounded-full bg-tertiary pulsing-glow";
   rtWrap.appendChild(rtDot);
+  /** 이 수치를 받은 시각. 자동 갱신이 멈추면 시각도 멈춘다. */
   const rtLabel = document.createElement("span");
   rtLabel.className = "text-[9px] font-mono text-slate-400 uppercase tracking-widest";
-  rtLabel.textContent = "REALTIME";
+  rtLabel.textContent = state.lastUpdated
+    ? "AS OF " + new Date(state.lastUpdated).toLocaleTimeString("ko-KR", { hour12: false })
+    : "AS OF --";
   rtWrap.appendChild(rtLabel);
   header.appendChild(rtWrap);
   panel.appendChild(header);
@@ -125,8 +128,7 @@ export function renderHealthPanel(stats) {
   [
     { label: "CPU LOAD",      pct: sys.cpu ?? 0 },
     { label: "MEMORY UTIL",   pct: sys.memory ?? 0 },
-    { label: "DISK I/O",      pct: sys.disk ?? 0 },
-    { label: "QUEUE BACKLOG", pct: 0 }
+    { label: "DISK USAGE",    pct: sys.disk ?? 0 }
   ].forEach(b => {
     const meter = document.createElement("div");
     meter.className = "space-y-2";
@@ -694,7 +696,7 @@ export async function renderOverview(container) {
     if (!ctx.isCurrent()) return;
     if (!res.ok) {
       if (!statsShown) fillSlot(kpiSlot, slotError(`통계 조회 실패 (${res.status || res.error})`));
-      return;
+      return res.aborted ? null : false;
     }
     statsShown = true;
     renderCommandBar();
@@ -707,7 +709,7 @@ export async function renderOverview(container) {
     side.appendChild(renderQualityCoverage(state.stats));
     side.appendChild(renderTopTopics(state.stats));
     fillSlot(sideSlot, side);
-    auto.markUpdated();
+    return true;
   }
 
   async function refreshActivity() {
@@ -715,13 +717,20 @@ export async function renderOverview(container) {
     if (!ctx.isCurrent()) return;
     if (!res.ok) {
       if (!activityShown) fillSlot(timelineSlot, slotError(`활동 조회 실패 (${res.status || res.error})`));
-      return;
+      return res.aborted ? null : false;
     }
     activityShown = true;
     fillSlot(timelineSlot, renderTimeline(res.data ?? []));
+    return true;
   }
 
-  const refresh = () => Promise.all([refreshStats(), refreshActivity()]);
+  /** 둘 중 하나라도 실패하면 갱신 실패로 표시한다. 화면 전환으로 취소된 요청은 세지 않는다. */
+  const refresh = async () => {
+    const outcomes = await Promise.all([refreshStats(), refreshActivity()]);
+    if (!ctx.isCurrent()) return;
+    if (outcomes.includes(false)) auto.markFailed();
+    else if (outcomes[0] === true) auto.markUpdated();
+  };
   const auto    = createAutoRefresh(refresh);
   onViewCleanup(auto.stop);
   header.appendChild(auto.element);

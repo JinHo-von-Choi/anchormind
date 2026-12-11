@@ -39,3 +39,13 @@ test("비정상 종료 뒤 대기 중에는 쓸 수 없음으로 끝나고, 대�
   assert.deepEqual(await w.run({ v: 3 }, 2000), { v: 3 });
   await w.stop();
 });
+
+test("release는 한가한 스레드를 내리고, 다음 요청이 다시 띄운다", async () => {
+  const w = make("echo");
+  assert.deepEqual(await w.run({ v: 1 }, 2000), { v: 1 });
+  assert.equal(await w.release(), true);
+  assert.equal(w.state, "idle");
+  assert.deepEqual(await w.run({ v: 2 }, 2000), { v: 2 });
+  assert.equal(w.state, "ready");
+  await w.stop();
+});

@@ -76,16 +76,14 @@ describe("admin index.html shell structure", () => {
     assert.ok(html.includes("/v1/internal/model/nothing/assets/admin-utilities.css"));
   });
 
-  test("includes JetBrains Mono font", () => {
-    assert.ok(html.includes("JetBrains+Mono"), "JetBrains Mono font not found");
-  });
-
-  test("includes Material Symbols icon font", () => {
-    assert.ok(html.includes("Material+Symbols+Outlined"), "Material Symbols font not found");
-  });
-
-  test("includes Material Symbols Outlined", () => {
-    assert.ok(html.includes("Material+Symbols+Outlined"), "Material Symbols not found");
+  test("글꼴을 외부에서 받지 않고 같은 서버의 파일을 쓴다", () => {
+    const css = fs.readFileSync(path.join(path.dirname(HTML_PATH), "admin.css"), "utf-8");
+    assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+    assert.match(css, /font-family: 'JetBrains Mono';[\s\S]*?url\("fonts\/jetbrains-mono\.woff2"\)/);
+    assert.match(css, /font-family: 'Material Symbols Outlined';[\s\S]*?url\("fonts\/material-symbols-outlined\.woff2"\)/);
+    for (const name of ["jetbrains-mono.woff2", "material-symbols-outlined.woff2"]) {
+      assert.ok(fs.existsSync(path.join(path.dirname(HTML_PATH), "fonts", name)), name);
+    }
   });
 
   test("does not need the browser Tailwind compiler", () => {

@@ -47,6 +47,35 @@ function input(type, placeholder, id) {
 }
 
 /**
+ * 입력 칸 앞에 화면 낭독기용 이름표를 붙여 돌려준다. 화면에는 보이지 않는다.
+ *
+ * @param {string} text
+ * @param {HTMLInputElement} field
+ * @returns {HTMLLabelElement}
+ */
+function hiddenLabel(text, field) {
+  const label = el("label", "sr-only", text);
+  label.htmlFor = field.id;
+  return label;
+}
+
+/**
+ * Enter로 제출되는 로그인 양식. 화면 배치는 바꾸지 않는다(display: contents).
+ *
+ * @param {Function} onSubmit
+ * @returns {HTMLFormElement}
+ */
+function loginForm(onSubmit) {
+  const form = el("form", "login-form");
+  form.noValidate = true;
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    onSubmit();
+  });
+  return form;
+}
+
+/**
  * 복구 코드를 한 번 보여 주고 계속 단추로 앱에 들어간다.
  *
  * @param {HTMLElement} card
@@ -107,9 +136,18 @@ function appendAccountLogin(card) {
   const password = input("password", "PASSWORD", "login-password");
   const code     = input("text", "TOTP OR RECOVERY CODE", "login-code");
   const error    = el("div", "login-error", "AUTHENTICATION FAILED");
+  error.setAttribute("role", "alert");
   const btn      = el("button", "login-btn", "SIGN IN");
-  btn.id = "login-account-btn";
-  for (const node of [username, password, code, error, btn]) card.appendChild(node);
+  btn.id   = "login-account-btn";
+  btn.type = "submit";
+  const form = loginForm(() => attempt());
+  for (const node of [
+    hiddenLabel("관리자 계정 이름", username), username,
+    hiddenLabel("비밀번호", password), password,
+    hiddenLabel("TOTP 또는 복구 코드", code), code,
+    error, btn
+  ]) form.appendChild(node);
+  card.appendChild(form);
 
   async function attempt() {
     if (!username.value.trim() || !password.value) return;
@@ -128,15 +166,13 @@ function appendAccountLogin(card) {
     error.classList.add("visible");
     btn.disabled = false;
   }
-  btn.addEventListener("click", attempt);
-  code.addEventListener("keydown", (e) => { if (e.key === "Enter") attempt(); });
 }
 
 /**
  * 로그인 화면을 #login-root에 렌더링한다.
  * 인증 성공 시 overview 뷰로 전환하고, 실패 시 에러 메시지를 표시한다.
  */
-export function renderLogin() {
+export function renderLogin({ notice = "" } = {}) {
   const root = document.getElementById("login-root");
   if (!root) return;
 
@@ -150,15 +186,19 @@ export function renderLogin() {
   card.appendChild(el("div", "login-sub", "Operations Console Authentication Required"));
 
   const keyInput = input("password", "ACCESS_KEY", "login-key");
-  card.appendChild(keyInput);
 
-  const errEl = el("div", "login-error", "AUTHENTICATION FAILED");
+  const errEl = el("div", "login-error", notice || "AUTHENTICATION FAILED");
   errEl.id = "login-error";
-  card.appendChild(errEl);
+  errEl.setAttribute("role", "alert");
+  if (notice) errEl.classList.add("visible");
 
   const btn = el("button", "login-btn", "AUTHENTICATE");
-  btn.id = "login-btn";
-  card.appendChild(btn);
+  btn.id   = "login-btn";
+  btn.type = "submit";
+
+  const keyForm = loginForm(() => attemptLogin());
+  for (const node of [hiddenLabel("마스터 키", keyInput), keyInput, errEl, btn]) keyForm.appendChild(node);
+  card.appendChild(keyForm);
 
   appendAccountLogin(card);
   root.appendChild(card);
@@ -174,14 +214,13 @@ export function renderLogin() {
     if (res.ok) {
       enterApp();
     } else {
+      errEl.textContent = "AUTHENTICATION FAILED";
       errEl.classList.add("visible");
       state.masterKey = "";
       btn.disabled = false;
     }
   }
 
-  btn.addEventListener("click", attemptLogin);
-  keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") attemptLogin(); });
 }
 
 /**
@@ -196,4 +235,16 @@ export async function logout() {
   }
   state.masterKey = "";
   renderLogin();
+}
+
+/**
+ * 로그인한 뒤 서버가 401을 돌려주면 부른다. 화면을 닫고 로그인 화면에 만료 안내를 띄운다.
+ * 서버 세션은 이미 끝났으므로 로그아웃 요청은 보내지 않는다.
+ */
+export function expireSession() {
+  closeView();
+  state.userSession = false;
+  state.currentUser = null;
+  state.masterKey   = "";
+  renderLogin({ notice: "세션이 만료됐습니다. 다시 로그인합니다." });
 }

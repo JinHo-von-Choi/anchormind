@@ -18,7 +18,18 @@ process.env.REDIS_ENABLED           ??= "false";
 process.env.CACHE_ENABLED           ??= "false";
 const savedProvenance = process.env.MEMENTO_PROVENANCE;
 
-const { paginateRankedFragments } = await import("../../lib/memory/read/DeterministicRanking.js");
+const { decodeRankingCursor } = await import("../../lib/memory/read/DeterministicRanking.js");
+
+/** 정렬된 목록을 offset cursor로 자른다. MemoryRecaller가 읽는 기존 offset cursor 형식을 그대로 쓴다. */
+function pageByOffset(fragments, { cursor, pageSize }) {
+  const offset  = decodeRankingCursor(cursor)?.offset ?? 0;
+  const paged   = fragments.slice(offset, offset + pageSize);
+  const hasMore = offset + pageSize < fragments.length;
+  const nextCursor = hasMore
+    ? Buffer.from(JSON.stringify({ offset: offset + pageSize, anchorTime: 0 })).toString("base64url")
+    : null;
+  return { fragments: paged, count: paged.length, totalCount: fragments.length, nextCursor, hasMore };
+}
 
 const state = { result: null, ranked: null, queries: [], failProvenance: false };
 
@@ -26,8 +37,8 @@ const state = { result: null, ranked: null, queries: [], failProvenance: false }
 const fakeManager = {
   recall: async (args) => {
     if (!state.ranked) return structuredClone(state.result);
-    const page = paginateRankedFragments(structuredClone(state.ranked), {
-      cursor: args.cursor, pageSize: Math.min(args.pageSize ?? 20, 50), anchorTime: 0
+    const page = pageByOffset(structuredClone(state.ranked), {
+      cursor: args.cursor, pageSize: Math.min(args.pageSize ?? 20, 50)
     });
     return { ...page, totalTokens: 0, searchPath: "stub" };
   }

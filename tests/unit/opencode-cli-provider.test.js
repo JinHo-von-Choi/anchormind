@@ -1,7 +1,7 @@
 /**
  * Unit tests: OpenCodeCliProvider
  *
- * No real opencode invocation. lib/opencode.js is mocked at module level.
+ * No real opencode invocation. lib/llm/runners/opencode.js is mocked at module level.
  */
 
 import { after, beforeEach, describe, it, mock } from "node:test";

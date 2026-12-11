@@ -59,7 +59,7 @@ test("같은 자산 해시는 버전 URL과 ETag 재검증에 쓰인다", async 
   const hash = normal.headers.ETag.slice(1, -1);
   const versioned = await request(`${file}?v=${hash}`);
   assert.match(versioned.headers["Cache-Control"], /immutable/);
-  assert.equal(versioned.headers.Vary, "Origin");
+  assert.equal(versioned.headers.Vary, "Origin, Accept-Encoding");
   const verified = await request(file, { "if-none-match": `W/${normal.headers.ETag}` });
   assert.equal(verified.statusCode, 304);
   assert.equal(verified.body, undefined);

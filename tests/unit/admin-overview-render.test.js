@@ -101,11 +101,11 @@ describe("renderHealthPanel", () => {
     assert.ok(panel.querySelector(".pulsing-glow"), "pulsing-glow dot 존재");
   });
 
-  test("4개 meter bar 렌더링", () => {
+  test("3개 meter bar 렌더링", () => {
     const stats = { system: { cpu: 20, memory: 40, disk: 15 } };
     const panel = renderHealthPanel(stats);
     const meters = panel.querySelectorAll(".space-y-2");
-    assert.equal(meters.length, 4);
+    assert.equal(meters.length, 3);
   });
 
   test("SYSTEM UPTIME 값 표시", () => {

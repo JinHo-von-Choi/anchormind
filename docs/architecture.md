@@ -138,6 +138,9 @@ server.js  (HTTP 서버)
             │   ├── MorphemeIndex.js      형태소 기반 L3 폴백 인덱스
             │   ├── embedding.js  임베딩 생성(OpenAI 호환 API 또는 로컬 transformers).
             │   ├── LocalTransformersEmbedder.js  로컬 transformers 임베딩 생성기
+            │   ├── ModelWorker.js        내장 모델(NLI, 로컬 임베딩, 재순위화)의 작업 스레드 실행기. MEMENTO_MODEL_WORKER=on(기본)이면 적재와 추론을 model-worker-thread.js에 맡긴다
+            │   ├── model-worker-thread.js  작업 스레드 본체. 모델을 적재하고 추론해 숫자 배열과 라벨만 돌려준다
+            │   ├── model-cache-dir.js    메인 스레드와 작업 스레드가 함께 쓰는 모델 캐시 경로 규칙
             │   ├── transformers-runtime.js  @huggingface/transformers(선택 설치) 적재와 모델 캐시 경로(MEMENTO_MODEL_CACHE_DIR)
             │   ├── porter-stemmer.js  영어 Porter 어간 추출
             │   ├── MorphemeTokenizer.js  로컬 CPU 형태소 분석기. 유니코드 스크립트 런 분할 후 언어별 라우팅: 한글 garu-ko(filterHangulMorphemes 조사·어미·단음절 필터), 영어 Porter 어간 추출(porter-stemmer.js), 중국어 @node-rs/jieba, 일본어 kuromoji(enableKuromoji=false 시 생략). MorphemeIndex.tokenize()가 위임하며 기본 경로(MEMENTO_MORPHEME_TOKENIZER=local)에서 LLM 서브프로세스를 대체한다. 벤치마크: 1.06ms/call, 상주 RSS +28.9MB.
@@ -1383,6 +1386,7 @@ ModeRegistry.resolve(mode)
 - `EMBEDDING_PROVIDER=transformers` 환경변수로 활성화
 - 기본 모델: `Xenova/multilingual-e5-small` (384차원, Q8 quantized, ~60MB)
 - 대안 모델: `Xenova/bge-m3` (1024차원, ~280MB, 다국어 고정밀)
+- `MEMENTO_MODEL_WORKER=on`(기본)이면 모델 적재와 추론을 `ModelWorker`의 작업 스레드에서 한다. 추론 한 번의 시간 상한은 `EMBEDDING_TIMEOUT_MS`이고 배치는 16건마다 그만큼 늘어난다. 아래 `init()`과 파이프라인 설명은 메인 스레드에서 돌리는 `off`일 때의 동작이다
 - `init()`: 파이프라인 로드 진행 중(in-flight) 호출은 동일 `_initPromise`를 공유해 중복 로드를 막는다. 로드 완료 후 `_pipeline`이 캐시되어 이후 호출은 즉시 반환한다
 - `_enqueue(job)`: ONNX 파이프라인이 단일 인스턴스이므로 `embed`/`embedBatch` 추론 요청을 FIFO 체인으로 직렬화한다. 개별 작업 실패가 체인을 끊지 않도록 대기 자체의 에러는 삼키고 호출자에게는 원래 결과만 전달한다
 - `embedBatch(texts)`: 배열 입력을 파이프라인에 1회 추론으로 전달한다. 출력이 `tolist()`를 지원하면 이를 사용하고, 미지원 시 `_chunkFlat`으로 평탄 배열을 텍스트 수만큼 균등 분할하는 폴백 경로를 탄다
@@ -1394,7 +1398,7 @@ EMBEDDING_PROVIDER=transformers
     │
     ▼
 LocalTransformersEmbedder.embed(text) / embedBatch(texts)
-    ├── init() — pipeline('feature-extraction', modelId, {dtype:'q8'}) 싱글톤 캐시, in-flight 호출 단일화
+    ├── init() — MEMENTO_MODEL_WORKER=on: ModelWorker 스레드 적재 대기 / off: pipeline('feature-extraction', modelId, {dtype:'q8'}) 싱글톤 캐시, in-flight 호출 단일화
     ├── _enqueue(job) — FIFO 직렬화 큐
     ├── mean pooling + normalize (단건) / 배열 1회 추론 + tolist 폴백 (배치)
     └── L2 normalize → number[] / number[][] 변환

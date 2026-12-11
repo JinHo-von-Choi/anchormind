@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 // ---------------------------------------------------------------------------
 
 // copilot.js 원본 함수를 직접 import하여 extractJsonBlock만 순수 테스트
-import { extractJsonBlock } from "../../lib/copilot.js";
+import { extractJsonBlock } from "../../lib/llm/runners/copilot.js";
 
 // CopilotCliProvider 내부에서 사용하는 copilot.js 함수를 mock하기 위해
 // provider를 직접 import하지 않고, mock이 완료된 후 동적으로 import한다.

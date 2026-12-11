@@ -1,7 +1,7 @@
 /**
  * Unit tests: CodexCliProvider
  *
- * 실제 codex 바이너리 호출 0건 — lib/codex.js를 mock.module로 차단한다.
+ * 실제 codex 바이너리 호출 0건 — lib/llm/runners/codex.js를 mock.module로 차단한다.
  */
 
 import { after, beforeEach, describe, it, mock } from "node:test";

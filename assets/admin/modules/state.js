@@ -97,7 +97,24 @@ export function setSidebarRenderer(fn) {
  * @param {{ fromQuery?: (query: URLSearchParams) => void, toQuery?: () => Object }} [route] - 주소 질의와 state 변환
  */
 export function registerView(name, renderer, route = null) {
-  viewRegistry[name] = { renderer, route };
+  viewRegistry[name] = { renderer, route, loader: null, pendingQuery: null };
+}
+
+/**
+ * 처음 열 때 모듈을 불러오는 뷰를 등록한다. 로그인 화면과 첫 화면이 쓰지 않는 모듈은 받지 않는다.
+ * 모듈을 받기 전에 들어온 주소 질의는 들고 있다가, 받은 뒤 그 뷰의 fromQuery로 적용한다.
+ *
+ * @param {string} name
+ * @param {() => Promise<{ renderer: Function, route?: Object }>} loader
+ */
+export function registerLazyView(name, loader) {
+  viewRegistry[name] = { renderer: null, route: null, loader, pendingQuery: null };
+}
+
+/** 주소 질의를 뷰에 적용한다. 모듈을 아직 받지 않았으면 받은 뒤 적용하도록 들고 있는다. */
+function applyViewQuery(entry, query) {
+  if (entry.renderer) entry.route?.fromQuery?.(query);
+  else entry.pendingQuery = query;
 }
 
 /**
@@ -162,8 +179,36 @@ export function renderView() {
   teardownView();
   container.textContent = "";
   const entry = viewRegistry[state.currentView];
-  if (entry) entry.renderer(container);
+  if (!entry) return;
+  if (entry.renderer) {
+    entry.renderer(container);
+    return;
+  }
+  /** 모듈을 받는 동안 다른 화면으로 옮겼으면 받은 뒤 그리지 않는다 */
+  const view = state.currentView;
+  const seq  = ++lazySeq;
+  entry.loading ??= entry.loader().finally(() => { entry.loading = null; });
+  entry.loading.then((mod) => {
+    entry.renderer = mod.renderer;
+    entry.route    = mod.route ?? null;
+    if (entry.pendingQuery) {
+      entry.route?.fromQuery?.(entry.pendingQuery);
+      entry.pendingQuery = null;
+    }
+    if (seq !== lazySeq || state.currentView !== view) return;
+    entry.renderer(container);
+  }, (err) => {
+    console.error(`[admin] view module load failed: ${view}`, err);
+    if (seq !== lazySeq || state.currentView !== view) return;
+    const msg = document.createElement("p");
+    msg.className   = "text-sm text-error p-4";
+    msg.textContent = "화면을 불러오지 못했습니다. 새로고침하면 다시 받습니다.";
+    container.appendChild(msg);
+  });
 }
+
+/** 지연 로드 화면의 그리기 순번. 받는 사이 다른 화면을 그리면 앞 순번은 그리지 않는다. */
+let lazySeq = 0;
 
 /**
  * 해시 문자열을 뷰 이름과 질의로 나눈다.
@@ -203,8 +248,11 @@ export function buildHash(view, query = null) {
 
 /** 현재 뷰와 state가 가리키는 해시 */
 function currentHash() {
-  const route = viewRegistry[state.currentView]?.route;
-  return buildHash(state.currentView, route?.toQuery?.() ?? null);
+  const entry = viewRegistry[state.currentView];
+  if (entry && !entry.renderer && entry.pendingQuery) {
+    return buildHash(state.currentView, Object.fromEntries(entry.pendingQuery));
+  }
+  return buildHash(state.currentView, entry?.route?.toQuery?.() ?? null);
 }
 
 function canUseHistory() {
@@ -227,7 +275,7 @@ export function applyHash(hash) {
   const { view, query } = parseHash(hash);
   if (!hasView(view)) return false;
   state.currentView = view;
-  viewRegistry[view].route?.fromQuery?.(query);
+  applyViewQuery(viewRegistry[view], query);
   return true;
 }
 
@@ -239,7 +287,7 @@ export function applyHash(hash) {
  */
 export function navigate(view, query = null) {
   state.currentView = view;
-  if (query) viewRegistry[view]?.route?.fromQuery?.(new URLSearchParams(query));
+  if (query && viewRegistry[view]) applyViewQuery(viewRegistry[view], new URLSearchParams(query));
   if (canUseHistory()) {
     const hash = currentHash();
     if (location.hash !== hash) history.pushState(null, "", hash);

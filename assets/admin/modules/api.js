@@ -44,6 +44,28 @@ export function authHeaders(method, cookieText) {
   return csrf ? { "X-CSRF-Token": csrf } : {};
 }
 
+let sessionExpiredHandler = null;
+
+/**
+ * 로그인한 뒤 받은 401에 부를 함수를 정한다. 로그인 화면으로 돌려보내는 데 쓴다.
+ *
+ * @param {(() => void)|null} fn
+ */
+export function onSessionExpired(fn) {
+  sessionExpiredHandler = fn;
+}
+
+/**
+ * 로그인 요청(/auth...)의 401은 잘못된 자격 증명이라 넘긴다. 로그인 전 상태의 401도 넘긴다.
+ *
+ * @param {string} path
+ */
+function notifySessionExpired(path) {
+  if (!sessionExpiredHandler || path.startsWith("/auth")) return;
+  if (!state.masterKey && !state.userSession) return;
+  sessionExpiredHandler();
+}
+
 /**
  * 내부 Admin API를 호출한다.
  *
@@ -55,19 +77,21 @@ export async function api(path, options = {}) {
   const url     = `${API_BASE}${path}`;
   const cookies = typeof document !== "undefined" ? document.cookie : "";
   const headers = authHeaders(options.method, cookies);
+  let   body    = options.body;
 
-  if (options.body && typeof options.body === "object") {
+  if (body && typeof body === "object") {
     headers["Content-Type"] = "application/json";
-    options.body = JSON.stringify(options.body);
+    body = JSON.stringify(body);
   }
 
   try {
-    const resp = await fetch(url, { ...options, headers: { ...headers, ...options.headers } });
+    const resp = await fetch(url, { ...options, body, headers: { ...headers, ...options.headers } });
     let data   = null;
     const ct   = resp.headers.get("content-type") || "";
     if (ct.includes("json") && resp.status !== 204) {
       data = await resp.json();
     }
+    if (resp.status === 401) notifySessionExpired(path);
     return { ok: resp.ok, status: resp.status, data };
   } catch (err) {
     /** 화면 전환으로 취소된 요청은 aborted로 알린다. 호출자는 오류로 표시하지 않는다. */

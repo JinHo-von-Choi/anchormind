@@ -133,7 +133,7 @@ describe("계정 화면", () => {
   it("소스는 innerHTML을 쓰지 않고 뷰와 사이드바 항목이 등록된다", () => {
     assert.doesNotMatch(read("assets", "admin", "modules", "admin-users.js"), /innerHTML/);
     assert.doesNotMatch(read("assets", "admin", "modules", "auth.js"), /innerHTML/);
-    assert.match(read("assets", "admin", "admin.js"), /registerView\("adminUsers", renderAdminUsers\)/);
+    assert.match(read("assets", "admin", "admin.js"), /registerLazyView\("adminUsers",.*renderAdminUsers/);
     assert.match(read("assets", "admin", "modules", "layout.js"), /id: "adminUsers"/);
   });
 });

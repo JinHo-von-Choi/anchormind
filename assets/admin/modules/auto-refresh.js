@@ -18,12 +18,14 @@ export const AUTO_REFRESH_MS = 30000;
  * @param {{ paused: boolean, intervalMs: number, lastAt: number|null }} s
  * @returns {string}
  */
-export function autoRefreshLabel({ paused, intervalMs, lastAt }) {
+export function autoRefreshLabel({ paused, intervalMs, lastAt, failed = false }) {
   if (paused) return "자동 갱신 일시정지";
   const base = `자동 갱신 ${Math.round(intervalMs / 1000)}초`;
-  if (!lastAt) return base;
-  const at = new Date(lastAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  return `${base} · 마지막 갱신 ${at}`;
+  const at   = lastAt
+    ? new Date(lastAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : null;
+  if (failed) return at ? `${base} · 갱신 실패, 마지막 성공 ${at}` : `${base} · 갱신 실패`;
+  return at ? `${base} · 마지막 갱신 ${at}` : base;
 }
 
 /**
@@ -36,6 +38,7 @@ export function autoRefreshLabel({ paused, intervalMs, lastAt }) {
 export function createAutoRefresh(run, { intervalMs = AUTO_REFRESH_MS } = {}) {
   let paused = false;
   let lastAt = null;
+  let failed = false;
   let inFlight = null;
   let pendingManual = null;
   let stopped = false;
@@ -79,7 +82,8 @@ export function createAutoRefresh(run, { intervalMs = AUTO_REFRESH_MS } = {}) {
   element.appendChild(toggle);
 
   function paint() {
-    label.textContent  = autoRefreshLabel({ paused, intervalMs, lastAt });
+    label.textContent  = autoRefreshLabel({ paused, intervalMs, lastAt, failed });
+    element.classList?.toggle("text-error", failed && !paused);
     toggle.textContent = paused ? "재개" : "일시정지";
     toggle.setAttribute?.("aria-pressed", String(paused));
   }
@@ -105,6 +109,12 @@ export function createAutoRefresh(run, { intervalMs = AUTO_REFRESH_MS } = {}) {
     refresh,
     markUpdated(at = Date.now()) {
       lastAt = at;
+      failed = false;
+      paint();
+    },
+    /** 갱신이 실패했음을 표시한다. 마지막 성공 시각은 그대로 둔다. */
+    markFailed() {
+      failed = true;
       paint();
     },
     stop() {
