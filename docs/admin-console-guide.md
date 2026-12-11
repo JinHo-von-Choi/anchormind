@@ -8,7 +8,7 @@
 https://{도메인}/v1/internal/model/nothing/
 ```
 
-마스터 키 입력 화면이 나타나면 `MEMENTO_ACCESS_KEY` 환경변수에 설정한 키를 입력한다. 인증에 성공하면 HttpOnly 세션 쿠키가 발급되어 24시간 동안 유지된다.
+마스터 키 입력 화면이 나타나면 `MEMENTO_ACCESS_KEY` 환경변수에 설정한 키를 입력하고 Enter를 누른다. 콘솔은 키를 브라우저 메모리에만 두므로, 페이지를 새로고침하거나 탭을 닫으면 키를 다시 입력한다.
 
 관리자 계정이 하나 이상 있으면 로그인 화면에 ADMIN ACCOUNT 경로가 함께 나온다. 계정 이름, 비밀번호, TOTP 6자리(또는 복구 코드 한 개)를 입력한다. 세션은 절대 만료 12시간, 유휴 만료 30분이며 쿠키는 SameSite=Strict다. owner와 admin 역할 계정이 TOTP를 등록하기 전에는 비밀과 등록 URI가 나오고, 인증 앱의 코드를 입력하면 등록이 끝나며 복구 코드 10개가 한 번만 표시된다. 복구 코드는 이때 저장해 둔다. TOTP 비밀을 봉인하는 `MEMENTO_ADMIN_SEAL_KEY`가 없으면 등록을 시작하지 않는다. 마스터 키 로그인은 계정이 있어도 owner로 계속 동작한다. 계정 로그인의 설정과 규칙은 [configuration.md](configuration.md#관리자-계정)에 있다.
 
@@ -16,13 +16,14 @@ https://{도메인}/v1/internal/model/nothing/
 
 ## Admin UI 아키텍처
 
-Admin UI는 얇은 진입점 + 25개 ESM 모듈로 구성된다. Consolidator는 32개 stage(stageDefs 배열)를 순차 실행하며, 진행률 표시는 `stageDefs.length`(32)를 분모로 계산된다.
+Admin UI는 진입점 `admin.js`와 28개 ESM 모듈로 구성된다. Consolidator는 32개 stage(stageDefs 배열)를 순차 실행하며, 진행률 표시는 `stageDefs.length`(32)를 분모로 계산된다.
 
 ```
 assets/admin/
 ├── index.html          # <script type="module"> 로 로드
 ├── admin.js            # 진입점, 모듈 초기화 오케스트레이션
 ├── vendor/             # Tailwind CSS 3.4.17, d3 7.9.0 사본과 PROVENANCE.md
+├── fonts/              # JetBrains Mono, Material Symbols Outlined 부분 집합(woff2)과 라이선스
 └── modules/
     ├── state.js        # 전역 상태, 화면 수명(렌더 문맥, 정리 함수), URL 해시 경로
     ├── api.js          # API 호출 추상화, 파일 내려받기
@@ -56,18 +57,31 @@ assets/admin/
 
 화면 렌더러는 시작할 때 렌더 문맥을 받는다. 다른 메뉴로 옮기거나 같은 화면을 다시 그리면 앞 문맥의 요청은 취소되고, 늦게 도착한 응답은 화면에 그려지지 않는다. 자동 갱신 타이머, 그래프 애니메이션처럼 화면을 떠날 때 멈춰야 하는 것은 정리 함수로 등록되어 메뉴를 옮길 때 함께 멈춘다.
 
-번들러 없이 브라우저 네이티브 ESM을 사용한다. index.html이 `<script type="module">` 태그로 진입점을 로드하고, 각 모듈은 ES import/export로 의존성을 해결한다.
+번들러 없이 브라우저 네이티브 ESM을 사용한다. index.html이 `<script type="module">` 태그로 진입점을 로드하고, 각 모듈은 ES import/export로 의존성을 해결한다. 화면 모듈은 그 메뉴를 처음 열 때 받는다. 그래서 로그인 화면에서는 공통 모듈만 받는다.
 
-Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/admin/vendor/`에서 제공한다(`/v1/internal/model/nothing/assets/vendor/...`). 콘솔 응답의 CSP 헤더는 `script-src 'self'`라 인라인 스크립트와 외부 스크립트 호스트를 허용하지 않는다. 위반은 `<관리 경로>/csp-report`로 보고되어 `memento_admin_csp_violation_total{directive}`로 센다. 사본의 출처와 sha256은 `assets/admin/vendor/PROVENANCE.md`에 있다.
+서버는 정적 파일을 브라우저의 `Accept-Encoding`에 따라 br 또는 gzip으로 압축해 보내고, `ETag`가 같으면 304로 답한다. woff2처럼 이미 압축된 형식은 그대로 보낸다.
+
+Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/admin/vendor/`에서 제공한다(`/v1/internal/model/nothing/assets/vendor/...`). 글꼴도 `assets/admin/fonts/`에서 제공하므로 외부 접속이 막힌 곳에서도 아이콘과 고정폭 글꼴이 그대로 나온다. 콘솔 응답의 CSP 헤더는 `script-src 'self'`, `font-src 'self'`라 인라인 스크립트와 외부 스크립트·글꼴 호스트를 허용하지 않는다. 위반은 `<관리 경로>/csp-report`로 보고되어 `memento_admin_csp_violation_total{directive}`로 센다. 사본의 출처와 sha256은 `assets/admin/vendor/PROVENANCE.md`에 있다.
+
+아이콘 글꼴에는 화면 코드가 쓰는 아이콘만 들어 있다. 화면 코드에 새 아이콘 이름을 쓰면 `python3 scripts/build-admin-fonts.py`로 글꼴을 다시 만든다. 이 스크립트에는 Python 패키지 `fonttools`와 `brotli`가 필요하다. 다시 만들지 않으면 새 아이콘은 이름 글자로 보인다.
 
 ---
 
 ## 화면 구성
 
-좌측 사이드바에 13개 메뉴가 있다. 각 메뉴의 역할과 읽는 법을 설명한다.
+좌측 사이드바의 메뉴 13개는 네 묶음으로 나뉜다. 메뉴가 화면보다 길면 사이드바 안에서 스크롤한다.
+
+| 묶음 | 메뉴 |
+|-|-|
+| 개요 | 개요, 메트릭 |
+| 접근 관리 | API 키, 그룹, 관리자 계정 |
+| 메모리 운영 | 메모리 운영, 검토 대기, 모순 처리, 검색 진단, 지식 그래프 |
+| 세션과 로그 | 세션, 로그, 감사 로그 |
+
+아래 절은 메뉴마다 역할과 읽는 법을 설명한다.
 
 상단 커맨드바:
-- MASTER KEY 배지 -- 현재 세션이 master key 인증임을 표시한다.
+- 로그인 배지 -- 마스터 키로 들어왔으면 `MASTER KEY`, 관리자 계정으로 들어왔으면 `ADMIN · 계정 이름`을 보인다.
 - HEALTH -- `/stats`의 healthFlags 실측 기반. 플래그가 없으면 OK(녹색), 있으면 개수를 적색으로 표시하며 마우스를 올리면 플래그 이름(redis_disconnected, db_pool_pressure, trust_proxy_hops_unset 등)이 보인다. 미로드 시 --.
 - SYNCED -- 마지막 데이터 동기화 시각. 새로고침 버튼은 현재 화면을 다시 그리고 stats를 재조회한다.
 
@@ -75,6 +89,9 @@ Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/adm
 - 현재 메뉴와 조회 조건이 주소의 `#/` 뒤에 남는다(예: `#/memory?topic=deploy&page=3&frag=frag-…`). 새로고침해도 보던 화면과 조건이 유지되고, 주소를 복사해 같은 화면을 공유할 수 있다.
 - 브라우저의 뒤로 가기와 앞으로 가기로 메뉴 이동 기록을 오간다.
 - 768px 이하 화면에서는 좌측 메뉴 버튼으로 사이드바를 여닫는다(오버레이·ESC로 닫기).
+
+세션 만료:
+- 요청이 401을 받으면 콘솔은 로그인 화면으로 돌아가 "세션이 만료됐습니다. 다시 로그인합니다."를 보인다. 다시 로그인하면 보던 주소의 화면으로 돌아간다.
 
 ---
 
@@ -91,7 +108,7 @@ Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/adm
 - Redis 상태 -- 캐시 서버 연결 상태
 
 좌측 영역:
-- 시스템 건전성 -- CPU, 메모리, 디스크 사용률을 막대로 표시한다. 85% 이상이면 빨간색으로 바뀌며 주의가 필요하다. 우측에 서버 가동 시간(uptime)이 표시된다.
+- 시스템 건전성 -- CPU 부하, 메모리, 디스크 사용률을 막대로 표시한다. 85% 이상이면 빨간색으로 바뀌며 주의가 필요하다. 머리글의 `AS OF`는 이 수치를 받은 시각이고, 우측에 서버 가동 시간(uptime)이 표시된다.
 - 운영 상태 -- 스케줄러 작업마다 마지막 성공 시각, 실행 수, 실패 수를 보여 준다. 마지막 실패가 마지막 성공보다 늦은 작업은 빨간색이며 마우스를 올리면 오류 문구가 보인다. 마지막 통합(consolidate) 실행 결과와 기능 스위치 요약(켜짐, 꺼짐, 모드, 기본값과 다른 수, 잘못된 설정값)도 함께 보인다. 자동 정리가 꺼진 범위가 있으면 통합 실행 줄 끝에 `자동 정리 꺼진 범위 N곳`이, 전역이 manual이면 `자동 정리 꺼짐(전역)`이 붙는다. 그래서 만료 삭제 0건이 고장이 아니라는 것을 알 수 있다.
 - 최근 메모리 활동 -- 가장 최근에 저장되거나 조회된 기억 파편 10건을 시간순으로 보여준다. 각 행의 타입 뱃지(Vector, Semantic, Graph 등)는 어떤 경로로 처리됐는지를 나타낸다.
 
@@ -121,7 +138,7 @@ Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/adm
 키 목록 테이블:
 - Name -- 키 식별 이름
 - Prefix -- 키의 앞 6자 (전체 키는 생성 시 1회만 표시)
-- Status -- 토글 스위치로 활성/비활성 전환
+- Status -- 활성이면 켜진 스위치, 비활성이면 꺼진 스위치로 표시한다. 상태는 상세 패널의 REVOKE KEY, ACTIVATE KEY로 바꾼다.
 - Groups -- 소속 그룹 뱃지
 - Created Date -- 생성일
 - Usage (24h) -- 최근 24시간 호출 횟수 (스파크라인 차트)
@@ -138,7 +155,9 @@ Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/adm
 
 PERMISSIONS의 REVIEW_OFF와 REVIEW_ALL은 검토 대기열 방식 표지다(`MEMENTO_REVIEW_QUEUE`). REVIEW_OFF를 켠 키는 검토 표지를 달지 않고, REVIEW_ALL을 켠 키는 모든 쓰기가 검토 대기로 저장된다. 둘 중 하나만 켤 수 있으며 하나를 켜면 다른 하나는 꺼진다. 둘 다 끈 키는 규칙에 걸린 쓰기만 검토 대기로 둔다. 검토 대기 파편은 관리 API `GET /v1/internal/model/nothing/review`로 보고 `POST .../review/:id/approve`, `.../reject`로 결정한다.
 
-키 행을 클릭하면 우측에 상세 패널이 열린다:
+키 행을 클릭하면 우측에 상세 패널이 열린다. 목록은 다시 받지 않고, 고른 키의 상세만 불러온다. 키보드로는 Tab으로 표에 들어가 위아래 방향키로 행을 옮기고 Enter나 Space로 고른다. 목록 조회가 실패하면 표 위에 실패 사유를 띄우고 마지막으로 받은 목록을 그대로 둔다.
+
+상세 패널:
 - Daily Rate Limit -- 일일 호출 제한을 인라인으로 편집한다. 숫자 입력 필드에 값을 입력하면 변경 즉시 `PUT /v1/internal/model/nothing/keys/:id/daily-limit` API로 저장된다.
 - ACCESS POLICY -- 세 정책 열을 한 카드에서 편집하고 SAVE POLICY로 한 번에 저장한다. 바뀐 필드만 `PATCH /v1/internal/model/nothing/keys/:id/policy`로 전송한다. 변경은 감사 로그(`admin key_policy`)에 필드 이름과 이전, 이후 값으로 남는다.
   - DEFAULT MODE -- API 키의 기본 mode preset. 값: `recall-only`, `write-only`, `onboarding`, 또는 `(none)`(전체 도구 노출). 마스터 전용 preset(`audit`)은 API 키에 지정할 수 없다. 변경 이후 열린 세션부터 적용되고, `X-Memento-Mode` 헤더와 `initialize`의 `params.mode`가 DB 설정보다 우선한다.
@@ -163,7 +182,7 @@ PERMISSIONS의 REVIEW_OFF와 REVIEW_ALL은 검토 대기열 방식 표지다(`ME
   - ADD GROUP 버튼을 클릭하면 모달이 열리며 그룹을 선택할 수 있다.
   - Groups Directory 섹션의 각 그룹 행에 ASSIGN 버튼이 표시되며, 클릭 시 해당 키를 그룹에 추가한다.
   - 소속 그룹 목록에서 그룹 옆 X 버튼을 클릭하면 그룹에서 제거된다.
-- REVOKE KEY -- 키를 비활성화한다. 되돌릴 수 있다.
+- REVOKE KEY -- 확인 모달을 거쳐 키를 비활성화한다. 비활성 키에서는 이 단추가 ACTIVATE KEY로 바뀌어 다시 활성화한다.
 - DELETE PERMANENTLY -- 키를 완전히 삭제한다. 이중 확인 후 실행된다. 저장된 파편이나 재통합 이력이 있는 키는 삭제되지 않고 409(`key_in_use`)로 거절된다(`MEMENTO_API_KEY_DELETE_GUARD=false`면 이 확인을 건너뛴다).
 
 키를 비활성화(REVOKE)하거나 삭제하면 이 프로세스에서 그 키로 연 세션이 즉시 닫힌다. 다른 인스턴스의 세션은 다음 사용 시 키 상태 재확인(`MEMENTO_SESSION_KEY_RECHECK_MS`, 기본 30000ms)으로 닫힌다.
@@ -217,12 +236,12 @@ API 키를 논리적 단위로 묶어 관리한다. 같은 그룹의 키가 서�
 - TOPIC -- 주제별 필터 (텍스트 입력, 부분 일치)
 - TYPE -- 파편 유형 (fact, error, decision, procedure, preference, episode, relation)
 - KEY / GROUP -- 특정 API 키 또는 키 그룹의 파편만 조회
-- SEARCH 버튼 또는 입력창에서 Enter로 검색 실행
+- SEARCH 버튼 또는 입력창에서 Enter로 검색 실행. 검색하면 열린 인스펙터를 닫고 첫 페이지부터 목록만 다시 받는다. 목록 위 요약 줄에 검색어와 적용한 필터가 나온다(예: `"deploy" · topic:infra · type:error`).
 - EXPORT JSONL -- 현재 필터(KEY/GROUP/TOPIC/TYPE)에 해당하는 파편을 JSON Lines 파일로 다운로드한다. KEY 또는 GROUP 필터가 필수다(무필터 전체 반출은 API에서 `confirm=full` 명시 시에만 허용). 관리자 계정 로그인에서도 동작한다.
 - IMPORT -- export 파일(`.jsonl`, `.ndjson`)이나 JSON 본문(`.json`)을 가져온다. 기록할 키 id를 비우면 마스터 범위로 기록한다. 기본은 시험 실행이며, 결과(새로 기록, 중복, 거부와 거부 사유, 오류, 링크 수)를 확인한 뒤 시험 실행을 끄고 다시 실행하면 기록된다.
 
 검색 결과:
-- 각 파편은 고유 ID(#MEM_XXXXX), 주제, 본문 미리보기(200자), 중요도, 접근 횟수를 표시한다.
+- 각 파편은 고유 ID(#MEM_XXXXX), 주제, 본문 미리보기(200자), 중요도(`IMPORTANCE`), 접근 횟수를 표시한다.
 - 행을 클릭하면 우측 인스펙터에 파편 상세가 열린다(목록은 그대로 유지되고 인스펙터만 갱신된다): 전문, keywords, 메타(anchor·assertion·case·agent 등), 1-hop 링크(관계 유형·방향·상대 파편 미리보기), VIEW IN GRAPH 버튼(그 파편의 topic으로 지식 그래프를 연다), 변경 이력 버튼(amend 이전 판과 이 파편을 대체한 파편).
 
 우측 패널:
@@ -480,6 +499,7 @@ API 키 세션의 MCP(`POST /mcp`) 응답에 `X-RateLimit-*` 헤더가 포함된
 공통적으로 적용되는 조작 방법:
 
 - 삭제/비활성화 같은 파괴적 동작은 확인 모달이 뜬다. 실수로 누르더라도 한 번 더 확인을 거친다.
-- 동작 결과는 우측 상단 토스트 알림으로 표시된다: 시안(정보), 녹색(성공), 빨강(실패), 보라(경고).
+- 모달이 열리면 첫 입력 칸이나 단추로 포커스가 옮겨 가고, Tab은 모달 안에서만 돈다. Esc로 닫으면 모달을 연 단추로 포커스가 돌아간다.
+- 동작 결과는 우측 상단 토스트 알림으로 표시된다: 시안(정보), 녹색(성공), 빨강(실패), 보라(경고). 서버가 변경을 거절하면 실패 알림이 뜨고 성공 알림은 뜨지 않는다. 화면 낭독기는 실패 알림을 바로 읽고, 다른 알림은 읽던 내용을 마친 뒤 읽는다.
 - 데이터는 탭 전환 시 자동으로 최신화된다. 수동 새로고침은 상단 바의 새로고침 아이콘 클릭.
-- 로그아웃은 사이드바 하단의 LOGOUT 클릭. 세션 키가 브라우저에서 제거된다.
+- 로그아웃은 사이드바 하단의 LOGOUT 클릭. 마스터 키는 브라우저 메모리에서 지워지고, 관리자 계정 세션은 서버에서 폐기된다.

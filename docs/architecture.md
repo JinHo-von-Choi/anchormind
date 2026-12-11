@@ -200,7 +200,7 @@ lib/
 ├── rate-limiter.js    IP 기반 sliding window rate limiter
 ├── openapi-review.js  OpenAPI 스펙의 검토 대기열 경로 정의(`GET /review`, 승인, 거절)
 ├── rbac.js            RBAC 권한 검사 (read/write/admin 도구 레벨 권한 적용, 앵커 지정 권한 anchor 판정)
-├── env-parse.js       불리언과 열거 환경 변수 원시값 판독. config.js와 스위치 대장(`config/switches.js`)이 같은 규칙을 쓰는 말단 모듈
+├── env-parse.js       환경 변수 원시값 판독. config.js와 스위치 대장(`config/switches.js`)이 같은 불리언·열거 규칙을 쓰고, `config/memory.js`는 범위 안으로 잘라 쓰는 정수 판독(`readClampedInt`)과 검증기에 넘기는 판독(`readBoolOrRaw`, `readStrictInt`)을 쓰는 말단 모듈
 ├── security/          민감 정보 탐지. `sensitivePatterns.js`(저장 경로와 로그가 같이 쓰는 규칙 표, 다른 모듈을 가져오지 않는 잎 모듈)와 `SensitiveScanner.js`(본문 필드와 keywords를 가리고 규칙 이름을 보고하는 순수 함수)
 ├── http-handlers.js   HTTP 핸들러 re-export 허브. 실제 구현은 lib/handlers/ 하위 모듈
 ├── scheduler.js       주기 작업 스케줄러 (setInterval 작업 관리)
@@ -269,7 +269,9 @@ lib/keys/
 assets/admin/
 ├── index.html         Admin SPA app shell (로그인 폼 + 컨테이너)
 ├── admin.css          Admin UI 스타일시트
-├── admin.js           Admin UI 로직 (10개 내비게이션: 개요, API 키, 그룹, 메모리 운영, 세션, 로그, 감사 로그, 관리자 계정, 지식 그래프, 메트릭)
+├── admin.js           Admin UI 진입점. 메뉴 13개의 화면 모듈을 처음 열 때 불러오도록 등록한다
+├── modules/           화면과 공통 모듈 28개
+├── fonts/             JetBrains Mono와 Material Symbols Outlined 부분 집합(woff2)과 라이선스. scripts/build-admin-fonts.py로 만든다
 └── vendor/            그래프가 필요할 때 읽는 D3와 롤링 전환용 이전 Tailwind 스크립트. 기본 콘솔은 npm run build:admin-css로 만든 CSS를 읽는다. 스크립트 출처와 sha256은 PROVENANCE.md
 
 lib/http/
@@ -418,6 +420,7 @@ scripts/
 ├── grant-anchor-permission.js                   최근 90일 앵커를 만든 활성 키에 anchor 권한 부여 (기본 dry-run, `--apply`)
 ├── ops/finish-dedup-scope.mjs                   키 범위 content_hash 색인을 지워 중복 판정 범위 전환을 마무리
 ├── ops/backfill-key-secrets.mjs                 api_keys의 현재 해시를 api_key_secrets로 일괄 이관하고 정합 확인
+├── build-admin-fonts.py                         관리 콘솔 글꼴 부분 집합 생성. 화면 코드가 쓰는 아이콘 이름만 남긴다(fonttools, brotli 필요)
 └── release.js                                   릴리스 절차 (`npm run release -- X.Y.Z`)
 ```
 
@@ -1005,7 +1008,7 @@ MCP 클라이언트는 RFC 8414/RFC 7591/RFC 7636 기반 OAuth 2.0 흐름으로 
 
 ### Admin 콘솔 구조
 
-Admin UI는 app shell 아키텍처로 구성된다 (`assets/admin/index.html` + `assets/admin/admin.css` + `assets/admin/admin.js`). 10개 내비게이션 영역으로 나뉜다:
+Admin UI는 app shell 아키텍처로 구성된다 (`assets/admin/index.html` + `assets/admin/admin.css` + `assets/admin/admin.js`). 사이드바 메뉴 13개는 개요, 접근 관리, 메모리 운영, 세션과 로그 네 묶음으로 나뉜다:
 
 | 영역 | 설명 | 상태 |
 |------|------|------|
@@ -1013,6 +1016,9 @@ Admin UI는 app shell 아키텍처로 구성된다 (`assets/admin/index.html` + 
 | API 키 | 키 목록/생성/관리, 상태 변경, 사용량 추적 | 구현 완료 |
 | 그룹 | 키 그룹 관리, 멤버 할당 | 구현 완료 |
 | 메모리 운영 | 파편 검색/필터, 이상 탐지, 검색 관측성 | 구현 완료 |
+| 검토 대기 | 검토 관문에 걸린 파편의 승인, 거절 | 구현 완료 |
+| 모순 처리 | `contradicts` 링크 해소 | 구현 완료 |
+| 검색 진단 | 키 범위 검색, 검색 이벤트 재확인, 시점 조회 | 구현 완료 |
 | 세션 | 세션 목록, 상세 조회, 활동 추적, 수동 reflect, 종료, 만료 정리, 미반영 일괄 reflect | 구현 완료 |
 | 로그 | 로그 파일 목록, 내용 조회(역순 tail), 레벨/검색 필터, 통계 | 구현 완료 |
 | 감사 로그 | 감사 해시 체인 조회(행위, 행위자, 대상, 결과, 기간 조건), 이어 보기, JSONL 내보내기, 체인 검증 | 구현 완료 |
@@ -1026,7 +1032,7 @@ Admin UI는 app shell 아키텍처로 구성된다 (`assets/admin/index.html` + 
 
 **Admin UI ESM 구조** (`assets/admin/`):
 
-번들러 없이 브라우저 네이티브 ESM으로 동작한다. `admin.js`는 엔트리포인트로 `assets/admin/modules/` 하위 18개 모듈을 정적 import로 불러온다.
+번들러 없이 브라우저 네이티브 ESM으로 동작한다. `admin.js`는 공통 모듈만 정적 import하고, 화면 모듈은 `registerLazyView`로 등록해 그 메뉴를 처음 열 때 동적 import한다. 서버는 정적 파일을 `Accept-Encoding`에 따라 br 또는 gzip으로 압축해 보내고(`Vary: Origin, Accept-Encoding`), 1KB 미만 파일과 이미지, 글꼴은 압축하지 않는다. 파일 내용과 압축본은 파일의 크기와 수정 시각이 바뀌지 않는 동안 메모리에 둔 것을 다시 쓴다. 주요 모듈:
 
 | 모듈 | 역할 |
 |------|------|
@@ -1094,7 +1100,7 @@ Admin REST 엔드포인트:
 | GET | `.../logs/files` | 로그 파일 목록 (크기 포함) |
 | GET | `.../logs/read?file=&tail=&level=&search=` | 로그 내용 조회 (역순 tail, 레벨/검색 필터) |
 | GET | `.../logs/stats` | 로그 통계 (레벨별 카운트, 최근 에러, 디스크 사용량) |
-| GET | `.../assets/*` | Admin 정적 파일 서빙 (admin.css, admin.js, `modules/`, `vendor/`). 인증 불필요 |
+| GET | `.../assets/*` | Admin 정적 파일 서빙 (admin.css, admin.js, `modules/`, `fonts/`, `vendor/`). 인증 불필요 |
 
 ---
 

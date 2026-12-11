@@ -196,7 +196,7 @@ lib/
 +-- rate-limiter.js    IP-based sliding window rate limiter
 +-- openapi-review.js  Review queue path definitions of the OpenAPI document (`GET /review`, approve, reject)
 +-- rbac.js            RBAC authorization (read/write/admin tool-level permissions, anchor designation permission)
-+-- env-parse.js       Raw value classification of boolean and enum environment variables. Leaf module that lets config.js and the switch ledger (`config/switches.js`) share one rule
++-- env-parse.js       Raw environment value readers. Leaf module: config.js and the switch ledger (`config/switches.js`) share its boolean and enum rules, and `config/memory.js` uses its clamped integer reader (`readClampedInt`) and the readers that pass raw values to the validator (`readBoolOrRaw`, `readStrictInt`)
 +-- security/          Sensitive data detection. `sensitivePatterns.js` (the rule table shared by the storage path and the logger, a leaf module with no imports) and `SensitiveScanner.js` (pure functions that mask content fields and keywords and report rule names)
 +-- http-handlers.js   HTTP handler re-export hub. Actual implementations in lib/handlers/ submodules
 +-- scheduler.js       Periodic task scheduler (setInterval task management)
@@ -265,7 +265,9 @@ lib/keys/
 assets/admin/
 +-- index.html         Admin SPA app shell (login form + container)
 +-- admin.css          Admin UI stylesheet
-+-- admin.js           Admin UI logic (10 navigation sections: overview, API keys, groups, memory ops, sessions, logs, audit log, admin accounts, knowledge graph, metrics)
++-- admin.js           Admin UI entry point. Registers the screen modules of the 13 menus so each loads when its menu first opens
++-- modules/           28 screen and shared modules
++-- fonts/             JetBrains Mono and Material Symbols Outlined subsets (woff2) with licenses, built by scripts/build-admin-fonts.py
 +-- vendor/            D3 loaded by the graph and the old Tailwind script for rolling upgrades. The current console uses CSS generated with npm run build:admin-css. Script sources and hashes are in PROVENANCE.md
 
 lib/http/
@@ -414,6 +416,7 @@ scripts/
 +-- grant-anchor-permission.js                   Grants the anchor permission to active keys that created anchors in the last 90 days (dry run by default, `--apply`)
 +-- ops/finish-dedup-scope.mjs                   Drops the per-key content_hash indexes to finish the duplicate detection scope switch
 +-- ops/backfill-key-secrets.mjs                 Moves the current api_keys hashes into api_key_secrets in batches and checks consistency
++-- build-admin-fonts.py                         Builds the admin console font subsets, keeping only the icon names the screen code uses (needs fonttools and brotli)
 +-- release.js                                   Release procedure (`npm run release -- X.Y.Z`)
 ```
 
@@ -1001,7 +1004,7 @@ Memory isolation is composed of three layers. The layers that operate today are 
 
 ### Admin Console Structure
 
-The Admin UI is built as an app shell architecture (`assets/admin/index.html` + `assets/admin/admin.css` + `assets/admin/admin.js`). It is divided into 10 navigation sections:
+The Admin UI is built as an app shell architecture (`assets/admin/index.html` + `assets/admin/admin.css` + `assets/admin/admin.js`). The 13 sidebar menus are grouped into four sections: Overview, Access, Memory Ops, and Sessions and Logs:
 
 | Section | Description | Status |
 |---------|-------------|--------|
@@ -1009,6 +1012,9 @@ The Admin UI is built as an app shell architecture (`assets/admin/index.html` + 
 | API Keys | Key list/creation/management, status changes, usage tracking | Implemented |
 | Groups | Key group management, member assignment | Implemented |
 | Memory Ops | Fragment search/filter, anomaly detection, search observability | Implemented |
+| Review Queue | Approve or reject fragments held by the review gate | Implemented |
+| Conflicts | Resolve `contradicts` links | Implemented |
+| Search Lab | Key-scoped search, search event replay, point-in-time lookup | Implemented |
 | Sessions | Session list, detail view, activity tracking, manual reflect, terminate, expired cleanup, bulk unreflected reflect | Implemented |
 | Logs | Log file listing, content viewing (reverse tail), level/search filters, statistics | Implemented |
 | Audit Log | Audit hash chain query (action, actor, target, outcome, time filters), load more, JSONL export, chain verification | Implemented |
@@ -1022,7 +1028,7 @@ The `/stats` response includes `searchMetrics`, `observability`, `queues`, `heal
 
 **Admin UI ESM Structure** (`assets/admin/`):
 
-Operates as browser-native ESM without a bundler. `admin.js` is the entry point and statically imports the 18 modules under `assets/admin/modules/`.
+Operates as browser-native ESM without a bundler. `admin.js` statically imports only the shared modules and registers each screen module with `registerLazyView`, which loads it with a dynamic import when its menu first opens. The server compresses static files with br or gzip according to `Accept-Encoding` (`Vary: Origin, Accept-Encoding`). Files under 1KB, images, and fonts are sent uncompressed. File contents and compressed copies stay in memory while the file size and modification time stay the same. Main modules:
 
 | Module | Role |
 |--------|------|
@@ -1090,7 +1096,7 @@ Admin REST endpoints:
 | GET | `.../logs/files` | Log file list (with sizes) |
 | GET | `.../logs/read?file=&tail=&level=&search=` | Log content viewing (reverse tail, level/search filters) |
 | GET | `.../logs/stats` | Log statistics (per-level counts, recent errors, disk usage) |
-| GET | `.../assets/*` | Admin static files (admin.css, admin.js, `modules/`, `vendor/`). No authentication required |
+| GET | `.../assets/*` | Admin static files (admin.css, admin.js, `modules/`, `fonts/`, `vendor/`). No authentication required |
 
 ---
 
