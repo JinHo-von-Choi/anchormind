@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 import {
   byDescendingScore,
-  decodeRankingCursor,
   deterministicOrderBy
 } from "../../lib/memory/read/DeterministicRanking.js";
 import { mergeHydratedCandidates, mergeRRF } from "../../lib/memory/read/FragmentSearch.js";

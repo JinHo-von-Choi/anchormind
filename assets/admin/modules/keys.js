@@ -1004,7 +1004,7 @@ export async function renderKeys(container, { refetch = true } = {}) {
       state.selectedKeyId = tr.dataset.keyId;
       const keepFocus = document.activeElement === tr;
       await renderKeys(container, { refetch: false });
-      if (keepFocus) container.querySelector(`#keys-table tbody tr[data-key-id="${CSS.escape(state.selectedKeyId)}"]`)?.focus();
+      if (keepFocus) [...container.querySelectorAll("#keys-table tbody tr")].find(row => row.dataset.keyId === state.selectedKeyId)?.focus();
     };
     tr.addEventListener("click", select);
     tr.addEventListener("keydown", (e) => {
