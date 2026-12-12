@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-12
+
 ### Added
 
 - `remember`, `batch_remember`, `reflect` 응답의 파편 상한 임박 경고. 저장 뒤 남은 파편 수가 상한 × `MEMENTO_QUOTA_WARN_RATIO`(기본 0.1) 이하이면 `validation_warnings`에 `quotaNearLimit`을, 응답에 `quota`(`used`, `limit`, `remaining`, `scope`, 그룹 상한이면 `groupId`)를 싣는다. 경고가 와도 저장은 끝난 것이므로 다시 호출하지 않는다.
