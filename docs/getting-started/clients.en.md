@@ -26,6 +26,35 @@ A client registered through `POST /register` with the API key in an `Authorizati
 
 See [integration guides]() for platform-specific setup.
 
+## Telling the server the project and device
+
+When one key serves several projects or devices, add these headers to the client configuration.
+
+| Header | Value | Effect |
+|-|-|-|
+| `X-Memento-Workspace` | Project name (the git top-level folder name) | Calls that omit the workspace still store to and search this project |
+| `X-Memento-Device` | Device name | Facts stored from another device carry a note to check them again |
+
+For clients with a configuration file per project (`.mcp.json`, `.cursor/mcp.json`), put them in the project file. Percent-encode non-ASCII names.
+
+```json
+{
+  "mcpServers": {
+    "anchormind": {
+      "type": "http",
+      "url": "http://localhost:57332/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_ACCESS_KEY",
+        "X-Memento-Workspace": "my-project",
+        "X-Memento-Device": "laptop"
+      }
+    }
+  }
+}
+```
+
+For a client that announces its working folders (`roots`), the server asks for the folder and sets the workspace without a header. The order is described in [Session workspace](../api-reference.en.md#session-workspace).
+
 ## Getting Codex to use the memory tools
 
 Codex (CLI and Desktop) does not show MCP tools to the model directly; the model has to search the tool list to find them. With only the connection configured, Codex connects to AnchorMind and fetches the tool list every session, but does not call any tool unless the user asks about memory directly ("what did we do last time?"). Set up one of the following.

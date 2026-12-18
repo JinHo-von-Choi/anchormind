@@ -13,9 +13,7 @@ import { state, beginRender, syncRoute } from "./state.js";
 import { api }                           from "./api.js";
 import { showToast }                     from "./ui.js";
 import { fmtDate, truncate, loadingHtml } from "./format.js";
-
-/** 입력 칸 스타일. 어두운 테마의 다른 화면 입력과 같다 */
-const INPUT_CLASS = "bg-surface-container border border-outline-variant/30 rounded-sm px-3 py-1.5 text-xs text-on-surface placeholder:text-slate-500 focus:border-primary focus:outline-none";
+import { el, put, button, badge, checkbox, scopeSelect, setParams, workspaceName, can, INPUT_CLASS } from "./fragment-ui.js";
 
 /** 한 번에 불러오는 검토 대기 수 */
 export const REVIEW_PAGE_SIZE = 50;
@@ -73,17 +71,34 @@ export function autoRejectLabel(autoRejectAt, now = Date.now()) {
   return days <= 0 ? "오늘 자동 거절" : `${days}일 뒤 자동 거절`;
 }
 
-/** 검토 대상 키 조건과 주소 질의를 서로 옮긴다. */
+/** 검토 대상의 키, workspace 조건과 주소 질의를 서로 옮긴다. */
 export const reviewRoute = {
-  fromQuery(query) { state.reviewKeyId = query.get("key_id") ?? ""; },
-  toQuery()        { return { key_id: state.reviewKeyId }; }
+  fromQuery(query) {
+    state.reviewKeyId     = query.get("key_id") ?? "";
+    state.reviewWorkspace = { workspace_mode: query.get("workspace_mode") ?? "", workspace: query.get("workspace") ?? "" };
+  },
+  toQuery() { return { key_id: state.reviewKeyId, ...state.reviewWorkspace }; }
 };
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+/** 한 번에 결정할 수 있는 수. 서버의 POST /review/batch 상한과 같다 */
+export const REVIEW_BATCH_MAX = 100;
+
+/** 일괄 결정에서 빠진 파편의 이유 */
+const SKIP_LABELS = { anchor_unauthorized: "권한 없는 앵커 요청", not_found: "없는 파편", already_decided: "이미 결정함" };
+
+/**
+ * 일괄 결정 결과 문구.
+ *
+ * @param {"approve"|"reject"} decision
+ * @param {{ decided: number|string[], skipped: Array<{ reason: string }> }} data
+ * @returns {string}
+ */
+export function batchMessage(decision, data) {
+  const n       = Array.isArray(data.decided) ? data.decided.length : data.decided;
+  const reasons = {};
+  for (const s of data.skipped ?? []) reasons[s.reason] = (reasons[s.reason] ?? 0) + 1;
+  const left = Object.entries(reasons).map(([r, c]) => `${SKIP_LABELS[r] ?? r} ${c}건`).join(", ");
+  return `${n}건을 ${decision === "approve" ? "승인" : "거절"}했습니다${left ? `. 처리하지 않음: ${left}` : ""}`;
 }
 
 /**
@@ -105,14 +120,25 @@ export function reviewDecisionBody(fragmentId, { note = "", applyAnchor = false 
  *
  * @param {Object} item
  * @param {(row: HTMLElement, item: Object, decision: "approve"|"reject", options: Object) => void} onDecide
+ * @param {{ checked: boolean, onToggle: (on: boolean) => void }} [pick] 주면 일괄 결정용 체크 상자를 붙인다
  * @returns {HTMLElement}
  */
-export function renderReviewItem(item, onDecide) {
+export function renderReviewItem(item, onDecide, pick = null) {
   const row = el("div", "glass-panel p-4 space-y-2");
   row.dataset.reviewId = item.id;
 
   const head = el("div", "flex flex-wrap justify-between gap-2 text-[10px] font-mono text-slate-400");
-  head.appendChild(el("span", "", `${item.type ?? "-"} · ${item.topic ?? "-"} · ${item.key_name ?? item.key_id ?? "master"}${item.workspace ? " · " + item.workspace : ""}`));
+  const what = el("span", "flex flex-wrap items-center gap-2");
+  /** 권한 없는 앵커 요청은 앵커를 적용할지 하나씩 정해야 하므로 일괄 결정에서 뺀다 */
+  if (pick && !(item.review_reasons ?? []).includes("anchor_unauthorized")) {
+    const box = checkbox("", pick.checked, pick.onToggle);
+    box.input.dataset.reviewPick = item.id;
+    box.input.setAttribute("aria-label", "이 파편 선택");
+    what.appendChild(box.wrap);
+  }
+  what.appendChild(el("span", "", `${item.type ?? "-"} · ${item.topic ?? "-"} · ${item.key_name ?? item.key_id ?? "마스터"}`));
+  what.appendChild(badge(workspaceName(item.workspace), item.workspace ? "info" : "warn"));
+  head.appendChild(what);
   /** 자동 정리가 꺼진 범위의 대기 파편은 자동 거절하지 않는다(서버가 retention_manual로 알린다) */
   head.appendChild(el("span", "", `${fmtDate(item.created_at)} · ${item.retention_manual === true ? "자동 만료 꺼짐" : autoRejectLabel(item.auto_reject_at)}`));
   row.appendChild(head);
@@ -181,25 +207,21 @@ export async function renderReview(container) {
   left.appendChild(intro);
   header.appendChild(left);
 
-  const filters = el("div", "flex gap-2 items-center");
-  const keyInput = el("input", INPUT_CLASS + " w-56");
-  keyInput.type        = "text";
-  keyInput.id          = "review-key-id";
-  keyInput.placeholder = "키 id (master = 마스터 키)";
-  keyInput.value       = state.reviewKeyId;
-  const apply = el("button", "btn", "조회");
-  apply.addEventListener("click", () => {
-    state.reviewKeyId = keyInput.value.trim();
-    renderReview(container);
-  });
-  keyInput.addEventListener("keydown", (e) => { if (e.key === "Enter") apply.click(); });
-  filters.appendChild(keyInput);
-  filters.appendChild(apply);
-  header.appendChild(filters);
+  header.appendChild(scopeSelect({
+    keyId: state.reviewKeyId, workspace: state.reviewWorkspace, signal: ctx.signal,
+    onChange: (keyId, workspace) => {
+      state.reviewKeyId     = keyId;
+      state.reviewWorkspace = workspace;
+      renderReview(container);
+    }
+  }));
   container.appendChild(header);
 
   const countLine = el("div", "text-xs text-slate-500 mb-3", "");
   container.appendChild(countLine);
+  const picks = new Set();
+  const bar   = el("div", "flex flex-wrap items-center gap-2 mb-3");
+  container.appendChild(bar);
   const list = el("div", "space-y-3");
   list.appendChild(loadingHtml());
   container.appendChild(list);
@@ -207,6 +229,41 @@ export async function renderReview(container) {
   container.appendChild(moreSlot);
 
   let shown = 0;
+
+  /** 일괄 결정 줄. 화면에 보이는 파편에서 고른다. */
+  function drawBar() {
+    bar.textContent = "";
+    if (!can("review.decide") || shown === 0) return;
+    const boxes = [...list.querySelectorAll("[data-review-pick]")].slice(0, REVIEW_BATCH_MAX);
+    if (boxes.length === 0) return;
+    const all = boxes.every((b) => b.checked);
+    put(bar, button(all ? "선택 풀기" : `보이는 ${boxes.length}건 선택`, () => {
+      boxes.forEach((b) => {
+        b.checked = !all;
+        if (all) picks.delete(b.dataset.reviewPick);
+        else picks.add(b.dataset.reviewPick);
+      });
+      drawBar();
+    }, "btn text-xs"));
+    if (picks.size === 0) return;
+    if (picks.size > REVIEW_BATCH_MAX) {
+      put(bar, el("span", "text-xs text-amber-300", `한 번에 ${REVIEW_BATCH_MAX}건까지 처리할 수 있습니다 (지금 ${picks.size}건)`));
+      return;
+    }
+    put(bar, button(`고른 ${picks.size}건 승인`, () => decideBatch("approve"), "btn btn-primary text-xs"), button(`고른 ${picks.size}건 거절`, () => decideBatch("reject"), "btn text-xs"));
+  }
+
+  async function decideBatch(decision) {
+    bar.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    const res = await api("/review/batch", { method: "POST", body: { decision, ids: [...picks] } });
+    if (!res.ok) {
+      showToast(`결정 실패 (${res.status}${res.data?.error ? ": " + res.data.error : ""})`, "error");
+      drawBar();
+      return;
+    }
+    showToast(batchMessage(decision, res.data), "success");
+    if (ctx.isCurrent()) renderReview(container);
+  }
 
   async function decide(row, item, decision, options) {
     row.querySelectorAll("button").forEach(b => { b.disabled = true; });
@@ -218,8 +275,10 @@ export async function renderReview(container) {
       showToast(decisionMessage(decision, res.data), "success");
       idempotencyKeys.delete(item.id);
       row.remove();
+      picks.delete(item.id);
       shown -= 1;
       countLine.textContent = `표시 중 ${shown}건`;
+      drawBar();
       return;
     }
     row.querySelectorAll("button").forEach(b => { b.disabled = false; });
@@ -233,7 +292,7 @@ export async function renderReview(container) {
 
   async function loadPage(cursor) {
     const params = new URLSearchParams({ limit: String(REVIEW_PAGE_SIZE) });
-    if (state.reviewKeyId) params.set("key_id", state.reviewKeyId);
+    setParams(params, { key_id: state.reviewKeyId, ...state.reviewWorkspace });
     if (cursor) params.set("cursor", cursor);
     const res = await api(`/review?${params}`, { signal: ctx.signal });
     if (!ctx.isCurrent()) return;
@@ -246,8 +305,13 @@ export async function renderReview(container) {
     }
     const items = res.data?.items ?? [];
     if (res.data?.retentionManualScopes === true) intro.textContent = `${REVIEW_INTRO} 자동 정리가 꺼진 범위는 제외합니다.`;
-    for (const item of items) list.appendChild(renderReviewItem(item, decide));
+    for (const item of items) {
+      list.appendChild(renderReviewItem(item, decide, {
+        checked: false, onToggle: (on) => { if (on) picks.add(item.id); else picks.delete(item.id); drawBar(); }
+      }));
+    }
     shown += items.length;
+    drawBar();
     countLine.textContent = shown === 0 ? "검토 대기 파편이 없습니다." : `표시 중 ${shown}건`;
     if (res.data?.nextCursor && items.length === REVIEW_PAGE_SIZE) {
       const more = el("button", "btn", "더 보기");

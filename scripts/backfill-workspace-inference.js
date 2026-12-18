@@ -14,7 +14,7 @@
  *     범위가 좁아 신뢰도가 높으므로 두 후보가 모두 성립하면 case_id를 우선한다.
  *   2단계 텍스트 매칭 — 1단계로 해소되지 않은 파편에 한해, DB에 실존하는 workspace
  *     이름이 content+keywords 결합 텍스트에서 정확히 1개만 발견될 때에만 채택한다
- *     (backfill-reflect-workspace.js의 유일 매칭 규칙 계승). confidence는 0.6 고정.
+ *     (여러 이름이 나오면 판단하지 않는다). confidence는 0.6 고정.
  *
  * 비파괴: workspace 컬럼은 직접 UPDATE하지 않는다. workspace_inferred,
  *   inference_confidence, backfill_batch_id 컬럼에만 기록한다(migration-041).
@@ -82,7 +82,7 @@ async function buildRelationMajorityMap(pool, column) {
 
 /**
  * content+keywords 결합 텍스트에서 실존 workspace 이름이 정확히 1개만
- * 발견되는지 판정한다. backfill-reflect-workspace.js의 유일 매칭 규칙 재사용.
+ * 발견되는지 판정한다.
  *
  * @param {{ content: string, keywords: string[] }} fragment
  * @param {string[]} candidates - 긴 이름 우선 정렬된 실존 workspace 후보 목록

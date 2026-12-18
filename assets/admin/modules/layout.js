@@ -43,6 +43,8 @@ const NAV_SECTIONS = [
   ] },
   { label: "메모리 운영", items: [
     { id: "memory",    label: "메모리 운영", icon: "memory" },
+    { id: "workspaces", label: "Workspace 정리", icon: "cleaning_services" },
+    { id: "jobs",      label: "작업과 휴지통", icon: "history" },
     { id: "review",    label: "검토 대기",   icon: "fact_check" },
     { id: "conflicts", label: "모순 처리",   icon: "rule" },
     { id: "searchLab", label: "검색 진단",   icon: "manage_search" },

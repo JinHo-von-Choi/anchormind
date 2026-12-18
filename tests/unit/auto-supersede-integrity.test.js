@@ -207,7 +207,7 @@ describe("semantic_dedup 후보는 같은 key·workspace로 제한된다", () =>
     const src = readFileSync(join(process.cwd(), "lib/memory/consolidate/SemanticDedup.js"), "utf8");
     assert.match(src, /keyScopeNullable\(params, "key_id", keyId\)/);
     assert.match(src, /workspace IS NOT DISTINCT FROM \$2/);
-    assert.match(src, /VALUES \(\$1, \$2, 'superseded_by', 1\)[\s\S]{0,200}\[oldId, keepId\]/);
+    assert.match(src, /VALUES \(\$1, \$2, 'superseded_by', 1, 'consolidation'\)[\s\S]{0,200}\[oldId, keepId\]/);
   });
 });
 

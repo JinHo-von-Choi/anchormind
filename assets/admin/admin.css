@@ -281,6 +281,12 @@ body {
   overflow: hidden;
 }
 
+.modal-wide {
+  max-width: 860px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
 .modal-card::before {
   content: '';
   position: absolute;
@@ -351,6 +357,24 @@ body {
   outline: none;
 }
 
+
+/* ── 체크 상자와 날짜 입력 ──────────────────────────────── */
+input.check-dark {
+  background-color: #1f1f1f;
+  border-color: #666666;
+  color: #aa8855;
+  cursor: pointer;
+}
+
+input.check-dark:checked {
+  background-color: #aa8855;
+  border-color: #aa8855;
+}
+
+input[type="date"],
+input[type="datetime-local"] {
+  color-scheme: dark;
+}
 
 /* ── Buttons ──────────────────────────────────────────── */
 .btn {

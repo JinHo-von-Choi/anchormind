@@ -165,8 +165,8 @@ describe("GET /memory/fragments/:id 상세", () => {
       { method: "GET" }, res, makeUrl(`${ADMIN_BASE}/memory/fragments/frag-1?group_id=g1`)
     );
     assert.equal(res.statusCode, 404);
-    /** 스코프 판정 이후 파편 조회 쿼리가 실행되지 않아야 한다 */
-    assert.equal(queryCalls.length, 1);
+    /** 고른 키가 없으면 파편 조건이 거짓이다 */
+    assert.match(queryCalls.at(-1).sql, /AND FALSE AND/);
   });
 
   it("group_id 스코프 밖 파편은 404 (key_id ANY 조건)", async () => {
@@ -217,7 +217,11 @@ describe("GET /export 안전장치", () => {
     assert.ok(call, "파편 조회 질의가 없다");
     assert.match(call.sql, /topic ILIKE/);
     assert.match(call.sql, /type = /);
-    assert.deepEqual(call.params.slice(0, 3), ["key-1", "%mem%", "fact"]);
+    /** 조건마다 자기 자리의 값이 묶이는지 본다 */
+    const bound = (re) => call.params[Number(call.sql.match(re)?.[1]) - 1];
+    assert.equal(bound(/topic ILIKE \$(\d+)/), "%mem%");
+    assert.equal(bound(/type = \$(\d+)/), "fact");
+    assert.deepEqual([bound(/key_id = (?:ANY\()?\$(\d+)/)].flat(), ["key-1"]);
   });
 
   it("group_id 멤버가 없으면 빈 스트림으로 종료한다", async () => {

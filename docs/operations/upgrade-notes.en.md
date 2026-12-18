@@ -34,6 +34,7 @@ Most upgrades stop here. Only the cases below need extra work.
 | Admin accounts have workspace bindings (migration-074) | [Section 6](#6-admin-workspace-bindings-migration-074) |
 | A client connects to legacy SSE with the `?accessKey=` query key, or an OAuth client receives error responses on an unregistered `redirect_uri` | [Section 7 below](#7-switches-whose-default-is-now-reject) |
 | Update adds the slot list tool and the conflict list index (migration-090 to 093) | [Section 8](#8-slot-list-and-conflict-list-indexes-migration-090-to-093) |
+| Update adds the session workspace and admin jobs (migration-094 to 098) | [Section 9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
@@ -245,3 +246,12 @@ migration-092 creates a partial index on `fragments` and migration-093 one on `f
 A small installation can follow the common steps and just run `npm run migrate`.
 
 From this version feedback tool names are stored without the server prefix (`anchormind_mcp_`, `anchormind.` and so on). To fix names already stored, check the count with `node scripts/normalize-feedback-tool-names.js`, then run it with `--execute`.
+
+## 9. Session workspace and admin jobs (migration-094 to 098)
+
+Follow the common procedure. Check these points first.
+
+- If you used `MEMENTO_API_KEY_DELETE_GUARD=false` to delete keys that still have fragments, move or empty them first with `key transfer` or `key purge`, and remove the setting from your environment file.
+- If you run the server under a separate runtime role, grant it SELECT, INSERT, UPDATE and DELETE on `admin_jobs`, `admin_job_items` and `fragment_trash` after the migration ([row-level-security.md](row-level-security.md)).
+- Migrations 094 to 098 wait at most 3 seconds for locks on `fragments` and `fragment_links`. If one fails to get its lock, run `npm run migrate` again.
+- When fragments point to keys that were already deleted, the foreign key stays `NOT VALID`. New writes and key deletions are still checked.

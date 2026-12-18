@@ -29,7 +29,7 @@ mock.module("../../lib/tools/db.js", {
 });
 const deindexed = [];
 mock.module("../../lib/memory/FragmentIndex.js", {
-  namedExports: { deindexRows: async rows => { deindexed.push(...rows); } }
+  namedExports: { deindexRows: async rows => { deindexed.push(...rows); }, reindexRows: async () => {} }
 });
 
 const {

@@ -32,7 +32,6 @@ const RUNTIME = {
   MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE: "cfg.ALLOW_LEGACY_UNBOUND_AGENT_SCOPE",
   MEMENTO_RESERVED_AGENT_IDS:               "cfg.reservedAgentIdsMode()",
   MEMENTO_ADMIN_AUTH_BACKOFF:               "cfg.adminAuthBackoffMode()",
-  MEMENTO_API_KEY_DELETE_GUARD:             "keys.isApiKeyDeleteGuardEnabled()",
   MEMENTO_REDIS_SESSION_FAIL_CLOSED:        "cfg.REDIS_SESSION_FAIL_CLOSED",
   MEMENTO_SESSION_ID_POLICY:                "cfg.sessionIdPolicy()",
   MEMENTO_WORKSPACE_READ_AUTHZ:             "cfg.workspaceReadAuthzMode()",
@@ -42,6 +41,8 @@ const RUNTIME = {
   ENABLE_OPENAPI:                           "cfg.ENABLE_OPENAPI",
   MEMENTO_REMEMBER_DUPLICATE_GUARD:         "cfg.isRememberDuplicateGuardEnabled()",
   MEMENTO_WORKSPACE_GATE:                   "cfg.workspaceGateEnforced()",
+  MEMENTO_SESSION_WORKSPACE:                "cfg.sessionWorkspacePolicy()",
+  MEMENTO_RECALL_OTHER_WORKSPACES:          "cfg.recallOtherWorkspacesMode()",
   MEMENTO_WRITE_GATE:                       "cfg.writeGateEnabled() ? 'on' : 'off'",
   MEMENTO_EMA_DECAY:                        "cfg.emaDecayEnabled() ? 'on' : 'off'",
   MEMENTO_USE_SIGNAL:                       "cfg.useSignalMode()",
@@ -161,7 +162,6 @@ const CHILD_HEAD = `
 const root = ${JSON.stringify(ROOT)};
 const load = (p) => import(root + "/" + p);
 const cfg = await load("lib/config.js");
-const keys = await load("lib/admin/ApiKeyStore.js");
 const approval = await load("lib/llm/util/cli-approval.js");
 const profile = await load("lib/memory/read/QueryProfile.js");
 const mem = (await load("config/memory.js")).MEMORY_CONFIG;

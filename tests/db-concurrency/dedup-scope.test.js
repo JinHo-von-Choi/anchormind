@@ -32,7 +32,6 @@ const { getPrimaryPool, shutdownPool }          = await import("../../lib/tools/
 const { checkImportRow, writeImportRow, importProfile, IMPORT_DEFAULTS } = await import("../../lib/memory/write/FragmentImporter.js");
 const { WRITE_ENTRIES }                         = await import("../../lib/memory/write/WriteGate.js");
 const { main: finishDedupScope }                = await import("../../scripts/ops/finish-dedup-scope.mjs");
-const { main: backfillReflectWorkspace }        = await import("../../scripts/backfill-reflect-workspace.js");
 
 const KEY    = "dedup-lane-key";
 const TEXT   = "같은 키의 두 workspace에 같은 본문을 저장하는 실서버 시험 파편";
@@ -552,32 +551,5 @@ describe("workspace 값 정규화", () => {
     const single = await insert("");
     assert.equal(await insert(null), single);
     assert.equal(await rowCount(), 2, "batch 와 remember 는 content_hash 형식이 달라 따로 남는다");
-  });
-});
-
-describe("reflect workspace 백필", () => {
-  it("대상 workspace에 같은 키의 같은 본문이 있으면 옮기지 않고 dryRun 에 제외 건수를 알린다", async () => {
-    await setIndexes("scoped");
-    const same  = "proj-alpha 배포 회고: 같은 본문이 이미 대상 workspace에 있는 reflect 파편";
-    const fresh = "proj-alpha 배포 회고: 대상 workspace로 옮겨야 하는 reflect 파편";
-    const ids   = { ws: crypto.randomUUID(), dup: crypto.randomUUID(), move: crypto.randomUUID() };
-    await directQuery(
-      `INSERT INTO ${SCHEMA}.fragments (id, content, topic, type, content_hash, key_id, workspace)
-       VALUES ($1, $4, 't', 'fact', md5($4), $6, 'proj-alpha'),
-              ($2, $4, 'session_reflect', 'episode', md5($4), $6, NULL),
-              ($3, $5, 'session_reflect', 'episode', md5($5), $6, NULL)`,
-      [ids.ws, ids.dup, ids.move, same, fresh, KEY]
-    );
-    const lines  = [];
-    const dryRun = await backfillReflectWorkspace({ pool: getPrimaryPool(), execute: false, out: l => lines.push(l) });
-    assert.deepEqual(dryRun, { total: 2, excluded: 1, updated: 0 });
-    assert.ok(lines.some(l => l.includes("제외 1건")));
-
-    const done = await backfillReflectWorkspace({ pool: getPrimaryPool(), execute: true, out: () => {} });
-    assert.equal(done.updated, 1);
-    const { rows } = await directQuery(`SELECT id, workspace FROM ${SCHEMA}.fragments WHERE id = ANY($1)`, [[ids.dup, ids.move]]);
-    const byId = Object.fromEntries(rows.map(r => [r.id, r.workspace]));
-    assert.equal(byId[ids.dup], null);
-    assert.equal(byId[ids.move], "proj-alpha");
   });
 });

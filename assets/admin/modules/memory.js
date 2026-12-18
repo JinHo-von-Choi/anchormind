@@ -9,12 +9,19 @@ import { state, navigate, beginRender, syncRoute } from "./state.js";
 import { api, downloadToFile }                           from "./api.js";
 import { showToast, showModal, closeModal }              from "./ui.js";
 import { fmt, fmtDate, fmtPct, truncate, loadingHtml }  from "./format.js";
+import { el, put, button, checkbox, checkInput, fragmentBadges, keyName, workspaceName, loadKeys, can } from "./fragment-ui.js";
+import {
+  MEMORY_FILTER_KEYS, activeFilter, clearSelection, fillKeySelect, filterSummary, isPicked,
+  renderDetailFilters, renderSelectionBar, togglePick
+} from "./memory-selection.js";
+import { openMove, openTrash, openRestore, openPurge, canRun } from "./bulk-actions.js";
+import { ASSERTION_LABELS, editButton, openVersion } from "./fragment-editor.js";
 
 export function renderMemoryFilters() {
   const types = ["", "fact", "error", "decision", "procedure", "preference", "episode", "relation"];
 
   const bar = document.createElement("div");
-  bar.className = "flex items-center justify-between gap-4 glass-panel p-2 rounded-sm border-l-2 border-primary/40";
+  bar.className = "flex flex-wrap md:flex-nowrap items-center justify-between gap-4 glass-panel p-2 rounded-sm border-l-2 border-primary/40";
   bar.id = "memory-filters";
 
   /* Left chips */
@@ -66,12 +73,12 @@ export function renderMemoryFilters() {
   /* Key chip */
   const keyChip = document.createElement("div");
   keyChip.className = "px-3 py-1 bg-surface-variant text-[10px] font-bold flex items-center gap-2 rounded-sm text-slate-400";
-  const keyInput = document.createElement("input");
-  keyInput.className = "bg-transparent border-none outline-none text-[10px] font-bold text-slate-400 placeholder:text-slate-500 w-16";
-  keyInput.id = "filter-key-id";
-  keyInput.placeholder = "KEY: *";
-  keyInput.value = state.memoryFilter.key_id;
-  keyChip.appendChild(keyInput);
+  const keySelect = document.createElement("select");
+  keySelect.className = "bg-transparent border-none outline-none text-[10px] font-bold text-slate-400 cursor-pointer";
+  keySelect.id = "filter-key-id";
+  keySelect.setAttribute("aria-label", "API 키");
+  fillKeySelect(keySelect, state.memoryFilter.key_id);
+  keyChip.appendChild(keySelect);
   leftChips.appendChild(keyChip);
 
   /* Group chip */
@@ -98,7 +105,7 @@ export function renderMemoryFilters() {
 
   /* Right side */
   const rightSide = document.createElement("div");
-  rightSide.className = "flex items-center gap-2";
+  rightSide.className = "flex flex-wrap items-center gap-2 md:shrink-0";
 
   const searchBtn = document.createElement("button");
   searchBtn.className = "flex items-center gap-2 bg-transparent border border-outline-variant px-4 py-1.5 text-[10px] font-bold text-primary";
@@ -135,7 +142,13 @@ export function renderMemoryFilters() {
   return bar;
 }
 
-export function renderFragmentList(fragments) {
+/**
+ * 파편 목록.
+ *
+ * @param {object[]} fragments
+ * @param {{ onDone: Function }} [bulk] 주면 행마다 체크 상자와 선택 줄을 붙인다. onDone은 작업이 끝난 뒤 부른다
+ */
+export function renderFragmentList(fragments, bulk = null) {
   if (!fragments || !fragments.length) {
     const empty = document.createElement("div");
     empty.className = "text-sm text-slate-600 py-8 text-center";
@@ -181,17 +194,20 @@ export function renderFragmentList(fragments) {
   const queryText = document.createElement("div");
   queryText.className = "text-sm font-mono text-on-surface py-2 border-b border-white/5";
   /** 지금 걸린 조건을 모두 보인다. 아무 조건도 없으면 * */
-  const f0 = state.memoryFilter;
-  const conditions = [
-    f0.q        && `"${f0.q}"`,
-    f0.topic    && `topic:${f0.topic}`,
-    f0.type     && `type:${f0.type}`,
-    f0.key_id   && `key:${f0.key_id}`,
-    f0.group_id && `group:${f0.group_id}`
-  ].filter(Boolean);
+  const conditions = filterSummary();
   queryText.textContent = conditions.length ? conditions.join(" · ") : "*";
   queryBox.appendChild(queryText);
   panel.appendChild(queryBox);
+
+  const picks = new Map();
+  if (bulk) {
+    const selection = renderSelectionBar({
+      fragments, onDone: bulk.onDone,
+      onPick: () => picks.forEach((input, id) => { input.checked = isPicked(id); })
+    });
+    panel.appendChild(selection.bar);
+    picks.redraw = selection.redraw;
+  }
 
   /* Results */
   const list = document.createElement("div");
@@ -211,6 +227,15 @@ export function renderFragmentList(fragments) {
 
     const topLeft = document.createElement("div");
     topLeft.className = "flex items-center gap-3";
+    if (bulk) {
+      const pick   = checkInput("이 파편 선택");
+      pick.checked = isPicked(f.id);
+      pick.addEventListener("click", (e) => e.stopPropagation());
+      pick.addEventListener("keydown", (e) => e.stopPropagation());
+      pick.addEventListener("change", () => { togglePick(f.id, pick.checked); picks.redraw(); });
+      picks.set(f.id, pick);
+      topLeft.appendChild(pick);
+    }
     const idBadge = document.createElement("span");
     idBadge.className = "text-[10px] font-mono text-primary bg-primary/10 px-2 py-0.5";
     idBadge.textContent = "#MEM_" + (f.id ?? "").toString().slice(-5).padStart(5, "0");
@@ -258,7 +283,9 @@ export function renderFragmentList(fragments) {
     const bottom = document.createElement("div");
     bottom.className = "flex justify-between items-center";
     const tags = document.createElement("div");
-    tags.className = "flex gap-2";
+    tags.className = "flex flex-wrap gap-2";
+    tags.appendChild(el("span", "text-[10px] text-slate-300", keyName(f.key_id)));
+    fragmentBadges(f).forEach((b) => tags.appendChild(b));
     const topicTag = document.createElement("span");
     topicTag.className = "text-[9px] border border-outline-variant px-2 py-0.5 text-slate-500 uppercase";
     topicTag.textContent = f.topic ?? "?";
@@ -517,7 +544,35 @@ export function renderRecentEventsChart(searchEvents) {
   return panel;
 }
 
-export function renderFragmentInspector(detail) {
+/** workspace를 정한 방법 */
+const WORKSPACE_SOURCES = Object.freeze({
+  explicit: "저장할 때 지정", session: "세션에서 채움", key_default: "키 기본값", inferred: "추정해서 채움", unscoped: "정하지 않음", admin: "관리자가 옮김"
+});
+
+const TTL_TIERS = Object.freeze({ short: "short (단기)", hot: "hot (자주 씀)", warm: "warm (보통)", cold: "cold (드물게 씀)", permanent: "permanent (만료 없음)" });
+
+/** 파편을 바꾸는 단추. 바꾼 뒤 onChanged를 부른다. */
+function fragmentActions(fragment, onChanged) {
+  const one  = { selection: { ids: [fragment.id] }, keyId: fragment.key_id ?? "master", onDone: onChanged };
+  const wrap = el("div", "flex gap-2 flex-wrap mb-4");
+  put(wrap, editButton(fragment, onChanged));
+  if (fragment.trash_kind) {
+    if (canRun("restore")) wrap.appendChild(button("복원", () => openRestore(one), "btn btn-primary text-xs"));
+    if (canRun("purge"))   wrap.appendChild(button("영구 삭제", () => openPurge(one), "btn btn-danger text-xs"));
+    return wrap;
+  }
+  if (canRun("move"))  wrap.appendChild(button("Workspace 옮기기", () => openMove(one), "btn text-xs"));
+  if (canRun("trash")) wrap.appendChild(button("휴지통으로", () => openTrash(one), "btn text-xs"));
+  return wrap;
+}
+
+/**
+ * 파편 상세.
+ *
+ * @param {{ fragment: object, links?: object[] }} detail
+ * @param {Function} [onChanged] 편집이나 작업이 끝난 뒤 부른다
+ */
+export function renderFragmentInspector(detail, onChanged = () => {}) {
   if (!detail?.fragment) return document.createDocumentFragment();
   const fragment = detail.fragment;
   const links    = detail.links ?? [];
@@ -544,6 +599,10 @@ export function renderFragmentInspector(detail) {
 
   panel.appendChild(titleRow);
 
+  const badges = el("div", "flex flex-wrap gap-2 mb-3");
+  fragmentBadges(fragment).forEach((b) => badges.appendChild(b));
+  panel.appendChild(badges);
+
   const content = document.createElement("div");
   content.className = "bg-surface-container-highest p-4 mb-4 text-[11px] text-slate-300 leading-relaxed whitespace-pre-wrap border border-white/5";
   content.textContent = fragment.content ?? "--";
@@ -560,6 +619,8 @@ export function renderFragmentInspector(detail) {
   });
   panel.appendChild(kwWrap);
 
+  panel.appendChild(fragmentActions(fragment, onChanged));
+
   const meta = document.createElement("div");
   meta.className = "space-y-2 mb-4";
   [
@@ -568,13 +629,20 @@ export function renderFragmentInspector(detail) {
     { label: "Topic",      value: fragment.topic ?? "--" },
     { label: "Importance", value: String(fragment.importance ?? "--") },
     { label: "Anchor",     value: fragment.is_anchor ? "yes" : "no" },
-    { label: "Assertion",  value: fragment.assertion_status ?? "--" },
+    { label: "Assertion",  value: ASSERTION_LABELS[fragment.assertion_status] ?? fragment.assertion_status ?? "--" },
+    { label: "Workspace",  value: workspaceName(fragment.workspace) },
+    { label: "Workspace 정한 방법", value: WORKSPACE_SOURCES[fragment.workspace_source] ?? fragment.workspace_source ?? "--" },
+    { label: "Session",    value: fragment.session_id ?? "--" },
+    { label: "Client",     value: fragment.observed_client ?? "--" },
+    { label: "Device",     value: fragment.observed_device ?? "--" },
+    { label: "보존 계층",   value: TTL_TIERS[fragment.ttl_tier] ?? fragment.ttl_tier ?? "--" },
     { label: "Case",       value: fragment.case_id ?? "--" },
     { label: "Agent",      value: fragment.agent_id ?? "--" },
-    { label: "Key",        value: fragment.key_id ?? "master" },
+    { label: "Key",        value: fragment.key_name ?? (fragment.key_id ? `없는 키 (${fragment.key_id})` : "마스터") },
     { label: "Access",     value: String(fragment.access_count ?? 0) },
     { label: "Created",    value: fmtDate(fragment.created_at) },
-    { label: "Verified",   value: fragment.verified_at ? fmtDate(fragment.verified_at) : "--" }
+    { label: "Verified",   value: fragment.verified_at ? fmtDate(fragment.verified_at) : "--" },
+    { label: "닫힌 시각",   value: fragment.valid_to ? fmtDate(fragment.valid_to) : "--" }
   ].forEach(f => {
     const row = document.createElement("div");
     row.className = "flex justify-between text-[10px]";
@@ -650,7 +718,7 @@ export function renderFragmentInspector(detail) {
   const historySlot = document.createElement("div");
   historySlot.className = "mt-4";
   panel.appendChild(historySlot);
-  historyBtn.addEventListener("click", () => loadFragmentHistory(fragment.id, historySlot));
+  historyBtn.addEventListener("click", () => loadFragmentHistory(fragment, historySlot, onChanged));
 
   return panel;
 }
@@ -659,9 +727,10 @@ export function renderFragmentInspector(detail) {
  * 파편 변경 이력: amend 이전 판(versions)과 이 파편을 대체한 파편(superseded_by_chain).
  *
  * @param {{ versions?: Object[], superseded_by_chain?: Object[] }} history
+ * @param {(version: object) => void} [onOpen] 주면 판마다 지금 값과 비교하는 단추를 붙인다
  * @returns {HTMLElement}
  */
-export function renderFragmentHistory(history) {
+export function renderFragmentHistory(history, onOpen = null) {
   const wrap = document.createElement("div");
   wrap.className = "space-y-3";
   wrap.id = "fragment-history";
@@ -684,6 +753,7 @@ export function renderFragmentHistory(history) {
     body.className   = "text-slate-500 whitespace-pre-wrap";
     body.textContent = truncate(v.content ?? "", 400);
     row.appendChild(body);
+    if (onOpen) row.appendChild(button("지금과 비교", () => onOpen(v), "btn text-[10px] mt-1"));
     wrap.appendChild(row);
   }
 
@@ -700,17 +770,17 @@ export function renderFragmentHistory(history) {
   return wrap;
 }
 
-async function loadFragmentHistory(fragId, slot) {
+async function loadFragmentHistory(fragment, slot, onChanged) {
   slot.textContent = "";
   slot.appendChild(loadingHtml());
-  const res = await api(`/memory/fragments/${encodeURIComponent(fragId)}/history`);
+  const res = await api(`/memory/fragments/${encodeURIComponent(fragment.id)}/history`);
   if (slot.isConnected === false) return;
   slot.textContent = "";
   if (!res.ok) {
     showToast(`변경 이력 조회 실패 (${res.status || res.error})`, "error");
     return;
   }
-  slot.appendChild(renderFragmentHistory(res.data));
+  slot.appendChild(renderFragmentHistory(res.data, (v) => openVersion(fragment, v, onChanged)));
 }
 
 export function renderPagination() {
@@ -843,7 +913,7 @@ document.addEventListener("keydown", e => {
  * 파편 상세를 조회하여 우측 인스펙터 슬롯에 부분 렌더링한다.
  * 전체 뷰 재렌더 없이 행 하이라이트와 인스펙터만 갱신한다.
  */
-async function showFragmentDetail(fragId) {
+async function showFragmentDetail(fragId, refreshPage) {
   const slot = document.getElementById("inspector-slot");
   if (!slot) return;
   state.selectedFragmentId = fragId;
@@ -867,31 +937,51 @@ async function showFragmentDetail(fragId) {
   slot.textContent = "";
   if (!res.ok) {
     slot.classList.remove("open");
-    showToast("파편 상세 조회 실패", "error");
+    if (res.status === 404) {
+      state.selectedFragmentId = null;
+      syncRoute();
+    }
+    showToast(res.status === 404 ? "없는 파편입니다. 지워졌거나 다른 키의 파편입니다" : "파편 상세 조회 실패", "error");
     return;
   }
   state.selectedFragment = res.data?.fragment ?? null;
-  slot.appendChild(renderFragmentInspector(res.data));
+  slot.appendChild(renderFragmentInspector(res.data, refreshPage));
 }
 
-/** 현재 필터를 쿼리로 변환해 /export JSONL을 내려받는다. */
-async function downloadExport() {
-  const btn = document.getElementById("export-jsonl");
-  const params = new URLSearchParams();
-  if (state.memoryFilter.key_id)   params.set("key_id",   state.memoryFilter.key_id);
-  if (state.memoryFilter.group_id) params.set("group_id", state.memoryFilter.group_id);
-  if (state.memoryFilter.topic)    params.set("topic",    state.memoryFilter.topic);
-  if (state.memoryFilter.type)     params.set("type",     state.memoryFilter.type);
-
-  if (!params.has("key_id") && !params.has("group_id")) {
-    showToast("EXPORT는 KEY 또는 GROUP 필터가 필요합니다", "error");
+/**
+ * 내보내기 창. 지금 걸린 조건으로 받을 파편 수를 먼저 보여 준다. 닫힌 파편은 골라야 들어간다.
+ */
+async function openExportDialog() {
+  const filter = activeFilter();
+  if (!filter.key_id && !filter.group_id) {
+    showToast("내보내려면 키나 그룹을 먼저 고르세요", "error");
     return;
   }
-  if (btn) btn.disabled = true;
-  const result = await downloadToFile(`/export?${params}`, "fragments.jsonl");
-  if (btn) btn.disabled = false;
-  if (result.ok) showToast("EXPORT 완료", "info");
-  else showToast(`EXPORT 실패 (${result.status || result.error})`, "error");
+  const body   = el("div", "space-y-3 text-xs");
+  const count  = el("div", "text-sm text-on-surface", "");
+  const chosen = () => ({ ...filter, status: filter.status || (closed.input.checked ? "all" : "active") });
+  const recount = async () => {
+    count.textContent = "건수를 세는 중입니다";
+    const res = await api(`/memory/fragments?${new URLSearchParams({ ...chosen(), count_only: "true" })}`);
+    count.textContent = res.ok ? `파편 ${fmt(res.data.total)}개를 내려받습니다` : "건수를 세지 못했습니다";
+  };
+  const closed = checkbox("닫힌 파편과 휴지통의 파편도 포함", false, recount);
+  put(body, el("div", "text-slate-400", `조건: ${filterSummary().join(" · ")}`), count,
+    filter.status ? null : closed.wrap,
+    el("p", "text-slate-500", "파편 본문과 링크, 변경 이력을 JSONL로 받습니다. 검토 결정, 검색 기록, 사례 진행 기록은 들어 있지 않으므로 전체 백업은 데이터베이스 백업으로 하세요."));
+  showModal("내보내기", body, [{
+    label: "내려받기", cls: "btn-primary",
+    handler: async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const result = await downloadToFile(`/export?${new URLSearchParams(chosen())}`, "fragments.jsonl");
+      btn.disabled = false;
+      if (!result.ok) { showToast(`내보내기 실패 (${result.status || result.error})`, "error"); return; }
+      closeModal();
+      showToast("내보내기를 마쳤습니다", "success");
+    }
+  }], { cancelLabel: "닫기" });
+  recount();
 }
 
 /**
@@ -983,13 +1073,8 @@ function openImportDialog(container) {
 /** 메모리 조회 조건, 쪽, 선택한 파편과 주소 질의를 서로 옮긴다. */
 export const memoryRoute = {
   fromQuery(query) {
-    state.memoryFilter = {
-      q:        query.get("q") ?? "",
-      topic:    query.get("topic") ?? "",
-      type:     query.get("type") ?? "",
-      key_id:   query.get("key_id") ?? "",
-      group_id: query.get("group_id") ?? ""
-    };
+    state.memoryFilter = Object.fromEntries(MEMORY_FILTER_KEYS.map((name) => [name, query.get(name) ?? ""]));
+    clearSelection();
     state.memoryPage         = Math.max(1, parseInt(query.get("page") ?? "", 10) || 1);
     state.selectedFragmentId = query.get("frag") || null;
   },
@@ -1113,7 +1198,8 @@ export async function renderMemory(container) {
     pageRequest = new AbortController();
     const signal = AbortSignal.any([pageRequest.signal, ctx.signal]);
     syncRoute();
-    const result = await fetchMemoryPage(memoryQueryParams(), signal);
+    /** 행에 키 이름을 쓰므로 키 목록을 먼저 받는다 */
+    const [result] = await Promise.all([fetchMemoryPage(memoryQueryParams(), signal), state.keys?.length ? null : loadKeys(signal)]);
     if (signal.aborted || !ctx.isCurrent()) return;
     const active = document.activeElement;
     const control = active && paginationSlot.contains(active) ? active.dataset.paginationControl : null;
@@ -1121,7 +1207,7 @@ export async function renderMemory(container) {
     /** 실패하면 목록과 다음 페이지 커서를 그대로 두고 오류만 보여 준다. "결과 없음"과 섞이지 않게 목록은 그리지 않는다. */
     if (result.ok) {
       applyMemoryPage(result);
-      centerCol.appendChild(renderFragmentList(state.fragments));
+      centerCol.appendChild(renderFragmentList(state.fragments, can("mem.bulk") ? { onDone: refreshPage } : null));
     } else {
       centerCol.appendChild(slotError(`파편 조회 실패 (${result.status || result.error})`));
     }
@@ -1129,8 +1215,8 @@ export async function renderMemory(container) {
     paginationSlot.replaceChildren(renderPagination());
     if (control) restorePaginationFocus(paginationSlot, control);
     wireMemoryPagination(paginationSlot, refreshPage);
-    wireFragmentRows(centerCol);
-    if (state.selectedFragmentId) showFragmentDetail(state.selectedFragmentId);
+    wireFragmentRows(centerCol, refreshPage);
+    if (state.selectedFragmentId) showFragmentDetail(state.selectedFragmentId, refreshPage);
   };
   const loadMain = refreshPage();
 
@@ -1138,8 +1224,10 @@ export async function renderMemory(container) {
     const result = await api("/groups", { signal: ctx.signal });
     if (!ctx.isCurrent()) return;
     if (result.ok) state.groups = result.data ?? [];
+    await loadKeys(ctx.signal);
+    if (!ctx.isCurrent()) return;
     filterSlot.appendChild(renderMemoryFilters());
-    wireMemoryFilters(container, refreshPage);
+    wireMemoryFilters(container, filterSlot, refreshPage);
   })();
 
   const loadAnalytics = (async () => {
@@ -1174,10 +1262,8 @@ function restorePaginationFocus(slot, control) {
 
 /** 지금 걸린 검색 조건을 파편 목록 요청의 질의 문자열로 만든다. */
 function memoryQueryParams() {
-  const params = new URLSearchParams();
-  for (const name of ["q", "topic", "type", "key_id", "group_id"]) {
-    if (state.memoryFilter[name]) params.set(name, state.memoryFilter[name]);
-  }
+  const params = new URLSearchParams(activeFilter());
+  params.set("detail", "true");
   return params;
 }
 
@@ -1185,9 +1271,13 @@ function memoryQueryParams() {
  * 필터, 내보내기, 가져오기 이벤트를 연결한다. 검색은 목록 영역만 다시 받는다.
  *
  * @param {HTMLElement} container
+ * @param {HTMLElement} filterSlot - 둘째 조건 줄을 붙일 곳
  * @param {Function} refreshPage - 목록 영역을 다시 받는 함수
  */
-function wireMemoryFilters(container, refreshPage) {
+function wireMemoryFilters(container, filterSlot, refreshPage) {
+  const detail = renderDetailFilters(() => applyFilters());
+  filterSlot.appendChild(detail.bar);
+  detail.reloadWorkspaces(state.memoryFilter.key_id);
   /* Event: search (버튼 + 입력 Enter 공용) */
   const readFilterInputs = () => {
     state.memoryFilter.q        = document.getElementById("filter-q")?.value ?? "";
@@ -1195,17 +1285,23 @@ function wireMemoryFilters(container, refreshPage) {
     state.memoryFilter.type     = document.getElementById("filter-type")?.value ?? "";
     state.memoryFilter.key_id   = document.getElementById("filter-key-id")?.value ?? "";
     state.memoryFilter.group_id = document.getElementById("filter-group")?.value ?? "";
+    Object.assign(state.memoryFilter, detail.read());
   };
   const applyFilters = () => {
     readFilterInputs();
     state.memoryPage         = 1;
     state.selectedFragmentId = null;
+    clearSelection();
     closeFragmentInspector();
     resetMemoryCursors();
     refreshPage();
   };
   document.getElementById("filter-search")?.addEventListener("click", applyFilters);
-  ["filter-q", "filter-topic", "filter-key-id"].forEach(id => {
+  document.getElementById("filter-key-id")?.addEventListener("change", (e) => {
+    detail.reloadWorkspaces(e.target.value);
+    applyFilters();
+  });
+  ["filter-q", "filter-topic"].forEach(id => {
     document.getElementById(id)?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") applyFilters();
     });
@@ -1214,19 +1310,19 @@ function wireMemoryFilters(container, refreshPage) {
   /* Event: export, import */
   document.getElementById("export-jsonl")?.addEventListener("click", () => {
     readFilterInputs();
-    downloadExport();
+    openExportDialog();
   });
   document.getElementById("import-jsonl")?.addEventListener("click", () => openImportDialog(container));
 
 }
 
-function wireFragmentRows(container) {
+function wireFragmentRows(container, refreshPage) {
   container.querySelectorAll("[data-frag-id]").forEach(el => {
-    el.addEventListener("click", () => showFragmentDetail(el.dataset.fragId));
+    el.addEventListener("click", () => showFragmentDetail(el.dataset.fragId, refreshPage));
     el.addEventListener("keydown", event => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
-      showFragmentDetail(el.dataset.fragId);
+      showFragmentDetail(el.dataset.fragId, refreshPage);
     });
   });
 }

@@ -312,6 +312,9 @@ async function patchWith(body) {
 }
 
 describe("PATCH /memory/fragments/:id", () => {
+  /** 대상 파편 조회가 먼저 나간다 */
+  beforeEach(() => { queryResults = [{ rows: [{ id: "frag-1", agent_id: "default", key_id: null, revision: "r1" }] }]; });
+
   it("amend를 필드 매핑·스코프와 함께 호출한다", async () => {
     const res = fakeRes();
     await handleMemory(
@@ -324,7 +327,17 @@ describe("PATCH /memory/fragments/:id", () => {
     assert.equal(params.id, "frag-1");
     assert.equal(params.isAnchor, true);
     assert.equal(params.assertionStatus, "verified");
-    assert.deepEqual(params._groupKeyIds, ["a", "b"]);
+    assert.equal(params.agentId, "default");
+    const { sql, params: bound } = queryCalls[0];
+    assert.deepEqual(bound[Number(sql.match(/AND key_id = ANY\(\$(\d+)/)?.[1]) - 1], ["a", "b"], "대상 조회가 key_ids로 좁혀진다");
+
+    /** 고른 키 밖의 파편이면 amend를 부르지 않는다 */
+    mgrCalls.length = 0;
+    queryResults    = [{ rows: [] }];
+    const outside   = fakeRes();
+    await handleMemory(jsonReq("PATCH", { content: "x" }), outside, makeUrl(`${ADMIN_BASE}/memory/fragments/frag-1?key_ids=a,b`));
+    assert.equal(outside.statusCode, 404);
+    assert.equal(mgrCalls.length, 0);
   });
 
   it("검증 오류(-32602)는 400과 검증 문구로 응답한다", async () => {
@@ -358,6 +371,9 @@ describe("PATCH /memory/fragments/:id", () => {
 
 /* ── DELETE /memory/fragments/:id ── */
 describe("DELETE /memory/fragments/:id", () => {
+  /** 대상 파편 조회가 먼저 나간다 */
+  beforeEach(() => { queryResults = [{ rows: [{ id: "frag-1", agent_id: "default", key_id: null, revision: "r1" }] }]; });
+
   it("dryRun=true면 forget을 dryRun으로 호출한다", async () => {
     const res = fakeRes();
     await handleMemory(
@@ -404,6 +420,9 @@ describe("DELETE /memory/fragments/:id", () => {
 
 /* ── GET /memory/fragments/:id/history ── */
 describe("GET /memory/fragments/:id/history", () => {
+  /** 대상 파편 조회가 먼저 나간다 */
+  beforeEach(() => { queryResults = [{ rows: [{ id: "frag-1", agent_id: "default", key_id: null, revision: "r1" }] }]; });
+
   it("fragmentHistory를 호출하고 결과를 반환한다", async () => {
     const res = fakeRes();
     const handled = await handleMemory(

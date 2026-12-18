@@ -55,8 +55,12 @@ For MCP tool details, see [SKILL.md](../SKILL.md).
 | GET | /v1/internal/model/nothing/workspace-aliases/suggestions | Alias candidates: path-like workspaces whose last segment is already a plain workspace of the same key. Query `key_id` limits it to one key |
 | PATCH | /v1/internal/model/nothing/keys/:id/workspace | Change API key's default_workspace. `{ workspace: "name" }` or `{ workspace: null }` (null=unset) |
 | PATCH | /v1/internal/model/nothing/keys/:id/policy | Change API key policy columns. The body carries at least one of `default_mode`, `allowed_workspaces`, `symbolic_hard_gate`, `egress_policy`. See the section below |
-| DELETE | /v1/internal/model/nothing/keys/:id | Delete API key (204 on success). A key that has stored fragments or reconsolidation history is not deleted and the server answers 409 `key_in_use` (`MEMENTO_API_KEY_DELETE_GUARD=false` skips the check). Disabling or deleting a key closes that key's sessions in this process immediately |
-| GET | /v1/internal/model/nothing/review | Pending review fragments, oldest first. Query `key_id` (`master` for fragments written by the master key), `limit` (1 to 200, default 50), `cursor` (`nextCursor` of the previous response). Items carry `id`, `key_id`, `key_name`, `agent_id`, `workspace`, `type`, `topic`, `content_preview` (500 characters), `review_reasons`, `origin`, `trust_tier`, `is_anchor`, `created_at`, `auto_reject_at` (30 days after creation). Invalid values return 400 with `field` |
+| DELETE | /v1/internal/model/nothing/keys/:id | Delete API key (204 on success). A key that has fragments (trash included), link reconsolidation history or unfinished jobs is not deleted and the server answers 409 `{ error: "key_in_use", fragments, trashed, reconsolidations, jobs }`. Disabling or deleting a key closes that key's sessions in this process immediately |
+| GET | /v1/internal/model/nothing/keys/:id/workspaces | Fragment counts of the key per workspace (live, closed, trash, anchors, pending review), last write time, states (`global`, `key_default`, `not_project`, `alias`, `spelling`, `same_name`) and aliases. `:id` may be `master` for the master key's fragments |
+| GET | /v1/internal/model/nothing/keys/:id/workspace-moves | Suggests moving fragments to the workspace that other fragments of the same session used. Query `from` is the current workspace; empty means global fragments |
+| GET | /v1/internal/model/nothing/keys/:id/memory-usage | Fragments stored by the key (`live`, `closed`, `trash`, `held`, `anchors`, `pending`), reconsolidation records and unfinished jobs |
+| GET | /v1/internal/model/nothing/review | Pending review fragments, oldest first. Query `key_id` (`master` for fragments written by the master key), `workspace_mode` and `workspace` (as in "Fragment list filters" below), `limit` (1 to 200, default 50), `cursor` (`nextCursor` of the previous response). Items carry `id`, `key_id`, `key_name`, `agent_id`, `workspace`, `type`, `topic`, `content_preview` (500 characters), `review_reasons`, `origin`, `trust_tier`, `is_anchor`, `created_at`, `auto_reject_at` (30 days after creation). Invalid values return 400 with `field` |
+| POST | /v1/internal/model/nothing/review/batch | Decides several fragments at once. Body `{ decision: "approve" \| "reject", ids (at most 100), note? }`, response `{ decided, skipped }`. Unauthorized anchor requests, fragments already decided and missing fragments appear in `skipped` with the reason |
 | POST | /v1/internal/model/nothing/review/:id/approve | Approve a pending fragment. Body `note` (at most 500 characters, stored with sensitive data masked), `idempotencyKey` (or the `Idempotency-Key` header, 1 to 128 characters of `[A-Za-z0-9._:-]`) and `applyAnchor` (boolean). Sets `review_state` to `approved`. A held anchor request (`anchor_requested`) is applied only when the decision-time check passes (the same rule as the write path: `anchor` or `admin` in the key permission list and fewer live anchors than `MEMENTO_ANCHOR_LIMIT_PER_KEY`; the master key is allowed; allowed with `MEMENTO_ANCHOR_PERMISSION=off`); an unauthorized anchor request (`anchor_unauthorized`) only with `applyAnchor: true` and within the limit; `applyAnchor: false` never applies it. The response carries `decisionId`, `fragmentId`, `decision`, `reviewer`, `keyId`, `decidedAt`, `replayed` (true for a repeated request with the same idempotency key, concurrent ones included), `anchorApplied` and `anchorReason` (`not_requested`, `permitted`, `master`, `permission`, `limit`, `permission_off`, `explicit`, `explicit_required`, `declined`). A missing fragment returns 404, a fragment that is not pending 409 (`state`), an idempotency key used for a different decision 409 (`field: idempotencyKey`). With the query `key_ids` (comma-separated, at most 100, `master` for fragments written with the master key) only fragments of those keys can be decided; a fragment outside them returns 404 and nothing changes |
 | POST | /v1/internal/model/nothing/review/:id/reject | Reject a pending fragment. Body, the `key_ids` query and response as for approve. Sets `review_state` to `rejected` and `valid_to`, so the fragment becomes expired. The decision is stored in `memory_review_decisions` and one `admin review_decision` audit line is written |
 | GET | /v1/internal/model/nothing/consolidation/cycles | Recent consolidation cycles. Query `limit` (1 to 100, default 20). Items carry `cycle_id`, `started_at`, `changes` (number of change records), `rolled_back` and `by_stage` (counts per `stage:action`; actions are `closed`, `created`, `anchored`). Records are kept for 30 days |
@@ -72,17 +76,27 @@ For MCP tool details, see [SKILL.md](../SKILL.md).
 | DELETE | /v1/internal/model/nothing/groups/:gid/members/:kid | Remove key from group |
 | GET | /v1/internal/model/nothing/memory/overview | Memory overview (type/topic distribution, quality unverified, superseded, recent activity) |
 | GET | /v1/internal/model/nothing/memory/search-events?days=N | Search event analysis (total searches, failed queries, feedback stats) |
-| GET | /v1/internal/model/nothing/memory/fragments | Fragment search/filter (topic, type, key_id, workspace, page, limit) |
+| GET | /v1/internal/model/nothing/memory/fragments | Fragment search and filters. See "Fragment list filters" below |
 | POST | /v1/internal/model/nothing/memory/fragments | Create fragment |
-| GET | /v1/internal/model/nothing/memory/fragments/:id | Fragment detail |
+| GET | /v1/internal/model/nothing/memory/fragments/:id | Fragment detail. `revision` is the version to send back when updating |
 | GET | /v1/internal/model/nothing/memory/fragments/:id/history | Fragment change history |
-| PATCH | /v1/internal/model/nothing/memory/fragments/:id | Update fragment. Returns 409 `duplicate_content` when the content matches another fragment |
-| DELETE | /v1/internal/model/nothing/memory/fragments/:id | Delete fragment. `dryRun=true` previews, `force=true` also deletes permanent fragments. Returns 409 `permanent_protected` when permanent protection blocks deletion |
+| PATCH | /v1/internal/model/nothing/memory/fragments/:id | Update fragment. Body `{ content?, topic?, type?, keywords?, importance?, is_anchor?, assertion_status?, revision?, dryRun? }`. When `revision` differs from the current one nothing is saved and the response is 409 `revision_conflict` with the current values (`current`). Returns 409 `duplicate_content` when the content matches another fragment and 404 for a missing fragment |
+| DELETE | /v1/internal/model/nothing/memory/fragments/:id | Delete fragment. `dryRun=true` previews, `force=true` also deletes permanent fragments. Returns 409 `permanent_protected` when permanent protection blocks deletion and 404 for a missing fragment |
+| POST | /v1/internal/model/nothing/memory/jobs/preview | Previews a job over many fragments. See "Jobs over many fragments" below |
+| GET | /v1/internal/model/nothing/memory/jobs | Job list, newest first. Query `status`, `key_id`, `limit` |
+| GET | /v1/internal/model/nothing/memory/jobs/:id | One job with its progress counts |
+| GET | /v1/internal/model/nothing/memory/jobs/:id/items | Result per fragment. Query `state` (`planned`, `excluded`, `conflict`, `done`, `undone`, `undo_conflict`, `related`), `limit` (at most 200), `offset` |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/apply | Runs a previewed job. 202 |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/pause | Pauses the job after the current batch. 202 |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/resume | Continues a job that was paused, failed or has cleanup left. 202 |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/rollback | Undoes the processed fragments. 202 |
+| GET | /v1/internal/model/nothing/memory/cross-links | Links between fragments of different workspaces. Query `key_id`, `workspace`, `limit`, `offset`. Each link shows how it was made (`producer`) |
+| GET | /v1/internal/model/nothing/memory/orphaned-keys | Fragment counts of keys that are not in the key table |
 | GET | /v1/internal/model/nothing/memory/anomalies | Anomaly counts. `qualityUnverified` (no quality verdict yet), `staleFragments` and `staleDays` (no access for over 30 days), `openConflicts` (same-key contradictions with no resolution record whose two fragments are both valid), `failedSearchCount` and `failedSearchDays` (zero-result searches in 7 days), `failedSearches` (latest 10 zero-result searches) |
-| GET | /v1/internal/model/nothing/memory/conflicts | Latest 100 contradicts links between fragments of the same key. With `status=open`, only those with no resolution record whose two fragments are both valid. Items carry `id`, both sides' `*_id`, `*_preview` (320 characters), `*_topic`, `*_valid_to`, `*_anchor`, and the resolution `decision`, `reason`, `resolved_at` |
+| GET | /v1/internal/model/nothing/memory/conflicts | Latest 100 contradicts links between fragments of the same key. With `status=open`, only those with no resolution record whose two fragments are both valid. Items carry `id`, both sides' `*_id`, `*_preview` (320 characters), `*_topic`, `*_valid_to`, `*_anchor`, `*_workspace`, and the resolution `decision`, `reason`, `resolved_at`. Query `key_id`, `workspace_mode` and `workspace` narrow the list; a pair appears when either side is in the workspace |
 | POST | /v1/internal/model/nothing/memory/conflicts/:id/resolve | Resolve a contradiction `{ decision: keep_left \| keep_right \| keep_both \| defer, reason? }`. Keeping one side expires the other and adds a `superseded_by` link. 409 when the side to expire is an anchor. A contradiction already resolved returns the first decision with `replayed: true` |
 | GET | /v1/internal/model/nothing/memory/as-of?as_of=&key_ids= | Up to 200 fragments valid at `as_of`, by importance |
-| POST | /v1/internal/model/nothing/search | Key-scoped recall proxy (key_ids, keywords, text, type, topic, pageSize, sideEffects). `sideEffects` is `all` (default), `access` or `none`. With `none` no search event, learning or access record is written and `searchEventId` in the response is null. Any other value gets 400 |
+| POST | /v1/internal/model/nothing/search | Key-scoped recall proxy (key_ids, keywords, text, type, topic, workspace_mode, workspace, pageSize, sideEffects). `sideEffects` is `all` (default), `access` or `none`. With `none` no search event, learning or access record is written and `searchEventId` in the response is null. Any other value gets 400 |
 | GET | /v1/internal/model/nothing/search-events | Search event list |
 | GET | /v1/internal/model/nothing/search-events/recent | Recent search events, newest first. Query `key_ids`, `days` (1 to 30, default 7), `limit` (1 to 200, default 50), `cursor` (`nextCursor` from the previous response). Items carry `id`, `key_id`, `created_at`, `result_count`, `search_path`, `latency_ms`, `query_type`. Invalid values get 400 |
 | GET | /v1/internal/model/nothing/sessions | Session list (activity enrichment, unreflected session count) |
@@ -118,6 +132,42 @@ Key group member permissions: each member has a `permissions` array. The values 
 Shared workspaces: a member's `shared_workspaces` lists the workspaces that member's `share` opens; NULL means all. With a list, other members read that member's fragments of a workspace, and its global fragments, only when the request workspace is in the list. The request workspace is the explicit `workspace`, or the key's default workspace. Amend, forget and link by id follow the same range. Ranges from two groups are merged, and one group sharing everything lifts the limit.
 
 Shared fragments of other keys: recall multiplies their score by 0.9 (`ranking.sharedFragmentFactor`), so with the same content your own fragment comes first. When another key changes a fragment's content through the `amend` grant, the fragment's `trust_tier` drops one level, down to 1 at the lowest. Tier 1 fragments are left out of the context ANCHOR and CORE sections.
+
+### Fragment list filters
+
+Query parameters of `GET /memory/fragments`. `selection.filter` of a job uses the same names.
+
+| Name | Description |
+|-|-|
+| `key_id`, `key_ids`, `group_id` | A key (`master` for the master key), several keys, a key group |
+| `workspace_mode`, `workspace` | `all` (default), `global` (fragments without a workspace), `named` (fragments whose workspace equals `workspace`). With only `workspace` the mode is `named` |
+| `status` | `active`, `closed`, `trash`, `held` (on hold), `all` |
+| `q`, `topic`, `type`, `session_id`, `client` | Content and topic match partially |
+| `created_from`, `created_to` | Creation time range |
+| `is_anchor`, `min_access_count`, `ids` | Anchor or not, minimum access count, id list (commas) |
+| `suggested_workspace` | Fragments whose session wrote its other fragments only to this workspace |
+| `count_only` | `true` returns only the count |
+
+### Jobs over many fragments
+
+Moving or deleting many fragments goes through preview, run and rollback. The server stores the previous values of every fragment and processes 200 at a time.
+
+1. Send `{ kind, params, selection }` to `POST /memory/jobs/preview`. `selection` is `{ ids: [...] }` or `{ filter: {...} }`. In the 201 response `id` is the job id, `planned` is the number to process, and `summary` lists the fragments left out with the reason, conflicts and links that will be cut.
+2. Run it with `POST /memory/jobs/:id/apply`. Jobs over 100 fragments and permanent deletion need `confirmCount` equal to `planned`; moving to another key needs `confirmName` with the name of the target key.
+3. Follow progress with `GET /memory/jobs/:id`. A fragment that changed after the preview is not processed and is recorded as a conflict.
+4. Undo with `POST /memory/jobs/:id/rollback`. A fragment changed again after the job is left as it is.
+
+| kind | Action | params | Capabilities |
+|-|-|-|-|
+| `move` | Moves to another workspace | `to` (null for global) | `mem.write` |
+| `merge` | Merges a whole workspace into another one, with closed fragments and retention policies | `keyId`, `from`, `to`, `createAlias` | `mem.merge` |
+| `trash` | Sends to the trash. With `hold` true the fragments are kept on hold and never deleted automatically | `hold` | `mem.delete.soft` |
+| `restore` | Takes out of the trash or hold | `workspace` (original place when omitted) | `mem.delete.soft` |
+| `purge` | Deletes permanently. Cannot be undone | `historyOfKey` (also deletes link reconsolidation history when emptying a whole key) | `mem.delete.hard` |
+| `transfer` | Moves or copies to another key | `toKey`, `copy`, `workspace`, `demoteAnchors` | `key.manage`, `mem.write` |
+| `unlink` | Cuts links | `selection` takes link ids or the same conditions as `GET /memory/cross-links` | `mem.write` |
+
+A preview also needs `job.dry_run`; running and rolling back also need `job.apply` and `mem.bulk`. Every route needs the global scope. `move`, `trash`, `purge` and `transfer` leave out anchors, fragments pending review and fragments in a scope with automatic cleanup off; `includeAnchors`, `includePending` and `includeProtected` include them. When the target already has a fragment with the same content, that one stays and the moved one is closed. After `transfer`, search records, feedback and review decisions stay with the original key.
 
 ### Export and import
 
@@ -233,7 +283,7 @@ Decision table:
 
 The mode of an allowed decision is the widest one among the bindings that cover the target (bindings on the target workspace and global bindings; for a global target only global bindings). The query scope (`scope`) is everything only when a binding that gives that mode is global and the range is everything; otherwise it is the target workspace alone. For example, a principal that is viewer on workspace A and a global auditor receives a `workspace=A` list filtered to A in clear, and other workspaces and global targets masked.
 
-Required capability per route: `/stats`, `/metrics-summary`, `/sessions`, `/sessions/:id` need `usage.read`; `/activity`, `/memory/overview`, `/memory/fragments` (list, detail, history), `/memory/graph`, `POST /search` need `mem.read`; `/memory/search-events`, `/memory/anomalies`, `/search-events` need `quality.read`; `/logs/*` needs `logs.read`; fragment create and update need `mem.write`; fragment delete needs `mem.delete.hard`; key and group listing, creation, status change, deletion, per-key stats and key lifecycle (lifecycle column changes, rotation, revocation, access review) need `key.manage`; daily limit, permissions (including the anchor permission `anchor`), fragment quota, workspace and policy changes need `key.policy` (a policy change that modifies `egress_policy` also needs `egress.policy`); `/review` and its approve and reject routes need `review.decide` (global target), `/consolidation/cycles` needs `mem.read` and its rollback needs `mem.bulk` (global target); session cleanup, reflect-all, manual reflect and session close need `job.apply`; `/audit` and `POST /audit/verify` need `audit.read`; `/audit/export` needs `audit.export`; `/export` needs `export.data`; `/import` needs `import.data`. Routes whose scope kind is workspace (`/memory/overview`, `/memory/fragments` list and detail, `/memory/graph`) use the `workspace` query parameter as the target; the others (including fragment history and `/export`) have a global target. Handlers that call memory paths outside the admin modules (MemoryManager, search aggregates, export, import, session reflect) return 403 `full_scope_required` unless the query scope is everything. Session id routes (`/sessions/:id`, `/sessions/:id/reflect`) accept only the session id format (UUID); any other value is decided as a path that is not in the route table (owner only).
+Required capability per route: `/stats`, `/metrics-summary`, `/sessions`, `/sessions/:id` need `usage.read`; `/activity`, `/memory/overview`, `/memory/fragments` (list, detail, history), `/memory/graph`, `POST /search` need `mem.read`; `/memory/search-events`, `/memory/anomalies`, `/search-events` need `quality.read`; `/logs/*` needs `logs.read`; fragment create and update need `mem.write`; fragment delete needs `mem.delete.hard`; key and group listing, creation, status change, deletion, per-key stats and key lifecycle (lifecycle column changes, rotation, revocation, access review) need `key.manage`; daily limit, permissions (including the anchor permission `anchor`), fragment quota, workspace and policy changes need `key.policy` (a policy change that modifies `egress_policy` also needs `egress.policy`); `/review` and its approve and reject routes need `review.decide` (global target), `/consolidation/cycles` needs `mem.read` and its rollback needs `mem.bulk` (global target); `/review/batch` needs `review.decide` (global target); reading `/memory/jobs`, `/memory/cross-links`, `/memory/orphaned-keys`, `/keys/:id/workspaces`, `/keys/:id/workspace-moves` and `/keys/:id/memory-usage` needs `mem.read` (global target); previewing a job needs `job.dry_run`, and running or rolling it back needs `job.apply` plus the capabilities of its kind (global target); session cleanup, reflect-all, manual reflect and session close need `job.apply`; `/audit` and `POST /audit/verify` need `audit.read`; `/audit/export` needs `audit.export`; `/export` needs `export.data`; `/import` needs `import.data`. Routes whose scope kind is workspace (`/memory/overview`, `/memory/fragments` list and detail, `/memory/graph`) use the `workspace` query parameter as the target; the others (including fragment history and `/export`) have a global target. Handlers that call memory paths outside the admin modules (MemoryManager, search aggregates, export, import, session reflect) return 403 `full_scope_required` unless the query scope is everything. Session id routes (`/sessions/:id`, `/sessions/:id/reflect`) accept only the session id format (UUID); any other value is decided as a path that is not in the route table (owner only).
 
 Queries in admin handlers that read memory tables (fragments, fragment_links, search_events, tool_feedback and others) carry the decision range predicate (`lib/admin/ScopeFilter.js`). The whole range is `TRUE`, a workspace list is `workspace = ANY($n)`, `fragment_links` keeps only links whose two end fragments are both in the list, other tables without a workspace column are `TRUE` only for the whole range, and a request that did not pass the decision gets `FALSE` (empty result). For metadata-only decisions (auditor `mem.read`, `export.data`) the response keeps only allow-listed values: numbers, booleans, null, values that match the format of identifier fields (`id`, `fragment_id`, `from_id`, `to_id`, `key_id`), enum fields (`type`, `kind`, `relation_type`, `direction`, `ttl_tier`, `assertion_status`, `resolution_status`, `query_type`) and time fields (`created_at` and others), and numeric strings of aggregate fields. Every other string becomes `{ "redacted": true, "sha256", "length" }`, and an object key that is not identifier-shaped becomes `redacted_<12 hex>`.
 
@@ -334,7 +384,19 @@ Via `initialize` parameters:
 
 ### Session Reuse
 
-Token-based session reuse is enabled. Even when a client reconnects without an `Mcp-Session-Id`, the server automatically recovers the existing session if the same Bearer token is presented. This is transparent to the client and requires no additional configuration.
+Token-based session reuse is enabled. Even when a client reconnects without an `Mcp-Session-Id`, the server automatically recovers the existing session if the same Bearer token is presented. This is transparent to the client and requires no additional configuration. With an `X-Memento-Workspace` header the server keeps a separate session per header value, and a client that announces its working folders (`roots`) gets a new session when it reconnects.
+
+### Session workspace
+
+A call without a workspace uses the session workspace, and the key's `default_workspace` when there is none. Send an empty string as `workspace` to store a global fragment. The session workspace is the first of these to be known:
+
+1. The `X-Memento-Workspace` header of the `initialize` request. Percent-encode non-ASCII values.
+2. The first folder the client returns when the server asks for `roots`. The response stream (`GET /mcp`) must be open.
+3. The workspace of the first successful call in the session that sends one.
+
+`context(workspace=...)` changes the session workspace. In a session shared by several clients through token reuse, the values of the first call and of `context` are not kept, so send the workspace with every call or use the header. A call with a different workspace runs with that value and returns `workspace_switched` in `_meta.warnings`. When the path is not a project, such as a home or temporary folder, the session workspace or the key default is used instead and `workspace_not_project` is reported. When neither is set, the name is used as sent but never becomes the session workspace. `MEMENTO_WORKSPACE_REJECT_PATTERNS` adds paths to that check, and `MEMENTO_SESSION_WORKSPACE=off` turns the session workspace off.
+
+A device name in the `X-Memento-Device` header is stored with each fragment, and recall adds `device_warning` to facts stored from another device. The CLI and hooks send the host name.
 
 Send the session ID in the `MCP-Session-Id` header. `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`, default `warn`) governs session IDs received in the query string and automatic recovery of IDs that are not in the server-issued format (UUID). `warn` logs a warning and proceeds; `enforce` answers 400 for a query-string ID and 404 for recovery of a non-UUID ID. UUID sessions sent in the header and `/message?sessionId=` are unaffected.
 
@@ -668,8 +730,10 @@ ID lookups through `fragment_history` and `graph_explore` now apply workspace fi
 | caseMode | boolean | - | CBR mode. Groups every result matching the conditions by case_id and returns the `maxCases` most frequent cases as (goal, events, outcome) triples. Cases are counted over the whole ranked list, not the single page cut by `pageSize`, `tokenBudget` and `cursor`. Use when referencing past similar work resolution cases. |
 | maxCases | number | - | Maximum number of cases to return in caseMode. Default 5, upper limit 10. |
 | depth | string | - | Search depth filter. "high-level" / "detail" / "tool-level". See details below. |
-| workspace | string | - | Returns the selected workspace + global (NULL), falls back to the key default, and returns global-only when neither exists. |
+| workspace | string | - | Returns the selected workspace + global (NULL), falls back to the session workspace and then the key default, and returns global-only when none exists. |
 | allWorkspaces | boolean | - | Master-only cross-workspace read. API keys receive a permission error when requesting true. |
+| workspaces | string[] | - | Other workspaces to search as well (at most 10). Results go to `other_workspaces`, not `fragments`. |
+| searchOtherWorkspaces | boolean | - | true searches every other workspace this key can read and returns the results in `other_workspaces`. |
 | contextText | string | - | Current conversation context text. Proactively activates related fragments (when ENABLE_SPREADING_ACTIVATION=true). |
 | cursor | string | - | Opaque pagination cursor. Pass the previous response's `nextCursor` to get the next page. The cursor carries hashed markers of the fragments already returned and the fixed `anchorTime`, so earlier fragments are not returned again even if the search candidates change between calls. Legacy offset cursors are still accepted. `tokenBudget` applies per page, and results that did not fit the previous page's budget move to the next page. The top-level `totalCount` (number of results reachable by following cursors; fragments that alone exceed `tokenBudget` are excluded), `nextCursor` (`null` when there is no next page), and `hasMore` describe the page state, and are also present in `format: "pack"` responses. caseMode returns the top `maxCases` cases (at most 10) at once, so its responses do not carry these three fields. |
 | pageSize | number | - | Default 20, max 50 |
@@ -693,6 +757,10 @@ Each returned fragment includes a `key_id` field. When called with a master key,
 `affect` field: The emotional state tag attached to the fragment at storage time, returned as stored.
 
 `workspace_warning` field: Set only on a master `allWorkspaces=true` read, on facts stored in a workspace other than the target workspace (the request `workspace`, otherwise the key default). It means the value was confirmed in that other workspace and should be checked again before use. Other types such as procedure and decision, and global (NULL) facts, never carry it. Like `stale_warning`, it is returned whether or not `fields` is given.
+
+`device_warning` field: Set on facts stored from another device. Devices are compared only when the client sends its name in the `X-Memento-Device` header.
+
+`other_workspaces` in the response: When the current workspace does not hold enough evidence (`_meta.evidence.status` is `no_evidence` or `partial`), up to 5 fragments found in other workspaces of the same key are returned here. Each item has its `workspace`, facts carry `workspace_warning`, and `_meta.hints` contains `found_in_other_workspace`. This lookup writes no access counts or search events. `workspaces` and `searchOtherWorkspaces` search regardless of the evidence status. `MEMENTO_RECALL_OTHER_WORKSPACES=off` turns the automatic search off. A key with `allowed_workspaces` searches only within that list.
 
 `_meta`: A metadata wrapper at the top level of recall/context responses.
 
@@ -889,7 +957,7 @@ Fragment-based memory storage. Store exactly one atomic fact in 1-2 sentences. I
 | slot | string | - | Slot of a fact whose value changes ("subject.attribute", up to 128 characters, normalized to lowercase with underscores). An open fragment stored earlier in the same slot under the same key, workspace and agent is superseded automatically and reported in `slot_superseded` (list of superseded ids). Stored as the keyword `slot:<name>`. |
 | contextSummary | string | - | Context/background summary of how this memory arose (1-2 sentences). Returned alongside the fragment on recall to restore context. |
 | sessionId | string | - | Current session ID. Used to bundle fragments from the same session by temporal adjacency. |
-| workspace | string | - | Workspace name. Key's default_workspace applied if not specified. |
+| workspace | string | - | Workspace name. Falls back to the session workspace, then the key's default_workspace. |
 | agentId | string | - | Agent ID (for agent scoping) |
 | caseId | string | - | Case/task identifier this fragment belongs to. Auto-set to the current session_id if not provided. |
 | goal | string | - | Goal of the episode fragment (recommended for episode type) |
@@ -977,7 +1045,7 @@ Warnings are soft gates and do not block storage. When `api_keys.symbolic_hard_g
 
 A `scope=session` response reports the storage path in `working_memory`. `redis` means Redis working memory. `postgres-fallback` means Redis was not ready and the fragment was stored as a PostgreSQL working memory row (`MEMENTO_WM_PG_FALLBACK=on`, the default); `_meta.hints` then carries `working_memory_fallback`. `none` means Redis was not ready and the fallback is off, so nothing was stored; `_meta.hints` carries `working_memory_unavailable`, and the fragment must be stored with `scope=permanent` to be kept. Fallback rows do not appear in `recall`, consolidation or quota counts, and are read by `context` and `reflect` (`sessionId`). Policy warnings are reported in `validation_warnings`.
 
-Fragments also record the resolution source of their workspace as `workspace_source`: `explicit` (workspace given in the request), `key_default` (the API key's default_workspace was applied), or `unscoped` (neither was available).
+Fragments also record the resolution source of their workspace as `workspace_source`: `explicit` (workspace given in the request), `session` (the session workspace was applied), `key_default` (the API key's default_workspace was applied), or `unscoped` (none was available).
 
 The duplicate detection scope for the same body is set by `MEMENTO_DEDUP_SCOPE` (default `workspace`). With `workspace`, the same key writing the same body to another workspace stores a separate fragment, and an existing fragment with the same body in the same workspace or a global (no workspace) fragment returns that id. With `key`, detection is per key. A response that hit an existing fragment carries the existing fragment id in `id`, and a same-scope hit (`same_scope`: same workspace or a global fragment) also carries it in `duplicate_of`.
 
@@ -1040,7 +1108,7 @@ Store multiple fragments at once (for bulk memory input). Batch INSERTs up to 20
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | fragments | object[] | Y | Array of fragments to store (max 200). Each item includes content (string, required, max 4000 characters; an item exceeding it is rejected with `-32602`), topic (string, required), type (string, required), importance (number), keywords (string[]), workspace (string), idempotencyKey (string, max 128 chars), origin (string, same values and rules as the remember `origin`; a value outside the list fails only that item), mentionTime, eventTime, eventTimeEnd (string, same rules as remember; parse warnings appear in that item's `validation_warnings`). |
-| workspace | string | - | Batch default workspace. Used for individual fragments without a workspace. Key's default_workspace applied if not specified. |
+| workspace | string | - | Batch default workspace. Used for individual fragments without a workspace. Falls back to the session workspace, then the key's default_workspace. |
 | agentId | string | - | Agent ID (for agent scoping) |
 | stream | boolean | - | Deprecated: no longer emits SSE progress events. batch_remember returns a standard single JSON response. This parameter is retained for backward compatibility but has no effect on behavior. |
 | async | boolean | - | When true, fire-and-forget (async) mode (default false). Performs only schema validation, content_hash dedup, and quota pre-check synchronously, then enqueues accepted fragments to a Redis queue and immediately returns `{async: true, accepted: N, rejected: [{index, error}], jobId: "..."}` (`jobId` is null when `accepted` is 0). The actual INSERT is handled by the background worker (BatchRememberWorker). Falls back to synchronous mode when Redis is disabled (REDIS_ENABLED=false). |
@@ -1129,7 +1197,7 @@ The permanent tier holds preference fragments, fragments stored with a requested
 | id | string | - | Fragment ID to delete |
 | fragment_id, fragmentId | string | - | Alias of `id`. `id` wins when both are given |
 | topic | string | - | Delete up to 200 fragments of the given topic per call. Without force, permanent fragments are kept |
-| workspace | string | - | Workspace scope of a topic delete. Defaults to the key's default_workspace, or global (NULL) fragments only |
+| workspace | string | - | Workspace scope of a topic delete. Defaults to the session workspace, then the key's default_workspace, or global (NULL) fragments only |
 | force | boolean | - | Also delete permanent-tier fragments (default false) |
 | agentId | string | - | Agent ID |
 | dryRun | boolean | - | When true, previews without deleting. See the dryRun response below. |
@@ -1265,7 +1333,7 @@ Persist session learnings as atomic fragments at session end. Each array item is
 | open_questions | string[] | - | Unresolved question list. 1 item = 1 question. |
 | narrative_summary | string | - | Summarize the entire session as a 3-5 sentence narrative. Stored as an episode fragment contributing to cross-session context continuity. Auto-generated from summary if omitted. |
 | agentId | string | - | Agent ID |
-| workspace | string | - | Workspace applied to the items passed by the caller (summary, decisions, etc.). Session synthesis groups keep their own workspace and use this value only when the group has none. Falls back to the API key's default_workspace, then global (NULL). Recommended in multi-project setups to prevent cross-project session summary injection. |
+| workspace | string | - | Workspace applied to the items passed by the caller (summary, decisions, etc.). Session synthesis groups keep their own workspace and use this value only when the group has none. Falls back to the session workspace, then the API key's default_workspace, then global (NULL). Recommended in multi-project setups to prevent cross-project session summary injection. |
 | task_effectiveness | object | - | Session outcome and tool usage effectiveness assessment. Composed of outcome, evaluator, evidence, unmet_requirements, overall_success, tool_highlights, tool_pain_points. See the table below. |
 | idempotencyKey | string | - | Retry-safe identifier (max 128 characters). Repeating a call with the same value in the same key_id scope returns the fragment list created by the first call |
 
@@ -1337,7 +1405,7 @@ Loads Anchor, Core, Learning, and Working Memory plus session_reflect separately
 | sessionId | string | - | Session ID (for Working Memory loading) |
 | agentId | string | - | Agent ID |
 | includePeerAgents | boolean | - | Master only. When true, includes memories of every agent inside the key/workspace boundary. API keys receive a permission error. Default false. |
-| workspace | string | - | Returns the selected workspace + global (NULL), falls back to the key default, and returns global-only when neither exists. |
+| workspace | string | - | Returns the selected workspace + global (NULL), falls back to the session workspace and then the key default, and returns global-only when none exists. |
 | allWorkspaces | boolean | - | Master-only cross-workspace context read, including anchor/core/learning/working memory. |
 | structured | boolean | - | When true, returns hierarchical tree structure; when false/omitted, returns existing flat list (default: false) |
 | view | string | - | `index` selects and injects a list holding only the first sentence (60 characters) of each fragment (marked `index: true`). The token budget is counted on those lines, so the same tokenBudget fits more fragments. Open a fragment's content by recalling its id. Fragments seen only as a list are not marked as seen (excludeSeen). Default `full` |
@@ -1480,7 +1548,7 @@ Traces causal relationship chains starting from an error fragment. Dedicated to 
 | startId | string | Y | Starting fragment ID (error fragment recommended) |
 | agentId | string | - | Agent ID |
 | includePeerAgents | boolean | - | Master only. Includes other agents' nodes within the same key/workspace scope. Default false. |
-| workspace | string | - | Scope for the start fragment and neighbors. Falls back to the key default; global (NULL) only when neither is set. |
+| workspace | string | - | Scope for the start fragment and neighbors. Falls back to the session workspace, then the key default; global (NULL) only when none is set. |
 | allWorkspaces | boolean | - | Master only. Removes workspace filters from the start fragment and neighbors, preserving agent/key boundaries. Default false. |
 
 ---
@@ -1496,7 +1564,7 @@ Query the complete change history of a fragment. Returns previous versions modif
 | id | string | Y | Fragment ID to query |
 | agentId | string | - | Agent ID |
 | includePeerAgents | boolean | - | Master only. Includes other agents' history within the same key/workspace scope. Ordinary API keys receive a permission error. Default false. |
-| workspace | string | - | Scope for the current fragment, versions and superseded chain. Falls back to the key default; global (NULL) only when neither is set. |
+| workspace | string | - | Scope for the current fragment, versions and superseded chain. Falls back to the session workspace, then the key default; global (NULL) only when none is set. |
 | allWorkspaces | boolean | - | Master only. Removes workspace filters from the current fragment, versions and superseded chain, preserving agent/key boundaries. Default false. |
 
 ---
@@ -1510,7 +1578,7 @@ Lists the slots stored in the caller's scope. A remember slot (`subject.attribut
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | prefix | string | - | Return only slots starting with this text. Case-insensitive; `%` and `_` match literally. |
-| workspace | string | - | Returns slots in this workspace and global (NULL) slots. Falls back to the key default; global only when neither is set. |
+| workspace | string | - | Returns slots in this workspace and global (NULL) slots. Falls back to the session workspace, then the key default; global only when none is set. |
 | agentId | string | - | Agent ID |
 | limit | integer | - | Items per page. Default 100, max 500. |
 | cursor | string | - | `nextCursor` from the previous response. Omit to start from the beginning. |

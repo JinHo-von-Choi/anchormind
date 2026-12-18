@@ -12,9 +12,7 @@ import { state, navigate, beginRender, syncRoute } from "./state.js";
 import { api }                                     from "./api.js";
 import { showToast }                               from "./ui.js";
 import { fmtDate, loadingHtml }                    from "./format.js";
-
-/** 입력 칸 스타일. 어두운 테마의 다른 화면 입력과 같다 */
-const INPUT_CLASS = "bg-surface-container border border-outline-variant/30 rounded-sm px-3 py-1.5 text-xs text-on-surface placeholder:text-slate-500 focus:border-primary focus:outline-none";
+import { el, badge, scopeSelect, setParams, workspaceName, INPUT_CLASS } from "./fragment-ui.js";
 
 /** 해소 결정 → 화면 문구 */
 export const CONFLICT_DECISIONS = Object.freeze([
@@ -37,20 +35,19 @@ export function decisionBlocked(conflict, decision) {
   return false;
 }
 
-/** 해소 상태 조건과 주소 질의를 서로 옮긴다. */
+/** 해소 상태, 키, workspace 조건과 주소 질의를 서로 옮긴다. */
 export const conflictsRoute = {
-  fromQuery(query) { state.conflictStatus = query.get("status") === "all" ? "all" : "open"; },
-  toQuery()        { return { status: state.conflictStatus === "all" ? "all" : "" }; }
+  fromQuery(query) {
+    state.conflictStatus    = query.get("status") === "all" ? "all" : "open";
+    state.conflictKeyId     = query.get("key_id") ?? "";
+    state.conflictWorkspace = { workspace_mode: query.get("workspace_mode") ?? "", workspace: query.get("workspace") ?? "" };
+  },
+  toQuery() {
+    return { status: state.conflictStatus === "all" ? "all" : "", key_id: state.conflictKeyId, ...state.conflictWorkspace };
+  }
 };
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function sideCard(label, id, topic, preview, validTo, anchor) {
+function sideCard(label, id, topic, preview, validTo, anchor, workspace) {
   const card = el("div", "flex-1 bg-surface-container-highest p-3 space-y-1 border border-white/5");
   const head = el("div", "flex justify-between text-[10px] font-mono text-slate-400");
   const link = el("button", "text-primary hover:underline", `${label} · ${id}`);
@@ -59,6 +56,7 @@ function sideCard(label, id, topic, preview, validTo, anchor) {
   head.appendChild(link);
   head.appendChild(el("span", "", [topic ?? "-", anchor ? "앵커" : "", validTo ? "만료 " + fmtDate(validTo) : "유효"].filter(Boolean).join(" · ")));
   card.appendChild(head);
+  card.appendChild(badge(workspaceName(workspace), workspace ? "info" : "warn"));
   card.appendChild(el("div", "text-[11px] text-slate-300 whitespace-pre-wrap", preview ?? ""));
   return card;
 }
@@ -73,11 +71,11 @@ function sideCard(label, id, topic, preview, validTo, anchor) {
 export function renderConflictItem(conflict, onResolve) {
   const row = el("div", "glass-panel p-4 space-y-3");
   row.dataset.conflictId = String(conflict.id);
-  row.appendChild(el("div", "text-[10px] font-mono text-slate-500", `모순 #${conflict.id} · ${fmtDate(conflict.created_at)}`));
+  row.appendChild(el("div", "text-[10px] font-mono text-slate-500", `모순 #${conflict.id} · ${conflict.key_name ?? conflict.key_id ?? "마스터"} · ${fmtDate(conflict.created_at)}`));
 
   const pair = el("div", "flex flex-col md:flex-row gap-3");
-  pair.appendChild(sideCard("왼쪽", conflict.left_id, conflict.left_topic, conflict.left_preview, conflict.left_valid_to, conflict.left_anchor));
-  pair.appendChild(sideCard("오른쪽", conflict.right_id, conflict.right_topic, conflict.right_preview, conflict.right_valid_to, conflict.right_anchor));
+  pair.appendChild(sideCard("왼쪽", conflict.left_id, conflict.left_topic, conflict.left_preview, conflict.left_valid_to, conflict.left_anchor, conflict.left_workspace));
+  pair.appendChild(sideCard("오른쪽", conflict.right_id, conflict.right_topic, conflict.right_preview, conflict.right_valid_to, conflict.right_anchor, conflict.right_workspace));
   row.appendChild(pair);
 
   if (conflict.decision) {
@@ -123,7 +121,15 @@ export async function renderConflicts(container) {
   left.appendChild(el("p", "text-sm text-slate-400 mt-1", "같은 키에서 서로 모순으로 표시된 파편 쌍입니다. 남길 쪽을 고르면 다른 쪽은 만료됩니다."));
   header.appendChild(left);
 
-  const toggle = el("div", "flex gap-2");
+  const toggle = el("div", "flex flex-wrap gap-2");
+  toggle.appendChild(scopeSelect({
+    keyId: state.conflictKeyId, workspace: state.conflictWorkspace, signal: ctx.signal,
+    onChange: (keyId, workspace) => {
+      state.conflictKeyId     = keyId;
+      state.conflictWorkspace = workspace;
+      renderConflicts(container);
+    }
+  }));
   for (const [value, label] of [["open", "미해결"], ["all", "전체 (최근 100건)"]]) {
     const btn = el("button", state.conflictStatus === value ? "btn btn-primary" : "btn", label);
     btn.addEventListener("click", () => {
@@ -154,7 +160,7 @@ export async function renderConflicts(container) {
     showToast(`해소 실패 (${res.status}${res.data?.error ? ": " + res.data.error : ""})`, "error");
   }
 
-  const query = new URLSearchParams(state.conflictStatus === "open" ? { status: "open" } : {});
+  const query = setParams(new URLSearchParams(state.conflictStatus === "open" ? { status: "open" } : {}), { key_id: state.conflictKeyId, ...state.conflictWorkspace });
   const res   = await api("/memory/conflicts?" + query, { signal: ctx.signal });
   if (!ctx.isCurrent()) return;
   list.textContent = "";

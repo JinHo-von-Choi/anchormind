@@ -94,18 +94,18 @@ describe("모순 처리", () => {
 
   it("주소 질의는 미해결이 기본이다", () => {
     conflicts.conflictsRoute.fromQuery(new URLSearchParams(""));
-    assert.deepEqual(conflicts.conflictsRoute.toQuery(), { status: "" });
-    conflicts.conflictsRoute.fromQuery(new URLSearchParams("status=all"));
-    assert.deepEqual(conflicts.conflictsRoute.toQuery(), { status: "all" });
+    assert.deepEqual(conflicts.conflictsRoute.toQuery(), { status: "", key_id: "", workspace_mode: "", workspace: "" });
+    conflicts.conflictsRoute.fromQuery(new URLSearchParams("status=all&key_id=k1&workspace_mode=named&workspace=app"));
+    assert.deepEqual(conflicts.conflictsRoute.toQuery(), { status: "all", key_id: "k1", workspace_mode: "named", workspace: "app" });
   });
 });
 
 describe("검색 진단", () => {
   it("검색 본문은 빈 항목을 빼고 결과 수를 50으로 묶는다", () => {
     assert.deepEqual(lab.buildSearchBody({ keyIds: "a, b,", keywords: "x", text: " ", type: "", topic: "t", pageSize: "80" }),
-      { key_ids: ["a", "b"], keywords: ["x"], topic: "t", pageSize: 50 });
-    assert.deepEqual(lab.buildSearchBody({ keyIds: "", keywords: "", text: "q", type: "fact", topic: "", pageSize: "" }),
-      { text: "q", type: "fact" });
+      { key_ids: ["a", "b"], keywords: ["x"], topic: "t", pageSize: 50, sideEffects: "none" });
+    assert.deepEqual(lab.buildSearchBody({ keyIds: "", keywords: "", text: "q", type: "fact", topic: "", pageSize: "", workspace: " app ", record: true }),
+      { text: "q", type: "fact", workspace_mode: "named", workspace: "app", sideEffects: "all" });
   });
 
   it("이벤트 id 질의는 숫자만 받는다", () => {

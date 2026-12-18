@@ -37,8 +37,9 @@ export function showToast(message, type = "info") {
  * @param {string}      title   - 모달 제목
  * @param {Node|string} bodyEl  - 본문 (DOM 노드 또는 텍스트 문자열)
  * @param {Array}       actions - 버튼 정의 배열 [{ label, cls, handler }]
+ * @param {{ wide?: boolean, cancelLabel?: string }} [opts] wide는 표와 목록이 들어가는 넓은 창
  */
-export function showModal(title, bodyEl, actions) {
+export function showModal(title, bodyEl, actions, { wide = false, cancelLabel = "CANCEL" } = {}) {
   const root = document.getElementById("modal-root");
   if (!root) return;
 
@@ -46,7 +47,7 @@ export function showModal(title, bodyEl, actions) {
   root.textContent = "";
 
   const card = document.createElement("div");
-  card.className = "modal-card";
+  card.className = wide ? "modal-card modal-wide" : "modal-card";
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-labelledby", "modal-title");
@@ -72,7 +73,7 @@ export function showModal(title, bodyEl, actions) {
 
   const cancelBtn = document.createElement("button");
   cancelBtn.className = "btn";
-  cancelBtn.textContent = "CANCEL";
+  cancelBtn.textContent = cancelLabel;
   cancelBtn.addEventListener("click", closeModal);
   actionsWrap.appendChild(cancelBtn);
 

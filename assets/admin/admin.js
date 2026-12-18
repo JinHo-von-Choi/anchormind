@@ -22,6 +22,8 @@ registerLazyView("logs",       () => import("./modules/logs.js").then(m => ({ re
 registerLazyView("audit",      () => import("./modules/audit.js").then(m => ({ renderer: m.renderAudit, route: m.auditRoute })));
 registerLazyView("adminUsers", () => import("./modules/admin-users.js").then(m => ({ renderer: m.renderAdminUsers })));
 registerLazyView("memory",     () => import("./modules/memory.js").then(m => ({ renderer: m.renderMemory, route: m.memoryRoute })));
+registerLazyView("workspaces", () => import("./modules/workspaces.js").then(m => ({ renderer: m.renderWorkspaces, route: m.workspacesRoute })));
+registerLazyView("jobs",       () => import("./modules/jobs.js").then(m => ({ renderer: m.renderJobs, route: m.jobsRoute })));
 registerLazyView("review",     () => import("./modules/review.js").then(m => ({ renderer: m.renderReview, route: m.reviewRoute })));
 registerLazyView("conflicts",  () => import("./modules/conflicts.js").then(m => ({ renderer: m.renderConflicts, route: m.conflictsRoute })));
 registerLazyView("searchLab",  () => import("./modules/search-lab.js").then(m => ({ renderer: m.renderSearchLab, route: m.searchLabRoute })));

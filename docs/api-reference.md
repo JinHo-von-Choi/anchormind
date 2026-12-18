@@ -58,9 +58,13 @@ MCP 도구 상세는 [SKILL.md](../SKILL.md) 참조.
 | GET | /v1/internal/model/nothing/workspace-aliases/suggestions | 별칭 후보. 경로형 workspace 가운데 마지막 조각과 같은 일반 workspace가 같은 키에 이미 있는 것. 질의 `key_id`로 키 하나만 볼 수 있다 |
 | PATCH | /v1/internal/model/nothing/keys/:id/workspace | API 키의 default_workspace 변경. `{ workspace: "name" }` 또는 `{ workspace: null }` (null=해제) |
 | PATCH | /v1/internal/model/nothing/keys/:id/policy | API 키 정책 열 변경. 본문은 `default_mode`, `allowed_workspaces`, `symbolic_hard_gate`, `egress_policy` 중 하나 이상. 아래 절 참조 |
-| DELETE | /v1/internal/model/nothing/keys/:id | API 키 삭제(성공 204). 저장된 파편이나 재통합 이력이 있는 키는 삭제하지 않고 409 `key_in_use`를 돌려준다(`MEMENTO_API_KEY_DELETE_GUARD=false`면 확인 생략). 비활성화나 삭제 시 이 프로세스의 그 키 세션이 즉시 닫힌다 |
-| GET | /v1/internal/model/nothing/review | 검토 대기 파편 목록(오래된 순). 질의 `key_id`(`master`는 마스터 키가 쓴 것), `limit`(1~200, 기본 50), `cursor`(앞 응답의 `nextCursor`). 항목은 `id`, `key_id`, `key_name`, `agent_id`, `workspace`, `type`, `topic`, `content_preview`(500자), `review_reasons`, `origin`, `trust_tier`, `is_anchor`, `created_at`, `auto_reject_at`(만든 지 30일). 잘못된 값은 400과 `field` |
+| DELETE | /v1/internal/model/nothing/keys/:id | API 키 삭제(성공 204). 파편(휴지통 포함), 링크 재통합 이력, 끝나지 않은 작업이 있는 키는 삭제하지 않고 409 `{ error: "key_in_use", fragments, trashed, reconsolidations, jobs }`를 돌려준다. 비활성화나 삭제 시 이 프로세스의 그 키 세션이 즉시 닫힌다 |
+| GET | /v1/internal/model/nothing/keys/:id/workspaces | 키의 workspace별 파편 수(유효, 닫힘, 휴지통, 앵커, 검토 대기), 마지막 저장 시각, 상태(`global`, `key_default`, `not_project`, `alias`, `spelling`, `same_name`), 별칭. `:id`에 `master`를 쓰면 마스터 키의 파편이다 |
+| GET | /v1/internal/model/nothing/keys/:id/workspace-moves | 같은 세션의 다른 파편이 쓴 workspace로 옮길 것을 추천한다. 질의 `from`은 지금 workspace이고, 비우면 전역 파편이 대상이다 |
+| GET | /v1/internal/model/nothing/keys/:id/memory-usage | 키에 저장된 파편 수(`live`, `closed`, `trash`, `held`, `anchors`, `pending`), 재통합 이력 수, 끝나지 않은 작업 수 |
+| GET | /v1/internal/model/nothing/review | 검토 대기 파편 목록(오래된 순). 질의 `key_id`(`master`는 마스터 키가 쓴 것), `workspace_mode`와 `workspace`(아래 「파편 목록의 조건」과 같다), `limit`(1~200, 기본 50), `cursor`(앞 응답의 `nextCursor`). 항목은 `id`, `key_id`, `key_name`, `agent_id`, `workspace`, `type`, `topic`, `content_preview`(500자), `review_reasons`, `origin`, `trust_tier`, `is_anchor`, `created_at`, `auto_reject_at`(만든 지 30일). 잘못된 값은 400과 `field` |
 | POST | /v1/internal/model/nothing/review/:id/approve | 검토 대기 파편 승인. 본문 `note`(500자 이하, 민감 정보는 가려서 저장), `idempotencyKey`(또는 `Idempotency-Key` 헤더, 1~128자 `[A-Za-z0-9._:-]`), `applyAnchor`(불리언). `review_state`를 `approved`로 바꾼다. 보류한 앵커 지정 요청(`anchor_requested`)은 결정 시점 판정(쓰기 경로와 같은 규칙: 키 권한 목록의 `anchor` 또는 `admin`과 `MEMENTO_ANCHOR_LIMIT_PER_KEY` 미만의 살아 있는 앵커 수, 마스터 키 허용, `MEMENTO_ANCHOR_PERMISSION=off`이면 허용)을 통과할 때만 적용하고, 무권한 앵커 요청(`anchor_unauthorized`)은 `applyAnchor: true`일 때만 상한을 확인해 적용하며, `applyAnchor: false`이면 적용하지 않는다. 응답 `decisionId`, `fragmentId`, `decision`, `reviewer`, `keyId`, `decidedAt`, `replayed`(같은 멱등 키의 재요청이면 true, 동시 재요청 포함), `anchorApplied`, `anchorReason`(`not_requested`, `permitted`, `master`, `permission`, `limit`, `permission_off`, `explicit`, `explicit_required`, `declined`). 없는 파편 404, 검토 대기가 아닌 파편 409(`state`), 다른 결정에 쓰인 멱등 키 409(`field: idempotencyKey`). 질의 `key_ids`(쉼표로 구분, 최대 100개, `master`는 마스터 키가 쓴 파편)를 주면 그 키의 파편만 결정하고, 범위 밖 파편은 404로 거절하며 아무것도 바꾸지 않는다 |
+| POST | /v1/internal/model/nothing/review/batch | 여러 건을 한 번에 결정한다. 본문 `{ decision: "approve" \| "reject", ids(최대 100), note? }`, 응답 `{ decided, skipped }`. 권한 없는 앵커 요청, 이미 결정한 파편, 없는 파편은 이유와 함께 `skipped`에 나온다 |
 | POST | /v1/internal/model/nothing/review/:id/reject | 검토 대기 파편 거절. 본문, 질의 `key_ids`, 응답은 승인과 같다. `review_state`를 `rejected`로 바꾸고 `valid_to`를 설정해 만료 파편으로 만든다. 결정은 `memory_review_decisions`에 남고 감사 기록 `admin review_decision` 한 줄이 남는다 |
 | GET | /v1/internal/model/nothing/consolidation/cycles | 최근 정리 주기 목록. 질의 `limit`(1~100, 기본 20). 항목은 `cycle_id`, `started_at`, `changes`(변경 기록 수), `rolled_back`, `by_stage`(`단계:동작`별 건수, 동작은 `closed`, `created`, `anchored`). 기록은 30일 보존한다 |
 | POST | /v1/internal/model/nothing/consolidation/cycles/:id/rollback | 한 정리 주기를 되돌린다. 한 트랜잭션에서 닫힌 파편을 다시 열고(importance, ttl_tier 복원) 그 주기의 `superseded_by` 링크를 지우며, 그 주기가 만든 분할 자식을 지우고, 자동 승격한 앵커를 푼다. 승계자로 옮긴 링크와 합산한 access_count는 되돌리지 않는다. 응답 `cycle_id`, `reopened`, `deleted`, `unanchored`, `missing`(이미 없는 파편), `skipped`(이미 열렸거나 앵커가 아닌 파편). 기록이 없거나 이미 되돌린 주기는 404. 감사 기록 `consolidation.rollback` |
@@ -75,17 +79,27 @@ MCP 도구 상세는 [SKILL.md](../SKILL.md) 참조.
 | DELETE | /v1/internal/model/nothing/groups/:gid/members/:kid | 그룹에서 키 제거 |
 | GET | /v1/internal/model/nothing/memory/overview | 메모리 전체 현황 (유형/토픽 분포, 품질 미검증, superseded, 최근 활동) |
 | GET | /v1/internal/model/nothing/memory/search-events?days=N | 검색 이벤트 분석 (총 검색 수, 실패 쿼리, 피드백 통계) |
-| GET | /v1/internal/model/nothing/memory/fragments | 파편 검색/필터링 (topic, type, key_id, workspace, page, limit) |
+| GET | /v1/internal/model/nothing/memory/fragments | 파편 검색과 필터. 아래 「파편 목록의 조건」 참조 |
 | POST | /v1/internal/model/nothing/memory/fragments | 파편 생성 |
-| GET | /v1/internal/model/nothing/memory/fragments/:id | 파편 상세 |
+| GET | /v1/internal/model/nothing/memory/fragments/:id | 파편 상세. `revision`은 수정할 때 쓰는 판 번호다 |
 | GET | /v1/internal/model/nothing/memory/fragments/:id/history | 파편 변경 이력 |
-| PATCH | /v1/internal/model/nothing/memory/fragments/:id | 파편 수정. 본문이 다른 파편과 겹치면 409 `duplicate_content` |
-| DELETE | /v1/internal/model/nothing/memory/fragments/:id | 파편 삭제. `dryRun=true`는 미리보기, `force=true`는 permanent 파편도 삭제. permanent 보호로 못 지우면 409 `permanent_protected` |
+| PATCH | /v1/internal/model/nothing/memory/fragments/:id | 파편 수정. 본문 `{ content?, topic?, type?, keywords?, importance?, is_anchor?, assertion_status?, revision?, dryRun? }`. `revision`이 지금 판과 다르면 저장하지 않고 409 `revision_conflict`와 지금 값(`current`)을 돌려준다. 본문이 다른 파편과 겹치면 409 `duplicate_content`, 없는 파편은 404 |
+| DELETE | /v1/internal/model/nothing/memory/fragments/:id | 파편 삭제. `dryRun=true`는 미리보기, `force=true`는 permanent 파편도 삭제. permanent 보호로 못 지우면 409 `permanent_protected`, 없는 파편은 404 |
+| POST | /v1/internal/model/nothing/memory/jobs/preview | 여러 파편 작업의 미리보기. 아래 「여러 파편 작업」 참조 |
+| GET | /v1/internal/model/nothing/memory/jobs | 작업 목록(최근 순). 질의 `status`, `key_id`, `limit` |
+| GET | /v1/internal/model/nothing/memory/jobs/:id | 작업 하나와 진행 수 |
+| GET | /v1/internal/model/nothing/memory/jobs/:id/items | 작업의 파편별 결과. 질의 `state`(`planned`, `excluded`, `conflict`, `done`, `undone`, `undo_conflict`, `related`), `limit`(최대 200), `offset` |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/apply | 미리보기한 작업을 실행한다. 202 |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/pause | 실행을 멈춘다. 처리하던 묶음까지는 끝난다. 202 |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/resume | 멈췄거나 실패했거나 정리가 남은 작업을 이어서 처리한다. 202 |
+| POST | /v1/internal/model/nothing/memory/jobs/:id/rollback | 처리한 파편을 되돌린다. 202 |
+| GET | /v1/internal/model/nothing/memory/cross-links | 서로 다른 workspace의 파편을 잇는 링크. 질의 `key_id`, `workspace`, `limit`, `offset`. 링크마다 만든 방법(`producer`)이 나온다 |
+| GET | /v1/internal/model/nothing/memory/orphaned-keys | 키 표에 없는 키의 파편 수 |
 | GET | /v1/internal/model/nothing/memory/anomalies | 이상 징후 집계. `qualityUnverified`(품질 판정 전), `staleFragments`와 `staleDays`(30일 넘게 접근 없음), `openConflicts`(해소 기록이 없고 두 파편이 모두 유효한 같은 키 모순), `failedSearchCount`와 `failedSearchDays`(7일 동안 결과 0건 검색 수), `failedSearches`(결과 0건 검색 최근 10건) |
-| GET | /v1/internal/model/nothing/memory/conflicts | 같은 키 파편 사이의 contradicts 링크 최근 100건. `status=open`이면 해소 기록이 없고 두 파편이 모두 유효한 것만. 항목은 `id`, 양쪽 `*_id`, `*_preview`(320자), `*_topic`, `*_valid_to`, `*_anchor`, 해소 결과 `decision`, `reason`, `resolved_at` |
+| GET | /v1/internal/model/nothing/memory/conflicts | 같은 키 파편 사이의 contradicts 링크 최근 100건. `status=open`이면 해소 기록이 없고 두 파편이 모두 유효한 것만. 항목은 `id`, 양쪽 `*_id`, `*_preview`(320자), `*_topic`, `*_valid_to`, `*_anchor`, `*_workspace`, 해소 결과 `decision`, `reason`, `resolved_at`. 질의 `key_id`, `workspace_mode`, `workspace`로 좁히며 어느 한쪽이라도 그 workspace에 있으면 나온다 |
 | POST | /v1/internal/model/nothing/memory/conflicts/:id/resolve | 모순 해소 `{ decision: keep_left \| keep_right \| keep_both \| defer, reason? }`. 한쪽을 남기면 다른 쪽을 만료하고 `superseded_by` 링크를 만든다. 만료될 쪽이 앵커이면 409. 이미 해소한 모순은 처음 결정과 `replayed: true` |
 | GET | /v1/internal/model/nothing/memory/as-of?as_of=&key_ids= | `as_of` 시각에 유효했던 파편을 중요도 순으로 최대 200개 |
-| POST | /v1/internal/model/nothing/search | 키 범위 recall 프록시 (key_ids, keywords, text, type, topic, pageSize, sideEffects). `sideEffects`는 `all`(기본), `access`, `none`이다. `none`이면 검색 기록, 학습, 접근 기록을 남기지 않고 응답의 `searchEventId`가 null이다. 그 밖의 값은 400 |
+| POST | /v1/internal/model/nothing/search | 키 범위 recall 프록시 (key_ids, keywords, text, type, topic, workspace_mode, workspace, pageSize, sideEffects). `sideEffects`는 `all`(기본), `access`, `none`이다. `none`이면 검색 기록, 학습, 접근 기록을 남기지 않고 응답의 `searchEventId`가 null이다. 그 밖의 값은 400 |
 | GET | /v1/internal/model/nothing/search-events | 검색 이벤트 목록 |
 | GET | /v1/internal/model/nothing/search-events/recent | 최근 검색 기록(최신 순). 질의 `key_ids`, `days`(1~30, 기본 7), `limit`(1~200, 기본 50), `cursor`(앞 응답의 `nextCursor`). 항목은 `id`, `key_id`, `created_at`, `result_count`, `search_path`, `latency_ms`, `query_type`이다. 잘못된 값은 400 |
 | GET | /v1/internal/model/nothing/sessions | 세션 목록 (활동 enrichment, 미반영 세션 수) |
@@ -121,6 +135,42 @@ MCP 도구 상세는 [SKILL.md](../SKILL.md) 참조.
 공유 workspace: 멤버의 `shared_workspaces`는 그 멤버의 `share`가 열어 주는 workspace 목록이고, NULL이면 전체다. 목록이 있으면 다른 멤버는 요청 workspace가 목록 안일 때만 그 workspace와 전역 파편을 읽는다. 요청 workspace는 명시한 `workspace`이고, 없으면 키의 기본 workspace다. id로 집는 amend, forget, link도 같은 범위 안에서만 된다. 두 그룹의 범위가 다르면 합치고, 한 그룹이라도 전체를 공유하면 제한이 없다.
 
 다른 키의 공유 파편: recall 순위에서 점수에 0.9(`ranking.sharedFragmentFactor`)를 곱하므로 같은 내용이면 내 파편이 앞선다. `amend` 권한을 받은 다른 키가 본문을 고치면 그 파편의 `trust_tier`가 한 단계 내려가는데, 가장 낮게는 1이다. 등급 1인 파편은 context의 ANCHOR와 CORE에 들어가지 않는다.
+
+### 파편 목록의 조건
+
+`GET /memory/fragments`의 질의 매개변수다. 여러 파편 작업의 `selection.filter`에도 같은 이름을 쓴다.
+
+| 이름 | 설명 |
+|-|-|
+| `key_id`, `key_ids`, `group_id` | 키(`master`는 마스터 키), 키 여러 개, 키 그룹 |
+| `workspace_mode`, `workspace` | `all`(기본), `global`(workspace 없는 파편), `named`(`workspace` 값과 같은 파편). `workspace`만 주면 `named`다 |
+| `status` | `active`(유효), `closed`(닫힘), `trash`(휴지통), `held`(보류함), `all` |
+| `q`, `topic`, `type`, `session_id`, `client` | 본문과 topic은 부분 일치 |
+| `created_from`, `created_to` | 만든 시각의 구간 |
+| `is_anchor`, `min_access_count`, `ids` | 앵커 여부, 최소 접근 횟수, id 목록(쉼표) |
+| `suggested_workspace` | 같은 세션의 다른 파편이 이 workspace만 쓴 파편 |
+| `count_only` | `true`면 수만 돌려준다 |
+
+### 여러 파편 작업
+
+여러 파편을 한꺼번에 옮기거나 지우는 일은 미리보기, 실행, 되돌리기 순서로 한다. 서버는 파편마다 바꾸기 전 값을 저장해 두고 200개씩 나눠 처리한다.
+
+1. `POST /memory/jobs/preview`에 `{ kind, params, selection }`을 보낸다. `selection`은 `{ ids: [...] }` 또는 `{ filter: {...} }`다. 응답(201)의 `id`가 작업 id이고, `planned`는 처리할 수, `summary`에는 빠지는 파편과 이유, 충돌, 끊기는 링크가 나온다.
+2. `POST /memory/jobs/:id/apply`로 실행한다. 100개를 넘는 작업과 영구 삭제는 `confirmCount`에 `planned`를, 다른 키로 옮기는 작업은 `confirmName`에 대상 키 이름을 보낸다.
+3. `GET /memory/jobs/:id`로 진행을 확인한다. 미리보기 뒤에 바뀐 파편은 처리하지 않고 충돌로 남긴다.
+4. `POST /memory/jobs/:id/rollback`으로 되돌린다. 작업 뒤에 다시 바뀐 파편은 그대로 둔다.
+
+| kind | 하는 일 | params | 필요한 능력 |
+|-|-|-|-|
+| `move` | 다른 workspace로 옮긴다 | `to`(null은 전역) | `mem.write` |
+| `merge` | workspace 전체를 다른 workspace로 합친다. 닫힌 파편과 보존 정책도 옮긴다 | `keyId`, `from`, `to`, `createAlias` | `mem.merge` |
+| `trash` | 휴지통으로 보낸다. `hold`가 true면 자동으로 지우지 않는 보류함으로 보낸다 | `hold` | `mem.delete.soft` |
+| `restore` | 휴지통과 보류함에서 꺼낸다 | `workspace`(생략하면 원래 자리) | `mem.delete.soft` |
+| `purge` | 영구 삭제한다. 되돌릴 수 없다 | `historyOfKey`(키 전체를 비울 때 재통합 이력도 지운다) | `mem.delete.hard` |
+| `transfer` | 다른 키로 옮기거나 복사한다 | `toKey`, `copy`, `workspace`, `demoteAnchors` | `key.manage`, `mem.write` |
+| `unlink` | 링크를 끊는다 | `selection`에 링크 id나 `GET /memory/cross-links`와 같은 조건 | `mem.write` |
+
+미리보기에는 `job.dry_run`, 실행과 되돌리기에는 `job.apply`와 `mem.bulk`도 필요하다. 모든 라우트는 전역 범위를 요구한다. `move`, `trash`, `purge`, `transfer`는 앵커, 검토 대기, 자동 정리를 끈 범위의 파편을 기본으로 빼며 `includeAnchors`, `includePending`, `includeProtected`로 포함한다. 옮길 곳에 같은 본문의 파편이 있으면 그 파편을 남기고 옮기려던 파편을 닫는다. `transfer`를 해도 검색 기록, 피드백, 검토 결정은 원래 키에 남는다.
 
 ### 내보내기와 가져오기
 
@@ -236,7 +286,7 @@ GET이 아닌 관리 요청, 관리 로그인, 기억 쓰기(remember, amend, fo
 
 허용 판정의 방식은 대상을 덮는 바인딩(대상 workspace에 바인딩된 것과 전역 바인딩, 전역 대상이면 전역 바인딩만)에서 가장 넓은 것을 고른다. 질의 범위(`scope`)는 그 방식을 준 바인딩에 전역 바인딩이 있고 범위가 전체일 때만 전체이고, 그 밖에는 대상 workspace 하나다. 예를 들어 workspace A의 viewer이면서 전역 auditor인 주체는 `workspace=A` 목록을 A로만 걸러 그대로 받고, 다른 workspace와 전역 대상은 가린 값으로 받는다.
 
-라우트의 요구 능력: `/stats`, `/metrics-summary`, `/sessions`, `/sessions/:id`는 `usage.read`, `/activity`, `/memory/overview`, `/memory/fragments`(목록, 상세, 이력), `/memory/graph`, `POST /search`는 `mem.read`, `/memory/search-events`, `/memory/anomalies`, `/search-events`는 `quality.read`, `/logs/*`는 `logs.read`, 파편 생성과 수정은 `mem.write`, 파편 삭제는 `mem.delete.hard`, 키와 그룹 목록, 생성, 상태 변경, 삭제, 키별 통계와 키 수명(수명 열 변경, 회전, 폐기, 접근 검토)은 `key.manage`, 일일 한도, 권한(앵커 권한 `anchor` 포함), 파편 할당량, workspace, 정책 변경은 `key.policy`(정책 변경이 `egress_policy`를 바꾸면 `egress.policy`도), `/review`와 그 승인, 거절은 `review.decide`(전역 대상), `/consolidation/cycles`는 `mem.read`, 그 되돌리기는 `mem.bulk`(전역 대상), 세션 정리, 일괄 reflect, 수동 reflect, 세션 종료는 `job.apply`, `/audit`, `POST /audit/verify`는 `audit.read`, `/audit/export`는 `audit.export`, `/export`는 `export.data`, `/import`는 `import.data`다. 범위 종류가 workspace인 라우트(`/memory/overview`, `/memory/fragments` 목록과 상세, `/memory/graph`)는 질의 매개변수 `workspace`를 대상으로 쓰고, 나머지(파편 이력, `/export` 포함)는 전역 대상이다. 관리 모듈 밖의 기억 경로(MemoryManager, 검색 집계, 내보내기, 가져오기, 세션 반영)를 부르는 처리기는 질의 범위가 전체가 아니면 403 `full_scope_required`다. 세션 id 경로(`/sessions/:id`, `/sessions/:id/reflect`)는 세션 id 형식(UUID)만 받으며, 그 밖의 값은 라우트 표에 없는 경로(owner 전용)로 판정한다.
+라우트의 요구 능력: `/stats`, `/metrics-summary`, `/sessions`, `/sessions/:id`는 `usage.read`, `/activity`, `/memory/overview`, `/memory/fragments`(목록, 상세, 이력), `/memory/graph`, `POST /search`는 `mem.read`, `/memory/search-events`, `/memory/anomalies`, `/search-events`는 `quality.read`, `/logs/*`는 `logs.read`, 파편 생성과 수정은 `mem.write`, 파편 삭제는 `mem.delete.hard`, 키와 그룹 목록, 생성, 상태 변경, 삭제, 키별 통계와 키 수명(수명 열 변경, 회전, 폐기, 접근 검토)은 `key.manage`, 일일 한도, 권한(앵커 권한 `anchor` 포함), 파편 할당량, workspace, 정책 변경은 `key.policy`(정책 변경이 `egress_policy`를 바꾸면 `egress.policy`도), `/review`와 그 승인, 거절은 `review.decide`(전역 대상), `/consolidation/cycles`는 `mem.read`, 그 되돌리기는 `mem.bulk`(전역 대상), `/review/batch`는 `review.decide`(전역 대상), `/memory/jobs` 조회와 `/memory/cross-links`, `/memory/orphaned-keys`, `/keys/:id/workspaces`, `/keys/:id/workspace-moves`, `/keys/:id/memory-usage`는 `mem.read`(전역 대상), 작업의 미리보기는 `job.dry_run`, 실행과 되돌리기는 `job.apply`와 작업 종류별 능력(전역 대상), 세션 정리, 일괄 reflect, 수동 reflect, 세션 종료는 `job.apply`, `/audit`, `POST /audit/verify`는 `audit.read`, `/audit/export`는 `audit.export`, `/export`는 `export.data`, `/import`는 `import.data`다. 범위 종류가 workspace인 라우트(`/memory/overview`, `/memory/fragments` 목록과 상세, `/memory/graph`)는 질의 매개변수 `workspace`를 대상으로 쓰고, 나머지(파편 이력, `/export` 포함)는 전역 대상이다. 관리 모듈 밖의 기억 경로(MemoryManager, 검색 집계, 내보내기, 가져오기, 세션 반영)를 부르는 처리기는 질의 범위가 전체가 아니면 403 `full_scope_required`다. 세션 id 경로(`/sessions/:id`, `/sessions/:id/reflect`)는 세션 id 형식(UUID)만 받으며, 그 밖의 값은 라우트 표에 없는 경로(owner 전용)로 판정한다.
 
 관리 처리기가 기억 표(fragments, fragment_links, search_events, tool_feedback 등)를 읽는 질의에는 판정 범위 술어가 붙는다(`lib/admin/ScopeFilter.js`). 범위 전체는 `TRUE`, workspace 목록은 `workspace = ANY($n)`, `fragment_links`는 양 끝 파편이 모두 목록 안인 링크만, workspace 열이 없는 그 밖의 표는 범위 전체일 때만 `TRUE`이고, 판정을 거치지 않은 요청은 `FALSE`(빈 결과)다. 메타만 판정(auditor의 `mem.read`, `export.data`)의 응답은 허용 목록에 있는 값만 남긴다. 숫자, 참거짓, null과 식별자 필드(`id`, `fragment_id`, `from_id`, `to_id`, `key_id`), 열거 필드(`type`, `kind`, `relation_type`, `direction`, `ttl_tier`, `assertion_status`, `resolution_status`, `query_type`), 시각 필드(`created_at` 등)의 형식에 맞는 값, 집계 필드의 숫자 문자열만 그대로이고 그 밖의 문자열은 `{ "redacted": true, "sha256", "length" }`, 식별자 형식이 아닌 객체 키는 `redacted_<해시 12자>`가 된다.
 
@@ -338,7 +388,19 @@ X-Memento-Mode: recall-only
 
 ### 세션 재사용
 
-토큰 기반 세션 재사용이 활성화되어 있다. 클라이언트가 `Mcp-Session-Id` 없이 재연결하더라도 동일 Bearer 토큰이면 서버가 기존 세션을 자동으로 복구한다. 클라이언트 측에는 투명하게 동작하며 별도 설정이 필요하지 않다.
+토큰 기반 세션 재사용이 활성화되어 있다. 클라이언트가 `Mcp-Session-Id` 없이 재연결하더라도 동일 Bearer 토큰이면 서버가 기존 세션을 자동으로 복구한다. 클라이언트 측에는 투명하게 동작하며 별도 설정이 필요하지 않다. `X-Memento-Workspace` 헤더를 보내면 그 값마다 세션을 따로 두고, 작업 폴더를 알려 주는(`roots`) 클라이언트는 재연결할 때 새 세션을 쓴다.
+
+### 세션 workspace
+
+workspace를 보내지 않은 호출은 세션 workspace를 쓰고, 그것도 없으면 키의 `default_workspace`를 쓴다. 전역으로 저장하려면 `workspace`에 빈 문자열을 보낸다. 세션 workspace는 아래에서 먼저 정해진 것을 쓴다.
+
+1. `initialize` 요청의 `X-Memento-Workspace` 헤더. 한글 같은 값은 퍼센트 인코딩으로 보낸다.
+2. 클라이언트가 `roots` 기능을 알렸을 때 서버가 물어본 첫 폴더. 응답 스트림(`GET /mcp`)이 열려 있어야 한다.
+3. 세션에서 처음으로 workspace를 넣어 성공한 호출의 값.
+
+`context(workspace=...)`를 호출하면 세션 workspace가 그 값으로 바뀐다. 토큰 재사용으로 여러 클라이언트가 함께 쓰는 세션에서는 첫 호출과 `context`의 값을 세션에 적용하지 않으므로, 호출마다 workspace를 보내거나 헤더를 쓴다. 세션과 다른 workspace를 넣은 호출은 그 값으로 처리하고 `_meta.warnings`에 `workspace_switched`를 싣는다. 홈이나 임시 폴더처럼 프로젝트가 아닌 경로를 보내면 세션 workspace나 키 기본값을 대신 쓰고 `workspace_not_project`를 싣는다. 둘 다 없으면 보낸 이름을 그대로 쓰되 세션 workspace로 정하지는 않는다. 이 판정에 쓰는 경로는 `MEMENTO_WORKSPACE_REJECT_PATTERNS`로 더하고, `MEMENTO_SESSION_WORKSPACE=off`면 세션 workspace를 쓰지 않는다.
+
+`X-Memento-Device` 헤더로 장비 이름을 보내면 저장하는 파편에 기록되고, recall이 다른 장비에서 저장한 fact에 `device_warning`을 붙인다. CLI와 훅은 호스트 이름을 보낸다.
 
 세션 ID는 `MCP-Session-Id` 헤더로 보낸다. `MEMENTO_SESSION_ID_POLICY`(`warn`, `enforce`, 기본 `warn`)는 쿼리스트링으로 받은 세션 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 다룬다. `warn`은 경고 로그를 남기고 정상 처리하며, `enforce`는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. 헤더로 보낸 UUID 세션과 `/message?sessionId=`는 영향이 없다.
 
@@ -670,8 +732,10 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 | caseMode | boolean | - | CBR 모드. 조건에 맞는 검색 결과 전체를 case_id별로 묶어 출현 빈도 상위 `maxCases`개 사례를 (goal, events, outcome) 트리플로 반환한다. 사례를 셀 때는 `pageSize`, `tokenBudget`, `cursor`로 자른 한 쪽이 아니라 순위 목록 전체를 쓴다. 과거 유사 작업 해결 사례 참조 시 사용. |
 | maxCases | number | - | caseMode에서 반환할 최대 케이스 수. 기본 5, 상한 10. |
 | depth | string | - | 검색 깊이 필터. "high-level" / "detail" / "tool-level". 상세 설명은 아래 참조. |
-| workspace | string | - | 검색 범위 제한. 지정 시 해당 workspace + 전역(NULL), 미지정 시 key default + 전역(NULL), 둘 다 없으면 전역(NULL)만 반환. |
+| workspace | string | - | 검색 범위 제한. 지정 시 해당 workspace + 전역(NULL), 미지정 시 세션 workspace나 key default + 전역(NULL), 모두 없으면 전역(NULL)만 반환. |
 | allWorkspaces | boolean | - | master 전용 전체 workspace 조회. 일반 API key가 true를 요청하면 권한 오류. |
+| workspaces | string[] | - | 함께 찾을 다른 workspace(최대 10개). 결과는 `fragments`가 아니라 `other_workspaces`에 싣는다. |
+| searchOtherWorkspaces | boolean | - | true면 이 키가 읽을 수 있는 다른 workspace를 모두 찾아 `other_workspaces`에 싣는다. |
 | contextText | string | - | 현재 대화 맥락 텍스트. 관련 파편을 선제적으로 활성화 (ENABLE_SPREADING_ACTIVATION=true 시). |
 | cursor | string | - | 불투명 페이지네이션 커서. 앞 응답의 `nextCursor`를 넣으면 다음 페이지를 받는다. 커서는 이미 돌려준 파편의 해시 표지와 고정 `anchorTime`을 담으므로, 호출 사이에 검색 후보가 달라져도 앞 페이지 파편이 다시 오지 않는다. 기존 offset 커서도 읽는다. `tokenBudget`은 페이지마다 적용되며, 앞 페이지의 예산에 들지 못한 결과는 다음 페이지로 넘어간다. 응답 최상위의 `totalCount`(끝까지 이어 받을 수 있는 결과 수. 혼자서도 `tokenBudget`을 넘는 파편은 빠진다), `nextCursor`(다음 페이지가 없으면 `null`), `hasMore`가 페이지 상태를 알려 주며 `format: "pack"` 응답에도 실린다. caseMode는 상위 `maxCases`개(최대 10) 사례를 한 번에 돌려주는 방식이라 이 세 필드가 없다. |
 | pageSize | number | - | 기본 20, 최대 50 |
@@ -690,6 +754,10 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 `affect` 필드: 해당 파편에 태그된 정서 상태. 저장 시 지정한 값과 동일하게 반환된다.
 
 `workspace_warning` 필드: master의 `allWorkspaces=true` 조회에서, 적용 대상 workspace(요청의 `workspace`, 없으면 키 기본값)와 다른 workspace에 저장된 fact에만 붙는다. 그 workspace에서 확인한 값이니 지금 작업에 쓰기 전에 다시 확인하라는 표시다. procedure, decision 같은 다른 유형과 전역(NULL) fact에는 붙지 않는다. `stale_warning`과 함께 `fields` 지정과 관계없이 실린다.
+
+`device_warning` 필드: 다른 장비에서 저장한 fact에 붙는다. 클라이언트가 `X-Memento-Device` 헤더로 장비 이름을 보낸 경우에만 비교한다.
+
+응답의 `other_workspaces`: 지금 workspace에서 근거를 충분히 찾지 못했을 때(`_meta.evidence.status`가 `no_evidence`나 `partial`) 같은 키의 다른 workspace에서 찾은 파편을 최대 5건 싣는다. 항목마다 `workspace`가 있고 fact에는 `workspace_warning`이 붙으며, `_meta.hints`에 `found_in_other_workspace`가 나온다. 이 조회는 접근 횟수와 검색 이벤트를 남기지 않는다. `workspaces`나 `searchOtherWorkspaces`를 주면 근거 상태와 관계없이 찾는다. `MEMENTO_RECALL_OTHER_WORKSPACES=off`면 자동으로 찾지 않는다. `allowed_workspaces`가 있는 키는 그 목록 안에서만 찾는다.
 
 `stitched_context` 필드: `includeContext=true`일 때 전후 시간 맥락과 인과 링크를 하나의 서사 구조로 묶어 반환한다. 조합할 재료가 실제로 있는 상위 3건에만 실리며, 응답 토큰 예산의 40%를 넘으면 전후 각 1건으로 축약된다.
 
@@ -906,7 +974,7 @@ reason code 목록 (최대 3개):
 | slot | string | - | 값이 바뀌는 사실의 자리("주체.속성", 최대 128자, 소문자와 밑줄로 정규화). 같은 키, workspace, agent의 같은 slot에 먼저 저장된 열린 파편을 자동으로 대체하고 응답 `slot_superseded`(대체한 id 목록)로 알린다. 키워드 `slot:<이름>`으로 저장된다. |
 | contextSummary | string | - | 이 기억이 생긴 맥락/배경 요약 (1-2문장). recall 시 함께 반환되어 전후관계를 복원한다. |
 | sessionId | string | - | 현재 세션 ID. 같은 세션 파편을 시간 인접 번들로 묶는 데 사용. |
-| workspace | string | - | 워크스페이스 이름. 미지정 시 키의 default_workspace 적용. |
+| workspace | string | - | 워크스페이스 이름. 미지정 시 세션 workspace, 키의 default_workspace 순으로 적용. |
 | agentId | string | - | 에이전트 ID (에이전트 구분용) |
 | caseId | string | - | 이 파편이 속한 작업/케이스 식별자. 미설정 시 현재 session_id로 자동 설정. |
 | goal | string | - | 에피소드 파편의 목표 (episode 타입 권장) |
@@ -994,7 +1062,7 @@ violations 있는 경우 (soft gate — 저장됨):
 
 `scope=session` 응답은 저장 경로를 `working_memory`로 알린다. `redis`는 Redis 작업 기억, `postgres-fallback`은 Redis가 준비되지 않아 `MEMENTO_WM_PG_FALLBACK=on`(기본)의 PostgreSQL 작업 기억 행으로 저장했다는 뜻이며 `_meta.hints`에 `working_memory_fallback`이 실린다. `none`은 Redis가 준비되지 않았고 대체 경로가 꺼져 있어 저장하지 못했다는 뜻이며 `_meta.hints`에 `working_memory_unavailable`이 실린다. 이 경우 `scope=permanent`로 저장해야 기억이 남는다. 대체 경로 행은 `recall`, 통합, 할당량 집계에 나타나지 않고 `context`와 `reflect`(`sessionId`)가 읽는다. 정책 경고는 `validation_warnings`로 알린다.
 
-파편에는 workspace 해석 출처가 `workspace_source`로 함께 기록된다: `explicit`(요청에 workspace 명시) · `key_default`(API 키의 default_workspace 적용) · `unscoped`(둘 다 없어 미지정).
+파편에는 workspace 해석 출처가 `workspace_source`로 함께 기록된다: `explicit`(요청에 workspace 명시) · `session`(세션 workspace 적용) · `key_default`(API 키의 default_workspace 적용) · `unscoped`(모두 없어 미지정).
 
 같은 본문의 중복 판정 범위는 `MEMENTO_DEDUP_SCOPE`(기본 `workspace`)가 정한다. `workspace`이면 같은 키가 다른 workspace에 같은 본문을 쓸 때 별도 파편으로 저장하고, 같은 workspace나 전역(workspace 없음) 파편에 같은 본문이 있으면 그 id를 돌려준다. `key`이면 키 단위로 판정한다. 기존 파편에 적중한 응답의 `id`는 기존 파편 id이며, 같은 범위(`same_scope`: 같은 workspace 또는 전역 파편) 적중이면 `duplicate_of`에 같은 id를 싣는다.
 
@@ -1057,7 +1125,7 @@ violations 있는 경우 (soft gate — 저장됨):
 | 이름 | 타입 | 필수 | 설명 |
 |------|------|------|------|
 | fragments | object[] | O | 저장할 파편 배열 (최대 200건). 각 항목은 content(string, 필수, 최대 4000자, 초과 시 해당 항목 `-32602` 거부), topic(string, 필수), type(string, 필수), importance(number), keywords(string[]), workspace(string), idempotencyKey(string, 최대 128자), origin(string, remember의 `origin`과 같은 값과 규칙, 허용 밖의 값은 그 항목만 실패), mentionTime, eventTime, eventTimeEnd(string, remember와 같은 규칙. 해석 경고는 그 항목의 `validation_warnings`에 실린다) 포함. |
-| workspace | string | - | 배치 기본 워크스페이스. 개별 파편에 workspace 미지정 시 이 값으로 대체. 미지정 시 키의 default_workspace 적용. |
+| workspace | string | - | 배치 기본 워크스페이스. 개별 파편에 workspace 미지정 시 이 값으로 대체. 미지정 시 세션 workspace, 키의 default_workspace 순으로 적용. |
 | agentId | string | - | 에이전트 ID (에이전트 구분용) |
 | stream | boolean | - | deprecated: 더 이상 SSE progress 이벤트를 보내지 않는다. batch_remember는 표준 단일 JSON 응답으로 반환된다. 이 파라미터는 하위 호환성을 위해 유지되지만 동작에 영향을 주지 않는다. |
 | async | boolean | - | true 시 파이어앤포겟(비동기) 모드 (기본 false). 스키마 유효성·content_hash 중복·할당량 선검증만 동기 수행한 뒤 통과 파편을 Redis 큐에 적재하고 즉시 `{async: true, accepted: N, rejected: [{index, error}], jobId: "..."}` 를 반환한다(`accepted`가 0이면 `jobId`는 null). 본 INSERT는 백그라운드 워커(BatchRememberWorker)가 처리한다. Redis 비활성(REDIS_ENABLED=false) 환경에서는 async=true여도 동기 모드로 폴백한다. |
@@ -1146,7 +1214,7 @@ permanent 계층은 preference 파편, 저장할 때 요청한 importance가 0.8
 | id | string | - | 삭제할 파편 ID |
 | fragment_id, fragmentId | string | - | `id`의 별칭. 둘 다 주면 `id`를 쓴다 |
 | topic | string | - | 이 주제의 파편을 한 번에 200건까지 삭제. force가 없으면 permanent 파편은 남긴다 |
-| workspace | string | - | topic 삭제의 workspace 범위. 미지정 시 키의 default_workspace, 없으면 전역(NULL) 파편만 대상 |
+| workspace | string | - | topic 삭제의 workspace 범위. 미지정 시 세션 workspace, 키의 default_workspace, 없으면 전역(NULL) 파편만 대상 |
 | force | boolean | - | permanent 파편도 강제 삭제 (기본 false) |
 | agentId | string | - | 에이전트 ID |
 | dryRun | boolean | - | true면 지우지 않고 미리 본다. 응답은 아래 dryRun 응답을 본다. |
@@ -1282,7 +1350,7 @@ dryRun 응답은 감사 이벤트를 남기지 않는다.
 | open_questions | string[] | - | 미해결 질문 목록. 항목 1개 = 질문 1건. |
 | narrative_summary | string | - | 세션 전체를 3~5문장의 서사(narrative)로 요약. episode 파편으로 저장되어 세션 간 맥락 연속성에 기여. 생략 시 summary에서 자동 생성. |
 | agentId | string | - | 에이전트 ID |
-| workspace | string | - | 호출자가 넘긴 항목(summary, decisions 등)에 적용할 워크스페이스. 세션 종합 그룹은 원래 workspace를 유지하고, 그룹에 workspace가 없을 때만 이 값을 쓴다. 미지정 시 API 키의 default_workspace, 그것도 없으면 전역(NULL). 멀티 프로젝트 환경에서 세션 요약의 교차 주입 방지에 권장. |
+| workspace | string | - | 호출자가 넘긴 항목(summary, decisions 등)에 적용할 워크스페이스. 세션 종합 그룹은 원래 workspace를 유지하고, 그룹에 workspace가 없을 때만 이 값을 쓴다. 미지정 시 세션 workspace, 키의 default_workspace, 그것도 없으면 전역(NULL). 멀티 프로젝트 환경에서 세션 요약의 교차 주입 방지에 권장. |
 | task_effectiveness | object | - | 세션 작업 결과와 도구 사용 효과성 평가. outcome, evaluator, evidence, unmet_requirements, overall_success, tool_highlights, tool_pain_points로 구성된다. 아래 표 참조. |
 | idempotencyKey | string | - | 재시도 안전 식별자 (최대 128자). 같은 key_id 범위에서 같은 값으로 반복 호출하면 첫 호출이 만든 파편 목록을 그대로 반환한다 |
 
@@ -1354,7 +1422,7 @@ Anchor + Core + Learning + Working Memory와 session_reflect를 분리 로드한
 | sessionId | string | - | 세션 ID (Working Memory 로드용) |
 | agentId | string | - | 에이전트 ID |
 | includePeerAgents | boolean | - | master 전용. true이면 key/workspace 경계 안의 모든 agent 기억을 포함한다. 일반 API 키는 권한 오류. 기본 false. |
-| workspace | string | - | 워크스페이스 필터. 지정 시 해당 workspace + 전역(NULL), 미지정 시 key default + 전역(NULL), 둘 다 없으면 전역(NULL)만 반환. |
+| workspace | string | - | 워크스페이스 필터. 지정 시 해당 workspace + 전역(NULL), 미지정 시 세션 workspace나 key default + 전역(NULL), 모두 없으면 전역(NULL)만 반환. |
 | allWorkspaces | boolean | - | master 전용 전체 workspace context 조회. anchor/core/learning/working memory에 동일 적용. |
 | structured | boolean | - | true 시 계층적 트리 구조 반환, false/미지정 시 기존 flat list (기본값: false) |
 | view | string | - | `index`는 파편마다 첫 문장 60자만 담은 목록으로 고르고 주입한다(`index: true` 표시). 토큰 예산도 목록 줄 길이로 세므로 같은 tokenBudget에 더 많은 파편이 들어간다. 필요한 파편은 id로 recall해 본문을 연다. 목록으로만 본 파편은 이미 본 파편(excludeSeen)으로 표시하지 않는다. 기본 `full` |

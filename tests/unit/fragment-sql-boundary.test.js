@@ -33,11 +33,23 @@ const ALLOWED = {
   "admin/admin-memory.js": 11, // 모순 결정은 링크·결정과 파편 만료를 한 트랜잭션에서 잠그고, replay·과거 시점 투영은 관리 범위로 읽는다
   "admin/fragment-list.js": 3, // 목록, 총계 전용, 정확한 목록의 하위 집계가 같은 관리 범위 술어를 적용한다
   "admin/admin-routes.js": 1,
-  "admin/WorkspaceAliasStore.js": 5, // 운영자 workspace 병합 도구: 별칭 후보 집계, 병합 대상 행 잠금과 중복 판정(EXISTS), 중복 닫기, 이름 바꾸기를 한 트랜잭션에서 한다. 한 키 범위의 일회성 정리라 데이터 계층 객체에 두지 않는다
+  "admin/WorkspaceAliasStore.js": 1, // 별칭 후보를 찾는 키별 workspace 집계
+  "admin/fragment-filters.js": 1, // 관리 목록과 작업 선택이 함께 쓰는 조건 조각. 세션의 workspace가 하나뿐인지 보는 부분 질의다
+  "admin/fragment-target.js": 1, // 관리 API의 수정, 삭제 대상 한 행을 키 조건과 함께 읽는다
+  "admin/workspace-overview.js": 4, // 키별 workspace 표, 이동 추천, 사용량, 주인 없는 키의 집계. 관리 화면 전용이다
+  "admin/jobs/job-plan.js": 2, // 작업 대상 행 잠금과 나뉘는 사례 수 집계를 미리보기 트랜잭션에서 한다
+  "admin/jobs/job-rows.js": 5, // 작업의 행 잠금, 같은 본문 판정, 키와 workspace 일괄 변경과 파생 표 동기화. 항목 기록과 한 트랜잭션이다
+  "admin/jobs/job-batch.js": 2, // 복사와 영구 삭제의 묶음 처리. 항목 기록과 한 트랜잭션이다
+  "admin/jobs/job-finalize.js": 5, // 키 이전 뒤 요약, 사례, 계보, 링크를 맞춘다. 작업 상태와 한 트랜잭션이다
+  "admin/jobs/job-runner.js": 2, // Redis 색인을 맞출 행 조회와 외래 키 검증 전 주인 없는 파편 확인
   "admin/stats-aggregates.js": 1, // /stats의 상위 topic 집계. 콘솔 갱신마다 다시 세지 않게 짧게 재사용하는 집계 모듈에 둔다
   "admin/FragmentHealth.js": 1, // /stats와 /memory/anomalies의 파편 상태 개수를 관리 범위로 한 문장에서 센다
-  "admin/ReviewStore.js": 7, // 검토 대기 목록, 잠금 순서용 결정 대상 사전 조회, 결정 대상 행 잠금과 승인, 거절 상태 변경, 자동 거절의 잠금과 갱신. 결정 기록 표와 같은 트랜잭션에 쓰므로 데이터 계층 객체를 거치지 않는다
+  "admin/ReviewStore.js": 8, // 검토 대기 목록, 일괄 결정 대상의 검토 사유 조회, 잠금 순서용 결정 대상 사전 조회, 결정 대상 행 잠금과 승인, 거절 상태 변경, 자동 거절의 잠금과 갱신. 결정 기록 표와 같은 트랜잭션에 쓰므로 데이터 계층 객체를 거치지 않는다
   "admin/ScopeFilter.js": 1, // fragment_links 범위 술어가 양 끝 파편의 workspace를 보는 EXISTS 부분 질의다. 관리 SQL의 술어 조각이며 질의를 실행하지 않는다
+  "keys/workspace-alias.js": 1, // 별칭을 적용하기 전에 원래 이름의 유효 파편이 남아 있는지 본다
+  "memory/TrashSql.js": 1, // 휴지통 파편 되살리기. 휴지통 기록 삭제와 valid_to 복원을 한 문장으로 한다
+  "memory/read/DeviceBoundary.js": 1, // recall 결과 파편의 저장 장비를 한 번에 읽는다
+  "memory/write/Revision.js": 1, // 수정 직전에 잠근 파편의 판 번호를 읽는다
   "cli/inspect.js": 1,
   "cli/stats.js": 5,
   "memory/FragmentIndex.js": 1,
@@ -68,7 +80,7 @@ const ALLOWED = {
   "memory/embedding/SegmentEmbeddingWorker.js": 3, // 구간 생성 대상 한 건 조회, 저장 트랜잭션의 부모 행 잠금과 content_hash 재확인(FOR KEY SHARE, 낡은 작업이 쓰지 못하게), 최근 생성분 중 구간이 없는 파편 복구 스캔
   "memory/embedding/SyntheticQueryWorker.js": 4, // 생성 결과 INSERT도 원문 content_hash를 같은 문장에서 대조해 오래된 파생 자료 저장을 막는다
   "memory/link/ContradictionDetector.js": 12,
-  "memory/write/Lineage.js": 3, // 파생 파편 근거 상태 표시(계보 부분 질의를 건 갱신), 원본 삭제 여부 확인, 같은 키 원본 후보 조회. 계보 표와 한 문장으로 묶어야 해서 데이터 계층 객체를 거치지 않는다
+  "memory/write/Lineage.js": 4, // 수정 미리보기의 영향받는 파생 파편 수, 파생 파편 근거 상태 표시(계보 부분 질의를 건 갱신), 원본 삭제 여부 확인, 같은 키 원본 후보 조회. 계보 표와 한 문장으로 묶어야 해서 데이터 계층 객체를 거치지 않는다
   "memory/write/Slot.js": 1, // 같은 범위의 같은 slot 이전 값 조회. 새 파편 행과 같은 키, workspace, agent를 자기 조인으로 비교한다
   "memory/link/GraphLinker.js": 6,
   "memory/link/LinkStore.js": 3,

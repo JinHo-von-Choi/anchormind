@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import assert           from "node:assert/strict";
 
 import { NOT_WM_ROW, WM_FALLBACK_SOURCE, notWorkingMemoryRow, liveOrClosedCondition } from "../../lib/memory/WorkingMemorySql.js";
+import { notInTrashSql } from "../../lib/memory/TrashSql.js";
 
 describe("WorkingMemorySql", () => {
   it("별칭이 없으면 열 이름만, 있으면 별칭을 붙인 조건을 만든다", () => {
@@ -21,8 +22,8 @@ describe("WorkingMemorySql", () => {
     assert.equal(liveOrClosedCondition(false, "f"), "f.valid_to IS NULL");
   });
 
-  it("닫힌 파편을 포함하면 작업 기억 행만 뺀다", () => {
-    assert.equal(liveOrClosedCondition(true), NOT_WM_ROW);
-    assert.equal(liveOrClosedCondition(true, "f"), notWorkingMemoryRow("f"));
+  it("닫힌 파편을 포함하면 작업 기억 행과 휴지통 파편을 뺀다", () => {
+    assert.equal(liveOrClosedCondition(true), `${NOT_WM_ROW} AND ${notInTrashSql()}`);
+    assert.equal(liveOrClosedCondition(true, "f"), `${notWorkingMemoryRow("f")} AND ${notInTrashSql("f")}`);
   });
 });

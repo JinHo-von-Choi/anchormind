@@ -32,15 +32,20 @@ const LIB  = path.resolve(HERE, "..", "..", "lib");
  */
 const ALLOWED = {
   /** 고정 위치 파라미터로 격리를 박은 질의와 격리가 아닌 회계·멤버십 질의 */
-  "admin/ApiKeyStore.js": 3, // 키 삭제 전 그 키의 파편, 재공고화 이력 수를 세는 회계 질의 2곳, 그룹 멤버 행 삭제
+  "admin/ApiKeyStore.js": 4, // 키 삭제 전 그 키의 파편, 휴지통, 재공고화 이력 수를 세는 회계 질의 3곳, 그룹 멤버 행 삭제
+  "admin/jobs/job-finalize.js": 11, // 관리자가 고른 두 키 사이에서 별칭, 보존 정책, 요약, 사례를 옮기고 되돌리는 질의. 요청 키의 기억 격리 조건이 아니다
+  "admin/jobs/job-plan.js": 3, // 보존 정책 행과 파편의 같은 키 비교, 같은 사례의 같은 키 비교, 재통합 이력 수. 관리자 작업의 미리보기다
+  "admin/jobs/job-rows.js": 1, // 그룹 상한을 확인하려고 키가 속한 그룹을 읽는 멤버십 질의
+  "admin/workspace-overview.js": 1, // 관리 화면이 고른 키의 재통합 이력 수
+  "keys/workspace-alias.js": 1, // 별칭 표의 그 키에 원래 이름의 유효 파편이 남았는지 본다. 마스터 키는 NULL이라 같은 값 비교를 쓴다
   "admin/RetentionPolicyStore.js": 11, // 보존 정책 표(key_retention_policies)를 그 키 한 개로 읽고 고치고 workspace 병합 때 옮기는 관리 질의, 범위 설정 화면과 미리보기가 그 키의 파편 수를 세는 집계. 기억 격리 조건이 아니다
   "memory/consolidate/RetentionGuard.js": 2, // 보존 정책 표에서 파편 행(또는 요청 키)과 같은 키의 manual 행을 찾는다. 요청 키를 바인딩하는 기억 격리 조건이 아니다
-  "admin/WorkspaceAliasStore.js": 5, // 별칭 표를 그 키로 읽고 고치는 질의 3곳, 별칭 후보 집계와 병합 대상을 한 키로 고르는 운영 도구 질의 2곳
+  "admin/WorkspaceAliasStore.js": 4, // 별칭 표를 그 키로 읽고 고치는 질의 3곳, 별칭 후보를 한 키로 세는 질의
   "keys/policy.js": 1, // workspace 별칭 표를 그 키로 읽는 정책 조회. 기억 격리 조건이 아니다
   "admin/ApiKeyLifecycleStore.js": 2,
   "admin/ToolCallUsage.js": 1, // 키별 사용량 회계(api_key_usage)를 그 키 한 개로 읽는다. 기억 격리 조건이 아니다 // 회전과 폐기가 api_key_secrets 행을 그 키로 고르는 갱신 2곳(기억 격리 조건이 아님)
   "admin/admin-keys.js": 1,
-  "admin/group-access.js": 5, // 그룹 멤버 행을 요청 키(m1.key_id)와 대상 멤버(key_id)로 고르는 멤버십 질의, 키별 공유 읽기 감사(그 키 소유 파편을 읽은 다른 키). 파편 격리 조건이 아니다
+  "admin/group-access.js": 6, // 최근에 이 키의 기억을 읽은 키를 세는 집계, 그룹 멤버 행을 요청 키(m1.key_id)와 대상 멤버(key_id)로 고르는 멤버십 질의, 키별 공유 읽기 감사(그 키 소유 파편을 읽은 다른 키). 파편 격리 조건이 아니다
   "memory/CaseEventStore.js": 2,
   "memory/consolidate/MemoryConsolidator.js": 3,
   "memory/consolidate/DigestBuilder.js": 1, // 묶음 요약 생성이 GROUP BY로 고른 묶음의 키 값을 고정 위치($1)로 다시 고른다. 접근 격리가 아니라 같은 묶음 재조회다 // linked_to 교체는 잠금 문장과 갱신 문장이 같은 키 조건을 고정 위치로 쓴다

@@ -1,7 +1,9 @@
 import { api }       from "./api.js";
-import { state, onViewCleanup, syncRoute } from "./state.js";
+import { state, navigate, onViewCleanup, syncRoute } from "./state.js";
 import { showToast } from "./ui.js";
 import { renderGalaxyCanvas } from "./galaxy-canvas.js";
+import { button, textInput }  from "./fragment-ui.js";
+import { renderCrossLinks }   from "./cross-links.js";
 
 /** 노드 색상 모드: "type"(기본) | "agent" — 토글 버튼으로 전환 */
 let colorMode       = "type";
@@ -81,8 +83,17 @@ function disposeGraphRenderer() {
 
 /** 그래프 topic 조건과 주소 질의를 서로 옮긴다. */
 export const graphRoute = {
-  fromQuery(query) { state.graphTopic = query.get("topic") ?? ""; },
-  toQuery()        { return { topic: state.graphTopic ?? "" }; }
+  fromQuery(query) {
+    state.graphTopic = query.get("topic") ?? "";
+    state.graphView  = query.get("view") === "links" ? "links" : "graph";
+    state.graphKeyId = query.get("key_id") ?? "";
+    state.graphWorkspace = query.get("workspace") ?? "";
+  },
+  toQuery() {
+    return state.graphView === "links"
+      ? { view: "links", key_id: state.graphKeyId, workspace: state.graphWorkspace }
+      : { topic: state.graphTopic ?? "", workspace: state.graphWorkspace };
+  }
 };
 
 /** 화면에 띄울 수 있는 노드 수 상한과 기본값 */
@@ -92,6 +103,10 @@ const GRAPH_LIMIT_DEFAULT = 200;
 async function renderGraph(container) {
   disposeGraphRenderer();
   document.getElementById("graph-tooltip")?.remove();
+  if (state.graphView === "links") {
+    await renderCrossLinks(container);
+    return;
+  }
   /** 다른 화면으로 옮기면 시뮬레이션, 애니메이션, 툴팁을 멈춘다 */
   onViewCleanup(() => {
     graphRequest?.abort();
@@ -117,6 +132,7 @@ async function renderGraph(container) {
   statsSpan.className = "text-sm text-slate-400 font-mono";
   statsSpan.textContent = "--";
   header.appendChild(statsSpan);
+  header.appendChild(button("Workspace가 다른 링크", () => navigate("graph", { view: "links" }), "btn text-xs"));
 
   wrap.appendChild(header);
 
@@ -222,7 +238,12 @@ async function renderGraph(container) {
     });
   })();
 
+  const workspaceInput = textInput("Workspace", state.graphWorkspace ?? "");
+  workspaceInput.id = "graph-workspace";
+  for (const input of [topicInput, workspaceInput]) input.addEventListener("keydown", (e) => { if (e.key === "Enter") loadGraph(); });
+
   controls.appendChild(topicInput);
+  controls.appendChild(workspaceInput);
   controls.appendChild(groupSelect);
   controls.appendChild(keySelect);
   controls.appendChild(limitLabel);
@@ -323,11 +344,14 @@ async function loadGraph() {
   const limit   = document.getElementById("graph-limit")?.value   || String(GRAPH_LIMIT_DEFAULT);
   const keyId   = document.getElementById("graph-key-id")?.value  || "";
   const groupId = document.getElementById("graph-group-id")?.value || "";
+  const workspace = document.getElementById("graph-workspace")?.value.trim() || "";
   state.graphTopic = topic;
+  state.graphWorkspace = workspace;
   syncRoute();
 
   const params = new URLSearchParams({ limit });
   if (topic)   params.set("topic",    topic);
+  if (workspace) params.set("workspace", workspace);
   if (keyId)   params.set("key_id",   keyId);
   else if (groupId) params.set("group_id", groupId);
 

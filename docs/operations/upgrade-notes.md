@@ -34,6 +34,7 @@
 | 관리자 계정에 workspace 바인딩이 있다 (migration-074) | [아래 6번](#6-관리자-workspace-바인딩-migration-074) |
 | 옛 SSE를 `?accessKey=` 쿼리 키로 붙는 클라이언트가 있거나, OAuth 클라이언트가 등록되지 않은 `redirect_uri`로 오류 응답을 받는다 | [아래 7번](#7-기본값이-거부로-바뀐-스위치) |
 | slot 목록 도구와 모순 목록 색인이 들어간 업데이트 (migration-090 ~ 093) | [아래 8번](#8-slot-목록과-모순-목록-색인-migration-090--093) |
+| 세션 workspace와 관리 작업이 들어간 업데이트 (migration-094 ~ 098) | [아래 9번](#9-세션-workspace와-관리-작업-migration-094--098) |
 
 ## 1. 앵커 권한, 관리자 계정, 본문 어휘 검색 (migration-053 ~ 060)
 
@@ -245,3 +246,12 @@ migration-092는 `fragments`에, migration-093은 `fragment_links`에 부분 색
 행이 적은 설치는 공통 절차대로 `npm run migrate`만 실행하면 된다.
 
 이 버전부터 피드백 도구 이름은 서버 접두어(`anchormind_mcp_`, `anchormind.` 등)를 떼고 저장한다. 이미 저장된 이름은 `node scripts/normalize-feedback-tool-names.js`로 바뀔 건수를 확인한 뒤 `--execute`로 고친다.
+
+## 9. 세션 workspace와 관리 작업 (migration-094 ~ 098)
+
+공통 절차대로 올린다. 올리기 전에 다음을 확인한다.
+
+- `MEMENTO_API_KEY_DELETE_GUARD=false`로 파편이 남은 키를 지우던 설치는 먼저 `key transfer`나 `key purge`로 기억을 옮기거나 비워야 한다. 환경 파일에 남은 설정은 지운다.
+- 런타임 역할을 나눠 쓰는 설치는 마이그레이션 뒤 `admin_jobs`, `admin_job_items`, `fragment_trash`의 SELECT, INSERT, UPDATE, DELETE 권한을 런타임 역할에 준다([row-level-security.md](row-level-security.md)).
+- migration-094 ~ 098은 `fragments`와 `fragment_links`의 잠금을 3초까지만 기다린다. 잠금을 얻지 못해 실패하면 `npm run migrate`를 다시 실행한다.
+- 이미 지운 키를 가리키는 파편이 있으면 외래 키를 `NOT VALID`로 둔다. 새 저장과 키 삭제는 이 상태에서도 검사한다.

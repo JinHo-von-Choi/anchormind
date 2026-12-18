@@ -25,8 +25,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const BASE = "/v1/internal/model/nothing";
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
-/** 키 라우트는 admin-keys.js와 admin-key-policies.js(보존 정책, workspace 별칭) 두 라우트 표에 있다. */
-const ROUTES_SRC = read("lib/admin/admin-keys.js") + read("lib/admin/admin-key-policies.js");
+/** 키 라우트는 admin-keys.js, admin-key-policies.js(보존 정책, workspace 별칭), admin-jobs.js(기억 현황) 라우트 표에 있다. */
+const ROUTES_SRC = read("lib/admin/admin-keys.js") + read("lib/admin/admin-key-policies.js") + read("lib/admin/admin-jobs.js");
 const ROUTE_LINE = /\{\s*method:\s*"([A-Z]+)",\s*match:\s*(exact|regex)\((?:new RegExp\()?`([^`]+)`\)?\),\s*handler:\s*(\w+)\s*\}/g;
 
 /** 라우트 표에서 /keys 아래 항목을 읽어 판정 함수와 `:id` 표기 경로를 만든다. */

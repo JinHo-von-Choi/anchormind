@@ -74,7 +74,7 @@ const EDGES = Object.freeze({
   /** ReflectProcessor의 remember는 MemoryManager가 생성자에서 묶어 넘긴 MemoryManager.remember다. */
   [`${RP}::_buildEpisodes`]                : [[/^this\.remember$/, `${MM}::remember`]],
   "lib/memory/processors/AutoReflect.js::_reflectWithGemini": [[/^mgr\.reflect$/, `${MM}::reflect`]],
-  "lib/admin/admin-memory.js::handleFragmentPatch" : [[/^mgr\.amend$/, `${MM}::amend`]],
+  "lib/admin/fragment-edit.js::handleFragmentPatch": [[/^mgr\.amend$/, `${MM}::amend`]],
   "lib/admin/admin-memory.js::handleFragmentCreate": [[/^mgr\.remember$/, `${MM}::remember`]],
   "lib/admin/admin-export.js::handleImport": [[/^runImportRequest$/, "lib/admin/admin-export.js::runImportRequest"]],
   "lib/admin/admin-export.js::handleResumableImport": [[/^runImportRequest$/, "lib/admin/admin-export.js::runImportRequest"]],
@@ -101,7 +101,7 @@ const ENTRY_POINTS = Object.freeze([
   ["admin resumable import",       "lib/admin/admin-export.js::handleResumableImport"],
   ["CLI import",                   "lib/cli/import.js::importCmd"],
   ["CLI remember 로컬 모드",       "lib/cli/remember.js::remember"],
-  ["admin 기억 PATCH",             "lib/admin/admin-memory.js::handleFragmentPatch"],
+  ["admin 기억 PATCH",             "lib/admin/fragment-edit.js::handleFragmentPatch"],
   ["admin 기억 POST",              "lib/admin/admin-memory.js::handleFragmentCreate"],
   ["통합 분할 자식",               `${CGC}::splitLongFragments`]
 ]);

@@ -51,7 +51,7 @@ Every command except `serve` sends server logs to stderr (the CLI sets `MEMENTO_
 
 ### Local-only (remote access not supported)
 
-`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, and `retention` access the DB or process directly and return an error when used with `--remote`.
+`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, and `retention` access the DB or process directly and return an error when used with `--remote`.
 
 ### Remote-capable
 
@@ -89,7 +89,8 @@ Every command except `serve` sends server logs to stderr (the CLI sets `MEMENTO_
 | `audit verify [--from-seq N] [--max-rows N]` | Verify the audit hash chain (exit code 1 when broken) | No |
 | `admin recover [--user NAME] [--confirm]` | Emergency recovery for admin accounts (revoke all sessions, reset TOTP, explicit target) | No |
 | `group <sub>` | Manage key groups, member permissions and group fragment limits (list, create, delete, members, add, set, remove, limit) | No |
-| `workspace <sub>` | Per-key workspace aliases and merges (suggest, aliases, alias, merge) | No |
+| `workspace <sub>` | Per-key workspace aliases, merges and fragment moves (suggest, aliases, alias, merge, move) | No |
+| `key <sub>` | Move the memory of a key to another key or empty it (transfer, purge) | No |
 | `retention <sub>` | Automatic cleanup on/off and no expiry per key or workspace (status, preview, set) | No |
 
 ---
@@ -624,7 +625,38 @@ memento-mcp workspace merge codex-key /home/u/jobs/proj proj --confirm
 memento-mcp workspace alias codex-key /home/u/jobs/proj none   # remove the alias
 ```
 
-`merge` moves one key's fragments under `<from>`, closed rows included, to `<to>`. A fragment whose content already exists under `<to>` stays under `<from>` and is closed. A retention policy on `<from>` (days, no expiry, automatic cleanup) moves to `<to>`. When `<to>` has one too, the two are combined so that keeping wins: cleanup is off if either is off, no expiry is on if either is on, and the longer number of days is kept. The preview shows the combined result. The audit events are `admin.key.workspace_alias_update` and `admin.key.workspace_merge`.
+`merge` moves one key's fragments under `<from>`, closed rows included, to `<to>`. A fragment whose content is already active under `<to>` stays under `<from>` and is closed; when `<to>` has only a closed copy, the fragment is left as it is. A retention policy on `<from>` (days, no expiry, automatic cleanup) moves to `<to>`. When `<to>` has one too, the two are combined so that keeping wins: cleanup is off if either is off, no expiry is on if either is on, and the longer number of days is kept. The preview shows the combined result. The audit events are `admin.key.workspace_alias_update` and `admin.key.workspace_merge`.
+
+`move` moves only the fragments that match to another workspace. `--from-global` selects global fragments.
+
+```bash
+memento-mcp workspace move codex-key --from-global --suggest                          # suggest targets from other fragments of the same session
+memento-mcp workspace move codex-key proj --from-global --session <session id>         # preview
+memento-mcp workspace move codex-key proj --from-global --session <session id> --confirm
+memento-mcp workspace move codex-key proj --from /home/u --topic deploy --confirm
+memento-mcp workspace move codex-key proj --from-global --ids ids.txt --confirm       # one id per line
+```
+
+Anchors are left out unless `--include-anchors` is given. A finished job can be rolled back from the jobs and trash screen of the admin console.
+
+### key
+
+Local-only commands that move the memory of a key to another key or empty it. `<key>` takes an id or a name, and without `--confirm` they only show a preview.
+
+```bash
+memento-mcp key transfer old-key new-key --workspace proj                 # one workspace
+memento-mcp key transfer old-key new-key --all --confirm                  # everything
+memento-mcp key transfer old-key new-key --global --to-workspace proj --confirm
+memento-mcp key transfer old-key new-key --all --keep-source --confirm    # copy
+memento-mcp key purge old-key                                             # counts what would go to the trash
+memento-mcp key purge old-key --workspace proj --confirm
+memento-mcp key purge old-key --permanent --confirm                       # permanent; cannot be undone
+```
+
+- After `transfer`, search records, feedback and review decisions stay with the original key.
+- `purge` sends fragments to the trash. They are deleted when the retention period ends and can be restored until then.
+- Emptying a whole key deactivates it so that nothing new is stored. `--keep-active` leaves it active.
+- Anchors are left out unless `--include-anchors` is given. `--json` prints the result as JSON.
 
 ### retention
 

@@ -18,6 +18,8 @@
  * 기록을 하나 더한다. 뒤로 가기와 앞으로 가기는 주소의 화면과 질의를 다시 그린다.
  */
 
+import { closeModal } from "./ui.js";
+
 export const state = {
   masterKey:   "",
   userSession: false,
@@ -40,7 +42,10 @@ export const state = {
   keyFilterGroup:  "",
   keyFilterStatus: "",
 
-  memoryFilter: { q: "", topic: "", type: "", key_id: "", group_id: "" },
+  memoryFilter: {
+    q: "", topic: "", type: "", key_id: "", group_id: "", workspace_mode: "", workspace: "", status: "",
+    session_id: "", client: "", created_from: "", created_to: ""
+  },
   memoryPage:   1,
   memoryPages:  1,
   memoryTotal:   null,
@@ -60,13 +65,16 @@ export const state = {
   logFiles:  [],
   logStats:  null,
 
-  auditFilter:     { action: "", actor: "", target_type: "", target_id: "", outcome: "", from: "", to: "" },
+  auditFilter:     { action: "", actor: "", target_type: "", target_id: "", workspace: "", outcome: "", from: "", to: "" },
   auditEvents:     [],
   auditNextBefore: null,
   auditVerify:     null,
 
   reviewKeyId:     "",
-  conflictStatus:  "open"
+  reviewWorkspace: { workspace_mode: "", workspace: "" },
+  conflictStatus:  "open",
+  conflictKeyId:   "",
+  conflictWorkspace: { workspace_mode: "", workspace: "" }
 };
 
 /** 뷰 이름 → { renderer, route } 레지스트리 */
@@ -327,6 +335,7 @@ export function startRouter() {
 function onPopState() {
   if (!document.getElementById("app")?.classList.contains("visible")) return;
   if (!applyHash(location.hash)) return;
+  closeModal();
   if (sidebarRenderer) sidebarRenderer();
   renderView();
 }

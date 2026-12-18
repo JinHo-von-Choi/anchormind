@@ -51,7 +51,7 @@ CREATE ROLE memento_runtime LOGIN PASSWORD '<강한 암호>' NOBYPASSRLS;
 GRANT USAGE ON SCHEMA agent_memory TO memento_runtime;
 ```
 
-사용하는 요청과 작업 경로에 맞춰 필요한 테이블·시퀀스·함수 권한을 부여한다. 스테이징에서 서버의 `POSTGRES_USER`를 이 계정으로 바꾸어 검증한다. 마이그레이션은 소유자 계정으로 실행한다.
+사용하는 요청과 작업 경로에 맞춰 필요한 테이블·시퀀스·함수 권한을 부여한다. 관리 콘솔의 여러 파편 작업과 휴지통은 `admin_jobs`, `admin_job_items`, `fragment_trash`에 SELECT, INSERT, UPDATE, DELETE 권한이 필요하다. 스테이징에서 서버의 `POSTGRES_USER`를 이 계정으로 바꾸어 검증한다. 마이그레이션은 소유자 계정으로 실행한다.
 
 ### 2. 키 범위 전달 확인
 

@@ -168,6 +168,9 @@ export const NON_DATA_IMPORTS = Object.freeze({
   "../logging/AuditStore.js"            : null,
   "../memory/keyScope.js"               : null,
   "../memory/WorkingMemorySql.js"       : ["NOT_WM_ROW", "notWorkingMemoryRow"],
+  "../memory/TrashSql.js"               : ["notInTrashSql"],
+  "../memory/workspaceName.js"          : null,
+  "../memory/write/Revision.js"         : ["revisionSql"],
   "../memory/read/DeterministicRanking.js": null,
   "../memory/schema.js"                 : null,
   "../memory/ModeRegistry.js"           : null,
@@ -193,8 +196,12 @@ export const NON_DATA_IMPORTS = Object.freeze({
   "../../config/memory.js"              : null
 });
 
+/** 관리 모듈 안에서도 기억 경로로 보는 가져오기: MemoryManager와 대상 파편 행을 돌려주는 함수다. */
+const LOCAL_DATA_IMPORTS = Object.freeze({ "./fragment-target.js": ["getManager", "findTargetFragment"] });
+
 /** 가져오기가 기억 경로인지 본다. */
 function isDataImport(spec) {
+  if (LOCAL_DATA_IMPORTS[spec.source]?.includes(spec.imported)) return true;
   if (spec.source.startsWith("./") || spec.source.startsWith("node:")) return false;
   if (!Object.hasOwn(NON_DATA_IMPORTS, spec.source)) return true;
   const only = NON_DATA_IMPORTS[spec.source];

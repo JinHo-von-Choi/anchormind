@@ -59,7 +59,7 @@ describe("describeSwitches 미설정", () => {
   });
 
   it("기본값이 켜짐인 스위치와 꺼짐인 스위치를 구분한다", () => {
-    assert.equal(byName(states, "MEMENTO_API_KEY_DELETE_GUARD").state, "on");
+    assert.equal(byName(states, "MCP_STRICT_ORIGIN").state, "on");
     assert.equal(byName(states, "MEMENTO_WORKSPACE_GATE").state,      "off");
     assert.equal(byName(states, "MEMENTO_ADMIN_AUTH_BACKOFF").state,  "on");
   });
@@ -85,13 +85,13 @@ describe("describeSwitches 유효 값", () => {
   });
 
   it("기본이 켜짐인 스위치를 false로 끄면 꺼짐이고 기본과 다르다", () => {
-    const s = byName(describeSwitches({ MEMENTO_API_KEY_DELETE_GUARD: "false" }), "MEMENTO_API_KEY_DELETE_GUARD");
+    const s = byName(describeSwitches({ MCP_STRICT_ORIGIN: "false" }), "MCP_STRICT_ORIGIN");
     assert.equal(s.state,      "off");
     assert.equal(s.nonDefault, true);
   });
 
   it("기본값과 같은 값을 명시하면 기본과 다르지 않다", () => {
-    const s = byName(describeSwitches({ MEMENTO_API_KEY_DELETE_GUARD: "true" }), "MEMENTO_API_KEY_DELETE_GUARD");
+    const s = byName(describeSwitches({ MCP_STRICT_ORIGIN: "true" }), "MCP_STRICT_ORIGIN");
     assert.equal(s.nonDefault, false);
   });
 
@@ -139,7 +139,7 @@ describe("describeSwitches 잘못된 값", () => {
   });
 
   it("기본이 켜짐인 불리언의 잘못된 값은 켜짐으로 적용된다", () => {
-    const s = byName(describeSwitches({ MEMENTO_API_KEY_DELETE_GUARD: "no" }), "MEMENTO_API_KEY_DELETE_GUARD");
+    const s = byName(describeSwitches({ MCP_STRICT_ORIGIN: "no" }), "MCP_STRICT_ORIGIN");
     assert.equal(s.invalid, true);
     assert.equal(s.state,   "on");
   });
@@ -234,10 +234,10 @@ describe("summarizeSwitches", () => {
   it("기본과 다른 스위치 이름과 잘못된 값의 이름을 담는다", () => {
     const sum = summarizeSwitches({
       MEMENTO_WORKSPACE_GATE:      "true",
-      MEMENTO_API_KEY_DELETE_GUARD: "false",
+      MCP_STRICT_ORIGIN: "false",
       MEMENTO_CORS_MODE:           "bogus"
     });
-    assert.deepEqual([...sum.nonDefault].sort(), ["MEMENTO_API_KEY_DELETE_GUARD", "MEMENTO_WORKSPACE_GATE"]);
+    assert.deepEqual([...sum.nonDefault].sort(), ["MCP_STRICT_ORIGIN", "MEMENTO_WORKSPACE_GATE"]);
     assert.equal(sum.nonDefaultCount, 2);
     assert.deepEqual(sum.invalid, ["MEMENTO_CORS_MODE"]);
   });

@@ -135,6 +135,7 @@ const REVIEWED = new Map([
   ["lib/symbolic/CbrEligibility.js|recordGateBlock|reason",                       "CbrEligibility 판정 사유 상수"],
   ["lib/symbolic/ClaimConflictDetector.js|recordWarning|RULE_ID",                 "모듈 상수"],
   ["lib/symbolic/ClaimConflictDetector.js|recordWarning|severity",                "판정 심각도 상수"],
+  ["lib/workspace-source-metrics.js|inc|source",                                 "arg, session, default, none 네 값"],
   ["lib/outbox/Outbox.js|inc|topicLabel(row.topic)",                              "topicLabel이 처리기가 등록된 topic 또는 other로 닫는다"],
   ["lib/outbox/OutboxWorker.js|inc|label",                                        "label은 topicLabel(event.topic)이고 처리기가 등록된 topic 또는 other다"],
   ["lib/memory/read/LexicalSearch.js|recordLexicalChannelSkipped|reason",          "57014이면 timeout, 그 밖은 error인 두 값"],

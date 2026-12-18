@@ -35,9 +35,13 @@ import { scopeViolations } from "./_admin-checks.js";
  * key_id로 한정되고, 후보 집계를 부르는 /workspace-aliases/suggestions 라우트는 전역 범위이며 병합은 CLI 전용이다.
  * RetentionPolicyStore.js의 파편 질의(범위별 파편 수, 자동 정리 미리보기 수)는 한 키의 key_id로 한정된 집계이고,
  * 부르는 /keys/:id/retention/* 라우트는 전역 범위(key.policy)이며 나머지 호출자는 CLI다.
+ * workspace-overview.js는 키별 workspace 집계다. 부르는 라우트(admin-jobs.js)가 모두 전체 범위 가드를 거치고 나머지
+ * 호출자는 CLI다. fragment-target.js는 수정과 삭제 대상 파편 한 행의 조회와 MemoryManager 지연 로딩이며, 부르는 처리기의
+ * 가드를 _admin-checks의 LOCAL_DATA_IMPORTS로 검사한다. fragment-filters.js는 조건 조각만 만들고 질의하지 않는다. 범위
+ * 술어는 조각을 쓰는 fragment-list.js와 작업 엔진의 질의가 붙인다.
  */
 const EXEMPT = new Set(["ApiKeyStore.js", "ScopeFilter.js", "ReviewStore.js", "group-access.js", "stats-aggregates.js", "WorkspaceAliasStore.js",
-  "RetentionPolicyStore.js"]);
+  "RetentionPolicyStore.js", "workspace-overview.js", "fragment-target.js", "fragment-filters.js"]);
 
 const ADMIN_DIR  = path.join(ROOT, "lib", "admin");
 const adminFiles = readdirSync(ADMIN_DIR).filter((f) => f.endsWith(".js") && !EXEMPT.has(f));
@@ -68,10 +72,10 @@ describe("범위 규칙 검사의 변형 소스 시험", () => {
     assert.ok(out.some((m) => m.includes("범위 술어 없는 기억 표 SQL")), out.join("; "));
   });
 
-  it("이력 처리기에서 전체 범위 가드를 빼면 MemoryManager 동적 가져오기가 잡힌다", () => {
+  it("이력 처리기에서 전체 범위 가드를 빼면 MemoryManager 사용이 잡힌다", () => {
     const from = "async function handleFragmentHistory(req, res, url, fragId) {\n  if (!requireFullScope(req, res)) return true;";
     const out  = scopeViolations(change(from, "async function handleFragmentHistory(req, res, url, fragId) {"));
-    assert.ok(out.some((m) => m.includes("MemoryManager")), out.join("; "));
+    assert.ok(out.some((m) => m.includes("getManager")), out.join("; "));
   });
 
   it("가드 없는 처리기에서 모듈 밖 기억 경로를 새로 부르면 잡힌다", () => {

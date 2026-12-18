@@ -50,11 +50,11 @@ describe("switch-report.mjs", () => {
   });
 
   it("현재 디렉터리의 .env 파일을 읽지 않는다", () => {
-    writeFileSync(path.join(dir, ".env"), "MEMENTO_WORKSPACE_GATE=true\nMEMENTO_API_KEY_DELETE_GUARD=false\n");
+    writeFileSync(path.join(dir, ".env"), "MEMENTO_WORKSPACE_GATE=true\nMCP_STRICT_ORIGIN=false\n");
     const res = run({}, { cwd: dir });
     const gate = res.stdout.split("\n").find((l) => l.startsWith("| MEMENTO_WORKSPACE_GATE |"));
     assert.ok(gate.includes("| false | false | off | 아니오 |"), gate);
-    const guard = res.stdout.split("\n").find((l) => l.startsWith("| MEMENTO_API_KEY_DELETE_GUARD |"));
+    const guard = res.stdout.split("\n").find((l) => l.startsWith("| MCP_STRICT_ORIGIN |"));
     assert.ok(guard.includes("| true | true | on | 아니오 |"), guard);
   });
 

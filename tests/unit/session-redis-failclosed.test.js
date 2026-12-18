@@ -12,6 +12,7 @@ mock.module("../../lib/config.js", {
     SSE_HEARTBEAT_INTERVAL_MS: 60_000,
     SSE_MAX_HEARTBEAT_FAILURES: 3,
     IDLE_REFLECT_HOURS: 24,
+    sessionWorkspacePolicy: () => "warn",
     SUPPORTED_PROTOCOL_VERSIONS: ["2025-11-25"]
   }
 });

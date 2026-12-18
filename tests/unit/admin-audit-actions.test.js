@@ -103,13 +103,19 @@ describe("비GET 관리 라우트의 감사 행위 선언", () => {
 
   it("admin-review 라우트 표의 비GET 항목마다 검토 결정 행위 선언이 있다", () => {
     const routes = keyRoutes("admin-review").filter(r => MUTATING.includes(r.method));
-    assert.equal(routes.length, 2);
+    assert.equal(routes.length, 3);
     for (const r of routes) {
       const found = findAdminAuditAction(r.method, r.sample);
       assert.ok(found, `${r.method} ${r.sample} 선언 없음`);
       assert.equal(found.entry.module, "admin-review", `${r.method} ${r.sample}`);
-      assert.match(found.entry.action, /^review\.(approve|reject)$/);
+      assert.match(found.entry.action, /^review\.(approve|reject|batch)$/);
     }
+  });
+
+  it("admin-jobs 라우트 표의 비GET 항목마다 작업 행위 선언이 있다", () => {
+    const routes = keyRoutes("admin-jobs").filter(r => MUTATING.includes(r.method));
+    assert.ok(routes.length > 0);
+    for (const r of routes) assert.equal(findAdminAuditAction(r.method, r.sample)?.entry.module, "admin-jobs", `${r.method} ${r.sample}`);
   });
 
   it("admin-consolidation 라우트 표의 비GET 항목마다 되돌리기 행위 선언이 있다", () => {
@@ -131,7 +137,7 @@ describe("비GET 관리 라우트의 감사 행위 선언", () => {
 
   it("비GET 라우트를 판정하는 관리 모듈은 모두 위 검사 대상이다", () => {
     const covered = new Set(["admin-keys", "admin-memory", "admin-sessions", "admin-export", "admin-routes", "admin-audit",
-      "admin-users", "admin-user-auth", "admin-review", "admin-key-policies", "admin-consolidation"]);
+      "admin-users", "admin-user-auth", "admin-review", "admin-key-policies", "admin-consolidation", "admin-jobs"]);
     for (const file of readdirSync(ADMIN_DIR).filter(f => f.endsWith(".js") && f !== "admin-audit-actions.js" && f !== "admin-route-table.js")) {
       const name = file.replace(/\.js$/, "");
       const text = source(name);

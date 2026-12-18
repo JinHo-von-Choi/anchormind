@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Added
+
+- 세션 workspace. 호출에 `workspace`가 없으면 세션에 묶인 workspace를 쓰고, 그것도 없으면 키의 `default_workspace`를 쓴다. 세션 값은 `X-Memento-Workspace` 헤더, 클라이언트의 첫 루트 폴더(roots), 세션에서 처음 성공한 호출의 workspace 순으로 정하고 `context(workspace=...)`로 바꾼다. 세션과 다른 workspace를 쓴 호출은 `MEMENTO_SESSION_WORKSPACE`(기본 `warn`)에 따라 경고하거나 거부한다.
+- recall이 근거를 충분히 찾지 못하면 읽을 수 있는 다른 workspace에서 한 번 더 찾아 `other_workspaces`에 workspace 이름과 함께 최대 5건을 싣는다(`MEMENTO_RECALL_OTHER_WORKSPACES`, 기본 `auto`). recall 인자 `workspaces`와 `searchOtherWorkspaces`로 직접 요청할 수도 있다.
+- 저장한 장비 표시. `X-Memento-Device` 헤더나 훅이 보낸 호스트 이름을 파편에 남기고, 다른 장비에서 저장한 fact에는 recall이 `device_warning`을 붙인다.
+- 관리 콘솔의 Workspace 정리 화면과 작업과 휴지통 화면. 조건으로 고른 파편을 다른 workspace나 다른 키로 옮기기, 합치기, 보류, 휴지통, 영구 삭제를 미리보기 뒤에 실행한다. 영구 삭제가 아닌 작업은 되돌릴 수 있다.
+- 관리 콘솔의 파편 편집, 이전 판과 비교, 이전 판으로 되돌리기, 검토 일괄 처리, 감사 기록 상세.
+- CLI `workspace move`, `key transfer`, `key purge`.
+- `MEMENTO_WORKSPACE_REJECT_PATTERNS`, `MEMENTO_TRASH_RETENTION_DAYS`(기본 30), 지표 `memento_workspace_source_total`.
+
+### Changed
+
+- workspace 경로의 구분자, 끝 구분자, 드라이브 문자 표기를 하나로 맞춘다. 이미 저장한 표기가 있으면 그 표기를 쓴다.
+- 홈, 시스템, 임시 폴더를 workspace로 보내면 세션 workspace나 키 기본값을 대신 쓰고 `workspace_not_project` 경고를 싣는다. 둘 다 없으면 보낸 이름을 그대로 쓴다.
+- 자동 링크와 모순 판정은 같은 workspace의 파편이나 전역 파편끼리만 한다.
+- 파편이 남은 API 키는 항상 지울 수 없다(409). migration-094가 `fragments.key_id` 외래 키를 `ON DELETE RESTRICT`로 맞춘다.
+
+### Removed
+
+- `MEMENTO_API_KEY_DELETE_GUARD`. 키를 지우려면 먼저 기억을 옮기거나(`key transfer`) 비운다(`key purge`).
+- `scripts/backfill-reflect-workspace.js`. `workspace move`를 쓴다.
+
+### Fixed
+
+- `workspace merge`가 대상에 닫힌 사본만 있어도 원본을 닫아 양쪽 모두 조회되지 않던 문제.
+- 관리 콘솔에서 `agent_id`가 `default`가 아닌 파편을 고치거나 지우지 못하던 문제.
+
 ## [9.2.0] - 2026-12-12
 
 ### Added

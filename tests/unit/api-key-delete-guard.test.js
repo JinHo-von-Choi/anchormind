@@ -42,23 +42,25 @@ const del = async (id) => {
   return res;
 };
 
-beforeEach(() => { sqls = []; replies = []; released = 0; delete process.env.MEMENTO_API_KEY_DELETE_GUARD; });
+beforeEach(() => { sqls = []; replies = []; released = 0; });
 
 describe("DELETE /keys/:id", () => {
   it("파편이 있는 키는 409와 건수를 돌려주고 지우지 않는다", async () => {
-    replies = [{}, { rows: [{ id: "k1" }] }, { rows: [{ fragments: 2, reconsolidations: 0 }] }, {}];
+    replies = [{}, { rows: [{ id: "k1" }] }, { rows: [{ fragments: 2, trashed: 1, reconsolidations: 0, jobs: 0 }] }, {}];
     const res = await del("k1");
     assert.equal(res.statusCode, 409);
-    assert.deepEqual(JSON.parse(res.body), { error: "key_in_use", fragments: 2, reconsolidations: 0 });
+    assert.deepEqual(JSON.parse(res.body), { error: "key_in_use", fragments: 2, trashed: 1, reconsolidations: 0, jobs: 0 });
     assert.ok(!sqls.some(s => /^DELETE FROM agent_memory\.api_keys/.test(s)), "DELETE가 실행되면 안 된다");
     assert.ok(sqls.includes("ROLLBACK"));
     assert.equal(released, 1);
   });
 
-  it("재공고화 이력만 있어도 409", async () => {
-    replies = [{}, { rows: [{ id: "k1" }] }, { rows: [{ fragments: 0, reconsolidations: 1 }] }, {}];
-    const res = await del("k1");
-    assert.equal(res.statusCode, 409);
+  it("재공고화 이력이나 끝나지 않은 작업만 있어도 409", async () => {
+    for (const left of [{ reconsolidations: 1, jobs: 0 }, { reconsolidations: 0, jobs: 1 }]) {
+      replies = [{}, { rows: [{ id: "k1" }] }, { rows: [{ fragments: 0, trashed: 0, ...left }] }, {}];
+      const res = await del("k1");
+      assert.equal(res.statusCode, 409);
+    }
   });
 
   it("파편 수 확인은 작업 기억 행을 세지 않는다", async () => {
@@ -83,15 +85,5 @@ describe("DELETE /keys/:id", () => {
     replies = [{}, { rows: [] }, {}];
     const res = await del("nope");
     assert.equal(res.statusCode, 404);
-  });
-
-  it("MEMENTO_API_KEY_DELETE_GUARD=false면 확인 없이 지운다", async () => {
-    process.env.MEMENTO_API_KEY_DELETE_GUARD = "false";
-    replies = [{ rowCount: 0 }, { rowCount: 1 }];
-    const res = await del("k1");
-    assert.equal(res.statusCode, 204);
-    assert.equal(sqls.length, 2);
-    assert.match(sqls[0], /^DELETE FROM agent_memory\.fragments/);
-    assert.match(sqls[1], /^DELETE FROM agent_memory\.api_keys/);
   });
 });

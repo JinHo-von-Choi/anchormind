@@ -220,7 +220,6 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     MEMENTO_SESSION_ID_POLICY      : "strict",
     MEMENTO_ADMIN_AUTH_BACKOFF     : "yes",
     MEMENTO_REMEMBER_DUPLICATE_GUARD: "1",
-    MEMENTO_API_KEY_DELETE_GUARD   : "off",
     MEMENTO_TOOL_ARGS_VALIDATION   : "loud"
   };
 
@@ -248,18 +247,16 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     MEMENTO_SESSION_ID_POLICY       : "strict",
     MEMENTO_ADMIN_AUTH_BACKOFF      : "yes",
     MEMENTO_REMEMBER_DUPLICATE_GUARD: "1",
-    MEMENTO_API_KEY_DELETE_GUARD    : "off",
     MEMENTO_TOOL_ARGS_VALIDATION    : "loud"
   };
 
   const probe = (env) => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
     const c  = await import("./lib/config.js");
     const a  = await import("./lib/llm/util/cli-approval.js");
-    const k  = await import("./lib/admin/ApiKeyStore.js");
     const h  = await import("./lib/handlers/sse-handler.js");
     console.log("PROBE " + JSON.stringify({
       approval: a.cliToolApprovalMode(), session: c.sessionIdPolicy(), backoff: c.adminAuthBackoffMode(),
-      dup: c.isRememberDuplicateGuardEnabled(), del: k.isApiKeyDeleteGuardEnabled(),
+      dup: c.isRememberDuplicateGuardEnabled(),
       sse: h.legacySseQueryKeyMode(),
       issues: c.getConfigIssues().map(i => [i.name, i.problem, i.used])
     }));
@@ -280,7 +277,6 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     assert.equal(r.session, "warn");
     assert.equal(r.backoff, "on");
     assert.equal(r.dup, false);
-    assert.equal(r.del, true);
   });
 
   /** [이름, 문서 밖 값, 사용처가 그 값에 적용하는 값, 문서에 있는 값] */
@@ -350,14 +346,13 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
   it("문서에 있는 값과 빈 값은 기록하지 않고 적용 값이 그대로다", () => {
     const r = probe({
       MEMENTO_LLM_CLI_TOOL_APPROVAL: "all", MEMENTO_SESSION_ID_POLICY: "enforce", MEMENTO_ADMIN_AUTH_BACKOFF: "on",
-      MEMENTO_REMEMBER_DUPLICATE_GUARD: "true", MEMENTO_API_KEY_DELETE_GUARD: "false", MEMENTO_TOOL_ARGS_VALIDATION: "off"
+      MEMENTO_REMEMBER_DUPLICATE_GUARD: "true", MEMENTO_TOOL_ARGS_VALIDATION: "off"
     });
     assert.deepEqual(r.issues, []);
     assert.equal(r.approval, "all");
     assert.equal(r.session, "enforce");
     assert.equal(r.backoff, "on");
     assert.equal(r.dup, true);
-    assert.equal(r.del, false);
     const blank = probe({ MEMENTO_SESSION_ID_POLICY: "", MEMENTO_ADMIN_AUTH_BACKOFF: "  " });
     assert.deepEqual(blank.issues, []);
   });

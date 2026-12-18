@@ -31,9 +31,9 @@ async function captureCompletion(shellArg) {
 
 describe("completion — L6 shell completion", () => {
   // ── 서브명령 / 플래그 메타데이터 ──────────────────────────────
-  it("COMMANDS 배열에 24개 서브명령이 포함된다", () => {
-    assert.strictEqual(COMMAND_COUNT, 24);
-    assert.strictEqual(COMMANDS.length, 24);
+  it("COMMANDS 배열에 25개 서브명령이 포함된다", () => {
+    assert.strictEqual(COMMAND_COUNT, 25);
+    assert.strictEqual(COMMANDS.length, 25);
     assert.ok(COMMANDS.includes("context"));
   });
 
@@ -41,7 +41,7 @@ describe("completion — L6 shell completion", () => {
     const required = [
       "serve", "migrate", "cleanup", "backfill", "stats", "health", "recall",
       "remember", "inspect", "update", "export", "import", "completion",
-      "session", "benchmark", "anchor-scope", "hook", "init", "audit", "admin", "group", "workspace", "retention",
+      "session", "benchmark", "anchor-scope", "hook", "init", "audit", "admin", "group", "workspace", "key", "retention",
     ];
     for (const cmd of required) {
       assert.ok(COMMANDS.includes(cmd), `COMMANDS에 ${cmd} 누락`);

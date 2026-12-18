@@ -24,6 +24,7 @@ const { getAnchorState }        = await import("../../lib/keys/policy.js");
 const { auditAnchorDecision }   = await import("../../lib/memory/write/anchorAudit.js");
 const { handleMemory }          = await import("../../lib/admin/admin-memory.js");
 const { requireCapability, masterPrincipal } = await import("../../lib/admin/AdminAuthz.js");
+const { getPrimaryPool } = await import("../../lib/tools/db.js");
 const { teardownTestResources } = await import("../_lifecycle.js");
 
 after(async () => { await teardownTestResources(); });
@@ -155,6 +156,13 @@ describe("amend 앵커 지정", () => {
 });
 
 describe("admin 기억 PATCH", () => {
+  /** 처리기가 대상 파편을 먼저 조회한다 */
+  let targetQuery;
+  beforeEach(() => { targetQuery = mock.method(getPrimaryPool(), "query", async () => ({
+    rows: [{ id: EXISTING.id, agent_id: "default", key_id: null, revision: "r1" }]
+  })); });
+  afterEach(() => targetQuery.mock.restore());
+
   function jsonReq(method, body) {
     const req   = Readable.from([Buffer.from(JSON.stringify(body))]);
     req.method  = method;

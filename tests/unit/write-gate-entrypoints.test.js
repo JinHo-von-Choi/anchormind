@@ -83,6 +83,7 @@ const { importRows }             = await import("../../lib/cli/import.js");
 const { rememberLocal }          = await import("../../lib/cli/remember.js");
 const { importProfile, IMPORT_DEFAULTS, buildImportFragment } = await import("../../lib/memory/write/FragmentImporter.js");
 const { loadImportRuntime }      = await import("../../lib/memory/transfer/importRuntime.js");
+const { getPrimaryPool } = await import("../../lib/tools/db.js");
 const { teardownTestResources }  = await import("../_lifecycle.js");
 
 after(async () => { await teardownTestResources(); });
@@ -250,6 +251,13 @@ function jsonReq(method, body) {
 const ADMIN_BASE = "/v1/internal/model/nothing";
 
 describe("admin 기억 PATCH", () => {
+  /** 처리기가 대상 파편을 먼저 조회한다 */
+  let targetQuery;
+  beforeEach(() => { targetQuery = mock.method(getPrimaryPool(), "query", async () => ({
+    rows: [{ id: EXISTING.id, agent_id: "default", key_id: null, revision: "r1" }]
+  })); });
+  afterEach(() => targetQuery.mock.restore());
+
   for (const [label, content, secret, marker] of MASKING_TABLE) {
     it(`${label} 원문을 마스킹해 갱신한다`, async () => {
       const { rememberer, updated } = makeRememberer({ existing: { ...EXISTING } });

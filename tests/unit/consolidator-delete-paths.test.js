@@ -41,7 +41,7 @@ describe("통합과 GC 삭제 경로", () => {
   it("압축 링크는 CHECK 제약이 허용하는 superseded_by 로 제거 대상에서 승계자 방향으로 쓴다", () => {
     const src = read("lib/memory/consolidate/ConsolidatorGC.js");
     assert.doesNotMatch(src, /'supersedes'/);
-    assert.match(src, /VALUES \(\$1, \$2, 'superseded_by', 1\)[\s\S]{0,200}\[old\.id, keeper\.id\]/);
+    assert.match(src, /VALUES \(\$1, \$2, 'superseded_by', 1, 'consolidation'\)[\s\S]{0,200}\[old\.id, keeper\.id\]/);
   });
 
   it("semantic_dedup 병합은 단일 트랜잭션이며 순회 파편이 닫히면 루프를 끝낸다", () => {

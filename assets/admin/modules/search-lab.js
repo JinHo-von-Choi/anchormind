@@ -15,9 +15,7 @@ import { state, beginRender, syncRoute } from "./state.js";
 import { api }                           from "./api.js";
 import { showToast }                     from "./ui.js";
 import { fmt, fmtDate, truncate, loadingHtml } from "./format.js";
-
-/** 입력 칸 스타일. 어두운 테마의 다른 화면 입력과 같다 */
-const INPUT_CLASS = "bg-surface-container border border-outline-variant/30 rounded-sm px-3 py-1.5 text-xs text-on-surface placeholder:text-slate-500 focus:border-primary focus:outline-none";
+import { el, checkbox, setParams, workspaceName, INPUT_CLASS } from "./fragment-ui.js";
 
 /** 검색 이벤트 id와 주소 질의를 서로 옮긴다. */
 export const searchLabRoute = {
@@ -41,7 +39,8 @@ export function splitList(text) {
 /**
  * 키 범위 검색 요청 본문. 비어 있는 항목은 뺀다.
  *
- * @param {{ keyIds: string, keywords: string, text: string, type: string, topic: string, pageSize: string|number }} form
+ * @param {{ keyIds: string, keywords: string, text: string, type: string, topic: string, pageSize: string|number,
+ *           workspace?: string, record?: boolean }} form record가 참이면 실제 검색처럼 검색 이벤트와 접근 기록을 남긴다
  * @returns {Object}
  */
 export function buildSearchBody(form) {
@@ -55,14 +54,9 @@ export function buildSearchBody(form) {
   if (String(form.topic ?? "").trim()) body.topic = form.topic.trim();
   const size = parseInt(form.pageSize, 10);
   if (Number.isInteger(size) && size > 0) body.pageSize = Math.min(size, 50);
+  if (String(form.workspace ?? "").trim()) Object.assign(body, { workspace_mode: "named", workspace: form.workspace.trim() });
+  body.sideEffects = form.record === true ? "all" : "none";
   return body;
-}
-
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
 }
 
 function field(placeholder, id, className = INPUT_CLASS) {
@@ -90,7 +84,7 @@ function fragmentRows(fragments, reasonsOf = () => null) {
     const row = el("div", "text-[11px] border-l border-white/10 pl-2");
     const reasons = reasonsOf(f);
     row.appendChild(el("div", "font-mono text-slate-400",
-      [f.id, f.type, f.topic, f.importance != null ? `중요도 ${Number(f.importance).toFixed(2)}` : null, reasons].filter(Boolean).join(" · ")));
+      [f.id, f.type, f.topic, f.workspace === undefined ? null : workspaceName(f.workspace), f.importance != null ? `중요도 ${Number(f.importance).toFixed(2)}` : null, reasons].filter(Boolean).join(" · ")));
     if (f.content) row.appendChild(el("div", "text-slate-300 whitespace-pre-wrap", truncate(f.content, 300)));
     list.appendChild(row);
   }
@@ -161,7 +155,7 @@ export async function renderSearchLab(container) {
   container.appendChild(grid);
 
   /* 1. 키 범위 검색 */
-  const searchPanel = section("키 범위 검색", "지정한 키의 기억으로 recall합니다. 키를 비우면 전체 범위입니다. 호출마다 감사 기록이 남습니다.");
+  const searchPanel = section("키 범위 검색", "지정한 키의 기억으로 recall합니다. 키를 비우면 전체 범위입니다. workspace를 적으면 그 workspace에서 일하는 에이전트처럼 전역 파편과 함께 찾습니다.");
   const sForm = el("div", "grid grid-cols-2 gap-2");
   const sKeys     = field("키 id (쉼표로 여러 개)", "lab-key-ids");
   const sKeywords = field("키워드 (쉼표)", "lab-keywords");
@@ -169,8 +163,11 @@ export async function renderSearchLab(container) {
   const sTopic    = field("topic", "lab-topic");
   const sType     = field("type", "lab-type");
   const sSize     = field("결과 수 (최대 50)", "lab-page-size");
-  [sKeys, sKeywords, sText, sTopic, sType, sSize].forEach(i => sForm.appendChild(i));
+  const sWorkspace = field("workspace (비우면 전체)", "lab-workspace");
+  [sKeys, sWorkspace, sKeywords, sText, sTopic, sType, sSize].forEach(i => sForm.appendChild(i));
   searchPanel.appendChild(sForm);
+  const sRecord = checkbox("검색 이벤트와 접근 기록 남기기 (파편의 접근 횟수가 올라갑니다)", false);
+  searchPanel.appendChild(sRecord.wrap);
   const sBtn = el("button", "btn btn-primary", "검색");
   searchPanel.appendChild(sBtn);
   const sResult = el("div", "");
@@ -178,7 +175,7 @@ export async function renderSearchLab(container) {
   sBtn.addEventListener("click", async () => {
     const body = buildSearchBody({
       keyIds: sKeys.value, keywords: sKeywords.value, text: sText.value,
-      type: sType.value, topic: sTopic.value, pageSize: sSize.value
+      type: sType.value, topic: sTopic.value, pageSize: sSize.value, workspace: sWorkspace.value, record: sRecord.input.checked
     });
     if (!body.keywords && !body.text && !body.topic) {
       showToast("키워드, 자연어 질의, topic 중 하나는 필요합니다", "warning");
@@ -285,9 +282,11 @@ export async function renderSearchLab(container) {
   aTime.type = "datetime-local";
   aTime.id   = "lab-as-of";
   const aKeys = field("키 id (쉼표, 선택)", "lab-as-of-keys", INPUT_CLASS + " flex-1");
+  const aWorkspace = field("workspace (선택)", "lab-as-of-workspace", INPUT_CLASS + " flex-1");
   const aBtn  = el("button", "btn", "조회");
   aRow.appendChild(aTime);
   aRow.appendChild(aKeys);
+  aRow.appendChild(aWorkspace);
   aRow.appendChild(aBtn);
   asOfPanel.appendChild(aRow);
   const aResult = el("div", "");
@@ -304,7 +303,7 @@ export async function renderSearchLab(container) {
     }
     const params = new URLSearchParams({ as_of: asOf.toISOString() });
     const keys = splitList(aKeys.value);
-    if (keys.length) params.set("key_ids", keys.join(","));
+    setParams(params, { key_ids: keys.join(","), workspace: aWorkspace.value.trim() });
     aBtn.disabled = true;
     aResult.textContent = "";
     aResult.appendChild(loadingHtml());

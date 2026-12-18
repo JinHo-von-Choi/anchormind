@@ -52,7 +52,7 @@ node bin/memento.js stats
 
 ### local-only (원격 접속 불가)
 
-`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `retention` 는 직접 DB / 프로세스에 접근하는 명령이므로 `--remote` 플래그와 함께 사용하면 에러를 반환한다.
+`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, `retention` 는 직접 DB / 프로세스에 접근하는 명령이므로 `--remote` 플래그와 함께 사용하면 에러를 반환한다.
 
 ### 원격 지원
 
@@ -90,7 +90,8 @@ node bin/memento.js stats
 | `audit verify [--from-seq N] [--max-rows N]` | 감사 해시 체인 검증 (끊기면 종료 코드 1) | 아니오 |
 | `admin recover [--user NAME] [--confirm]` | 관리자 계정 비상 복구(전체 세션 폐기, TOTP 초기화, 명시 접속 대상) | 아니오 |
 | `group <sub>` | 키 그룹, 멤버 권한, 그룹 파편 상한 관리(list, create, delete, members, add, set, remove, limit) | 아니오 |
-| `workspace <sub>` | 키별 workspace 별칭과 병합(suggest, aliases, alias, merge) | 아니오 |
+| `workspace <sub>` | 키별 workspace 별칭, 병합, 파편 이동(suggest, aliases, alias, merge, move) | 아니오 |
+| `key <sub>` | 키의 기억을 다른 키로 옮기기와 비우기(transfer, purge) | 아니오 |
 | `retention <sub>` | 키·workspace별 자동 정리 켜고 끄기와 만료 없음(status, preview, set) | 아니오 |
 
 ---
@@ -623,7 +624,38 @@ memento-mcp workspace merge codex-key /home/u/jobs/proj proj --confirm
 memento-mcp workspace alias codex-key /home/u/jobs/proj none   # 별칭 삭제
 ```
 
-`merge`는 키 하나의 `<from>` 파편을 닫힌 행까지 `<to>`로 옮긴다. `<to>`에 같은 본문이 있으면 그 파편은 `<from>`에 남긴 채 닫는다. `<from>`에 보존 정책(보존 일수, 만료 없음, 자동 정리)이 있으면 `<to>`로 옮긴다. `<to>`에도 정책이 있으면 보존 쪽이 이기도록 합친다. 자동 정리는 하나라도 꺼져 있으면 꺼짐, 만료 없음은 하나라도 켜져 있으면 켜짐, 일수는 긴 쪽이다. 미리보기에 합친 결과가 나온다. 감사 이벤트는 `admin.key.workspace_alias_update`와 `admin.key.workspace_merge`다.
+`merge`는 키 하나의 `<from>` 파편을 닫힌 행까지 `<to>`로 옮긴다. `<to>`에 유효한 같은 본문이 있으면 그 파편은 `<from>`에 남긴 채 닫고, `<to>`에 닫힌 같은 본문만 있으면 손대지 않고 그대로 둔다. `<from>`에 보존 정책(보존 일수, 만료 없음, 자동 정리)이 있으면 `<to>`로 옮긴다. `<to>`에도 정책이 있으면 보존 쪽이 이기도록 합친다. 자동 정리는 하나라도 꺼져 있으면 꺼짐, 만료 없음은 하나라도 켜져 있으면 켜짐, 일수는 긴 쪽이다. 미리보기에 합친 결과가 나온다. 감사 이벤트는 `admin.key.workspace_alias_update`와 `admin.key.workspace_merge`다.
+
+`move`는 조건에 맞는 파편만 다른 workspace로 옮긴다. 전역 파편은 `--from-global`로 고른다.
+
+```bash
+memento-mcp workspace move codex-key --from-global --suggest                          # 같은 세션의 다른 파편을 근거로 옮길 곳을 추천한다
+memento-mcp workspace move codex-key proj --from-global --session <세션 id>            # 미리보기
+memento-mcp workspace move codex-key proj --from-global --session <세션 id> --confirm
+memento-mcp workspace move codex-key proj --from /home/u --topic deploy --confirm
+memento-mcp workspace move codex-key proj --from-global --ids ids.txt --confirm       # 한 줄에 id 하나
+```
+
+앵커는 기본으로 빼고 `--include-anchors`로 포함한다. 실행한 작업은 관리 콘솔의 작업과 휴지통 화면에서 되돌릴 수 있다.
+
+### key
+
+키에 저장된 기억을 다른 키로 옮기거나 비우는 로컬 전용 명령이다. `<key>`에는 id나 이름을 쓰고, `--confirm`이 없으면 미리보기만 한다.
+
+```bash
+memento-mcp key transfer old-key new-key --workspace proj                 # 한 workspace만
+memento-mcp key transfer old-key new-key --all --confirm                  # 전부
+memento-mcp key transfer old-key new-key --global --to-workspace proj --confirm
+memento-mcp key transfer old-key new-key --all --keep-source --confirm    # 복사
+memento-mcp key purge old-key                                             # 휴지통으로 보낼 수를 센다
+memento-mcp key purge old-key --workspace proj --confirm
+memento-mcp key purge old-key --permanent --confirm                       # 영구 삭제. 되돌릴 수 없다
+```
+
+- `transfer`를 해도 검색 기록, 피드백, 검토 결정은 원래 키에 남는다.
+- `purge`는 휴지통으로 보낸다. 휴지통의 파편은 보관 기간이 지나면 지워지고, 그 전에는 되돌릴 수 있다.
+- 키 전체를 비우면 새 저장을 막으려고 키를 비활성화한다. `--keep-active`를 쓰면 그대로 둔다.
+- 앵커는 기본으로 빼고 `--include-anchors`로 포함한다. `--json`은 결과를 JSON으로 출력한다.
 
 ### retention
 

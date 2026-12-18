@@ -304,19 +304,6 @@ describe("API 키 삭제", () => {
     const row = await client.query("SELECT 1 FROM agent_memory.fragments WHERE id = $1", [wmId]);
     assert.equal(row.rowCount, 1);
   });
-
-  it("삭제 확인을 끄면 작업 기억 행을 먼저 지우고 키를 지운다", async () => {
-    const key = (await createApiKey({ name: `${TAG}-del-off` })).id;
-    const id  = await writeWmRow({ session: `${TAG}-del-4`, key });
-    process.env.MEMENTO_API_KEY_DELETE_GUARD = "false";
-    try {
-      await deleteApiKey(key);
-    } finally {
-      delete process.env.MEMENTO_API_KEY_DELETE_GUARD;
-    }
-    const row = await client.query("SELECT 1 FROM agent_memory.fragments WHERE id = $1", [id]);
-    assert.equal(row.rowCount, 0);
-  });
 });
 
 describe("세션 ID를 공유하는 다른 키", () => {

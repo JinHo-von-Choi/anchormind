@@ -66,7 +66,6 @@ export const SWITCHES = Object.freeze([
   enumOf("MEMENTO_RESERVED_AGENT_IDS", ["warn", "enforce"], "warn", "인증", "예약 agentId 사용을 경고로 두거나 거부한다"),
   enumOf("MEMENTO_ADMIN_AUTH_BACKOFF", ["on", "off"], "on", "인증", "관리 인증 연속 실패 뒤 응답을 지연한다", { off: ["off"] }),
   enumOf("MEMENTO_ADMIN_USERS", ["on", "off"], "on", "인증", "관리자 계정(비밀번호, TOTP, DB 세션) 로그인과 계정 관리 API를 연다(계정이 없으면 마스터 키만)", { off: ["off"] }),
-  boolOn("MEMENTO_API_KEY_DELETE_GUARD", "인증", "저장 자료가 있는 API 키의 삭제를 막는다"),
   boolOff("MEMENTO_REDIS_SESSION_FAIL_CLOSED", "인증", "Redis 세션 저장 실패 시 메모리 대체 없이 요청을 실패시킨다"),
   enumOf("MEMENTO_SESSION_ID_POLICY", ["warn", "enforce"], "warn", "인증", "세션 ID 수신 규칙 위반을 기록만 하거나 거부한다"),
   enumOf("MEMENTO_OAUTH_REDIRECT_CHECK", ["warn", "enforce"], "enforce", "인증", "OAuth 오류 응답의 리다이렉트 대상 확인을 기록만 하거나 거부한다"),
@@ -82,6 +81,8 @@ export const SWITCHES = Object.freeze([
   /* 입력 검증과 쓰기 경로 */
   enumOf("MEMENTO_TOOL_ARGS_VALIDATION", ["off", "warn", "enforce"], "warn", "쓰기 경로", "tools/call 인자를 inputSchema와 대조하는 방식", { off: ["off"], invalid: "enforce", emptyOnly: true }),
   enumOf("MEMENTO_MISSING_WORKSPACE", ["warn", "reject", "allow"], "warn", "쓰기 경로", "workspace도 키 기본값도 없는 remember, batch_remember, reflect를 경고하거나 거부한다", { off: ["allow"] }),
+  enumOf("MEMENTO_SESSION_WORKSPACE", ["warn", "reject", "off"], "warn", "쓰기 경로", "세션에 묶인 workspace와 다른 workspace를 쓴 호출을 경고하거나 거부하거나, 세션 workspace를 쓰지 않는다", { off: ["off"] }),
+  enumOf("MEMENTO_RECALL_OTHER_WORKSPACES", ["auto", "off"], "auto", "검색", "recall이 근거를 찾지 못하면 읽을 수 있는 다른 workspace에서 한 번 더 찾아 따로 싣는다", { off: ["off"] }),
   boolOff("MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN", "쓰기 경로", "inputSchema에 없는 인자를 위반으로 보지 않는다"),
   boolOn("MEMENTO_REMEMBER_ATOMIC", "쓰기 경로", "remember의 한도 확인과 저장을 한 트랜잭션으로 묶는다"),
   boolOff("MEMENTO_REMEMBER_DUPLICATE_GUARD", "쓰기 경로", "remember 중복 적중 시 기존 파편을 고치지 않고 상태만 알린다"),

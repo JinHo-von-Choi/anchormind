@@ -411,7 +411,7 @@ CREATE UNIQUE INDEX uq_frag_hash_ws_master
 
 새 설치는 `npm run migrate`가 네 색인을 모두 만든다(「둘 다」 상태). 6단계의 `node scripts/ops/finish-dedup-scope.mjs --confirm`을 실행하면 workspace 범위로 판정한다.
 
-전환 뒤에는 같은 키의 전역 파편과 workspace 파편이 같은 본문을 가질 수 있다. 전역 파편의 workspace를 채우는 운영 스크립트는 대상 workspace에 같은 키의 같은 본문이 이미 있으면 `uq_frag_hash_ws_per_key` 위반(23505)을 받는다. `scripts/backfill-reflect-workspace.js`는 그런 파편을 옮기지 않고 미리보기에서 제외 건수를 출력한다.
+전환 뒤에는 같은 키의 전역 파편과 workspace 파편이 같은 본문을 가질 수 있다. 이런 전역 파편을 workspace로 옮길 때는 관리 콘솔의 Workspace 정리 화면이나 `memento workspace move`를 쓴다. 옮길 곳에 같은 본문이 이미 있으면 그 파편을 남기고 원래 파편은 닫는다. 미리보기가 그 건수를 보여 주고, 작업을 되돌리면 닫은 파편도 다시 열린다.
 
 ### 되돌리기
 

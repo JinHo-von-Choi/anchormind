@@ -18,6 +18,35 @@ AnchorMind는 MCP 표준 서버(Streamable HTTP)다. 서버 주소는 `http://lo
 
 공통 설정은 서버 URL `http://localhost:57332/mcp`와 Authorization 헤더의 `Bearer YOUR_ACCESS_KEY`다.
 
+### 프로젝트와 장비 알리기
+
+키 하나를 여러 프로젝트나 여러 장비에서 쓰면 설정에 아래 헤더를 더한다.
+
+| 헤더 | 값 | 효과 |
+|-|-|-|
+| `X-Memento-Workspace` | 프로젝트 이름(git 최상위 폴더 이름) | 에이전트가 workspace를 빠뜨려도 이 프로젝트로 저장하고 찾는다 |
+| `X-Memento-Device` | 장비 이름 | 다른 장비에서 저장한 사실을 찾으면 다시 확인하라는 표시가 붙는다 |
+
+프로젝트마다 설정 파일이 따로 있는 클라이언트(`.mcp.json`, `.cursor/mcp.json`)에서는 프로젝트 설정에 넣는다. 한글 이름은 퍼센트 인코딩으로 적는다.
+
+```json
+{
+  "mcpServers": {
+    "anchormind": {
+      "type": "http",
+      "url": "http://localhost:57332/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_ACCESS_KEY",
+        "X-Memento-Workspace": "my-project",
+        "X-Memento-Device": "laptop"
+      }
+    }
+  }
+}
+```
+
+작업 폴더를 알려 주는(`roots`) 클라이언트는 헤더가 없어도 서버가 폴더를 물어 workspace를 정한다. 정하는 순서는 [API 문서의 세션 workspace](../api-reference.md#세션-workspace)에 있다.
+
 ## OAuth 연동 (Claude.ai Web, ChatGPT)
 
 Claude.ai Web / ChatGPT 연동에는 OAuth를 쓴다. 발급한 API 키(`mmcp_xxx`)를 `client_id`로 입력하면 Dynamic Client Registration(RFC 7591)을 거치지 않고 바로 연결된다. claude.ai, chatgpt.com처럼 신뢰 도메인으로 등록된 redirect URI는 자동 승인된다.

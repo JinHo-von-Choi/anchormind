@@ -103,8 +103,9 @@ describe("결정 요청 검증", () => {
   });
 
   it("목록 질의는 limit 범위, key_id 형식, 이어 보기 표지를 검증한다", () => {
-    assert.deepEqual(parseListQuery(new URLSearchParams("")), { keyId: null, master: false, limit: 50, cursor: null });
-    assert.deepEqual(parseListQuery(new URLSearchParams("key_id=master&limit=10")), { keyId: null, master: true, limit: 10, cursor: null });
+    const parsed = (query) => { const { workspaceQuery: _ws, ...rest } = parseListQuery(new URLSearchParams(query)); return rest; };
+    assert.deepEqual(parsed(""), { keyId: null, master: false, limit: 50, cursor: null });
+    assert.deepEqual(parsed("key_id=master&limit=10"), { keyId: null, master: true, limit: 10, cursor: null });
     assert.equal(parseListQuery(new URLSearchParams("key_id=k-1")).keyId, "k-1");
     for (const [query, field] of [["limit=0", "limit"], ["limit=201", "limit"], ["limit=x", "limit"], ["key_id=a%20b", "key_id"], ["cursor=bad", "cursor"]]) {
       assert.throws(() => parseListQuery(new URLSearchParams(query)), (err) => err.field === field, query);
@@ -335,12 +336,13 @@ describe("라우트", () => {
     return { statusCode: 0, body: null, end(text) { this.body = JSON.parse(text); } };
   }
 
-  it("라우트 표는 목록 GET과 승인, 거절 POST 세 가지다", () => {
-    assert.deepEqual(REVIEW_ROUTES.map(r => r.method), ["GET", "POST", "POST"]);
+  it("라우트 표는 목록 GET과 승인, 거절, 일괄 결정 POST다", () => {
+    assert.deepEqual(REVIEW_ROUTES.map(r => r.method), ["GET", "POST", "POST", "POST"]);
     assert.ok(REVIEW_ROUTES[0].match(`${ADMIN_BASE}/review`));
-    assert.deepEqual([...REVIEW_ROUTES[1].match(`${ADMIN_BASE}/review/f1/approve`)].slice(1), ["f1"]);
-    assert.deepEqual([...REVIEW_ROUTES[2].match(`${ADMIN_BASE}/review/f1/reject`)].slice(1), ["f1"]);
-    assert.equal(REVIEW_ROUTES[1].match(`${ADMIN_BASE}/review/f1/edit`), null);
+    assert.ok(REVIEW_ROUTES[1].match(`${ADMIN_BASE}/review/batch`));
+    assert.deepEqual([...REVIEW_ROUTES[2].match(`${ADMIN_BASE}/review/f1/approve`)].slice(1), ["f1"]);
+    assert.deepEqual([...REVIEW_ROUTES[3].match(`${ADMIN_BASE}/review/f1/reject`)].slice(1), ["f1"]);
+    assert.equal(REVIEW_ROUTES[2].match(`${ADMIN_BASE}/review/f1/edit`), null);
   });
 
   it("잘못된 목록 질의는 DB에 닿기 전에 400과 field로 끝난다", async () => {

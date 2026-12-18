@@ -12,6 +12,7 @@ import { fmt, fmtDate, loadingHtml }     from "./format.js";
 import { renderKeyLifecycleCard, secretOnceDisplay } from "./key-lifecycle.js";
 import { renderKeyAccessCard }       from "./key-access.js";
 import { renderKeyRetentionCard }    from "./key-retention.js";
+import { renderKeyMemoryCard, showKeyInUse } from "./key-memory.js";
 
 export function renderKeyKpiRow(keys) {
   const total    = keys.length;
@@ -51,23 +52,6 @@ export function renderKeyKpiRow(keys) {
   });
 
   return grid;
-}
-
-/**
- * 키 삭제가 거절됐을 때(409 key_in_use) 보여줄 문구를 만든다.
- * 파편 수와 재통합 기록 수가 모두 숫자면 둘을 함께 알리고, 하나라도 없으면 일반 문구를 쓴다.
- *
- * @param {{ fragments?: unknown, reconsolidations?: unknown }|null|undefined} data
- * @returns {string}
- */
-export function keyInUseMessage(data) {
-  const fragments        = data?.fragments;
-  const reconsolidations = data?.reconsolidations;
-  if (!Number.isFinite(fragments) || !Number.isFinite(reconsolidations)) {
-    return "Key has stored data. Deactivate it instead.";
-  }
-  return "Key has " + fragments + " stored fragments and " + reconsolidations
-    + " link reconsolidation records. Deactivate it instead.";
 }
 
 /** default_mode로 지정할 수 있는 preset. 서버가 받는 목록과 같다(requiresMaster preset 제외). */
@@ -706,6 +690,7 @@ export function renderKeyInspector(key, container) {
   panel.appendChild(renderKeyPolicyCard(key, container));
   panel.appendChild(renderKeyLifecycleCard(key, () => renderKeys(container)));
   panel.appendChild(renderKeyAccessCard(key, state.keys));
+  panel.appendChild(renderKeyMemoryCard(key, () => renderKeys(container)));
   panel.appendChild(renderKeyRetentionCard(key));
 
   /* Assigned Groups */
@@ -1173,7 +1158,7 @@ export async function renderKeys(container, { refetch = true } = {}) {
             const res = await api("/keys/" + keyId, { method: "DELETE" });
             closeModal();
             if (res.status === 409) {
-              showToast(keyInUseMessage(res.data), "warning");
+              showKeyInUse(state.keys.find(k => k.id === keyId) ?? { id: keyId, name: keyId, status: "" }, res.data, () => renderKeys(container));
               return;
             }
             if (!res.ok) {

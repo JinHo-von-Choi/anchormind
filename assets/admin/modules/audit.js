@@ -9,10 +9,10 @@
  * 서버 값은 모두 textContent로만 넣는다.
  */
 
-import { state, beginRender, syncRoute } from "./state.js";
+import { state, beginRender, navigate, syncRoute } from "./state.js";
 import { api, downloadToFile }  from "./api.js";
 import { fmtDate, loadingHtml } from "./format.js";
-import { showToast }           from "./ui.js";
+import { showToast, showModal } from "./ui.js";
 
 /** 조회 조건 입력 칸과 서버 질의 매개변수 이름 */
 export const AUDIT_FILTER_FIELDS = Object.freeze([
@@ -20,6 +20,7 @@ export const AUDIT_FILTER_FIELDS = Object.freeze([
   { key: "actor",       label: "ACTOR",       placeholder: "master 또는 키 id" },
   { key: "target_type", label: "TARGET TYPE", placeholder: "api_key, fragment ..." },
   { key: "target_id",   label: "TARGET ID",   placeholder: "" },
+  { key: "workspace",   label: "WORKSPACE",   placeholder: "workspace 이름" },
   { key: "outcome",     label: "OUTCOME",     placeholder: "success, failure, denied" },
   { key: "from",        label: "FROM",        placeholder: "2026-10-01" },
   { key: "to",          label: "TO",          placeholder: "2026-10-04" }
@@ -129,7 +130,49 @@ function renderFilterBar(onApply) {
   return bar;
 }
 
-/** 감사 행 표 */
+/** 감사 행 하나의 전체 내용을 창으로 보여 준다. */
+function showEvent(event) {
+  const body = document.createElement("div");
+  body.className = "space-y-3";
+  const rows = [["SEQ", event.seq], ["시각", fmtDate(event.occurredAt)], ["행위", event.action], ["결과", event.outcome],
+    ["행위자", actorLabel(event)], ["대상", targetLabel(event)], ["workspace", event.workspace ?? "-"]];
+  for (const [label, value] of rows) {
+    const line = document.createElement("div");
+    line.className = "flex justify-between gap-4 text-xs border-b border-white/5 py-1";
+    for (const [text, cls] of [[label, "text-slate-400"], [String(value), "text-on-surface break-all text-right"]]) {
+      const span = document.createElement("span");
+      span.className   = cls;
+      span.textContent = text;
+      line.appendChild(span);
+    }
+    body.appendChild(line);
+  }
+  const detail = document.createElement("pre");
+  detail.className   = "bg-surface-container-highest p-3 text-[11px] text-slate-300 whitespace-pre-wrap break-all";
+  detail.textContent = JSON.stringify(event.detail ?? {}, null, 2);
+  body.appendChild(detail);
+  showModal("감사 기록", body, [], { wide: true, cancelLabel: "닫기" });
+}
+
+/** 이 기록을 남긴 여러 파편 작업의 id. 작업과 상관없는 기록이면 null이다. */
+function jobIdOf(event) {
+  return (event.targetType === "admin_job" ? event.targetId : event.detail?.jobId) || null;
+}
+
+/** 대상 칸. 여러 파편 작업의 기록이면 작업 화면으로 간다. */
+function targetCell(event) {
+  const jobId = jobIdOf(event);
+  if (!jobId) return targetLabel(event);
+  const link = document.createElement("button");
+  link.type        = "button";
+  link.className   = "text-primary hover:underline break-all text-left";
+  link.textContent = `작업 ${jobId.slice(0, 8)}`;
+  link.title       = jobId;
+  link.addEventListener("click", (e) => { e.stopPropagation(); navigate("jobs", { job: jobId }); });
+  return link;
+}
+
+/** 감사 행 표. 행을 누르면 전체 내용이 열린다. */
 function renderTable(events) {
   const panel = document.createElement("div");
   panel.className = "glass-panel rounded-sm overflow-x-auto";
@@ -152,12 +195,16 @@ function renderTable(events) {
   table.appendChild(head);
   for (const event of events) {
     const row = document.createElement("tr");
-    row.className = "border-t border-white/5";
+    row.className = "border-t border-white/5 cursor-pointer hover:bg-white/5";
+    row.tabIndex  = 0;
+    row.addEventListener("click", () => showEvent(event));
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === row) showEvent(event); });
     for (const value of [String(event.seq), fmtDate(event.occurredAt), event.action, event.outcome,
-      actorLabel(event), targetLabel(event), detailSummary(event.detail)]) {
+      actorLabel(event), targetCell(event), detailSummary(event.detail)]) {
       const td = document.createElement("td");
       td.className   = "px-3 py-1.5 align-top text-on-surface";
-      td.textContent = value;
+      if (typeof value === "string") td.textContent = value;
+      else td.appendChild(value);
       row.appendChild(td);
     }
     table.appendChild(row);

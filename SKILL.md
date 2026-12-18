@@ -592,9 +592,11 @@ reflect 규칙:
 - 멀티 프로젝트·멀티 클라이언트를 하나의 API 키로 공유하는 환경에서는 remember/reflect/batch_remember 호출마다 workspace 파라미터를 필수 기입한다.
   예: `workspace: "memento-mcp"`, `workspace: "client-acme"`, `workspace: "personal"`
 - workspace 미기입은 다른 프로젝트의 기억과 섞여 recall/reflect 결과에 혼입되는 원인이 된다. "이 정도는 괜찮겠지"로 생략하지 않는다.
+- 값은 git 최상위 폴더 이름을 쓴다. 홈 폴더나 임시 폴더처럼 프로젝트가 아닌 경로를 보내면 서버가 세션 workspace나 키 기본값을 대신 쓰고 `_meta.warnings`에 `workspace_not_project`를 싣는다. 둘 다 없으면 보낸 이름을 그대로 쓴다.
+- 서버는 세션마다 workspace를 기억한다. `X-Memento-Workspace` 헤더, 클라이언트가 알려 준 작업 폴더(`roots`), 세션의 첫 성공 호출 순으로 정하고, 이후 workspace를 생략한 호출에 쓴다. 프로젝트를 바꿀 때는 `context(workspace=...)`를 호출한다. 세션과 다른 workspace를 쓰면 `workspace_switched` 경고가 나온다.
 - 프로젝트 전용 키(1:1 매핑)라 default_workspace가 이미 지정된 경우에만 미지정 호출이 허용된다. 그 외에는 매 호출 명시가 원칙이다.
 - reflect도 workspace를 받는다. 멀티 프로젝트 환경에서는 reflect에 workspace를 반드시 지정해 세션 요약이 다른 프로젝트 context에 주입되는 것을 방지한다.
-- 전역 기억(모든 workspace에서 조회)으로 저장하려면 workspace를 의도적으로 비우고, 키에도 default_workspace가 없어야 한다. 의도치 않은 미기입과 의도된 전역 저장은 구분해서 판단한다.
+- 전역 기억(모든 workspace에서 조회)으로 저장하려면 `workspace: ""`처럼 빈 문자열을 넣는다. 생략하면 세션 workspace나 키 기본값에 저장된다.
 - 검색 시 workspace를 지정하면 해당 workspace 파편과 workspace=NULL(전역) 파편이 함께 반환된다.
 - `default_workspace`가 없는 공유 키에서 쓰기마다 workspace를 명시했다면 recall/context에도 같은 workspace를 반드시 명시한다. 생략하면 전역(NULL) 범위만 조회되며, 빈 결과의 `_meta.hints[0]`가 workspace를 지정한 재검색을 안내한다.
 - 업그레이드 전 Redis Working Memory 항목처럼 workspace 필드가 없는 데이터는 scoped/global-only context에서 제외된다. master의 `allWorkspaces=true` 조회에서만 범위를 안전하게 넓혀 포함할 수 있다.
@@ -609,8 +611,8 @@ recall(keywords=["auth"], workspace="memento-mcp")
 
 전역 기억 (모든 workspace에서 공유):
 ```
-remember(content="선호하는 코딩 스타일: ...", topic="preference", type="preference")
-// workspace 미지정 + 키에 default_workspace 없음 → workspace=NULL(전역)
+remember(content="선호하는 코딩 스타일: ...", topic="preference", type="preference", workspace="")
+// 빈 문자열 → workspace=NULL(전역)
 ```
 
 ### 키워드 품질 기준
@@ -693,6 +695,8 @@ recall은 연결 파편을 포함한 후보에 최종 점수를 매긴 뒤 token
 - similarity 0.4~0.7: 참고 수준
 - stale_warning: 파편이 오래되었거나 접근 빈도가 낮음. 내용을 재확인하고 필요시 amend나 supersedes로 갱신.
 - workspace_warning: master의 allWorkspaces 조회에서 다른 workspace에 저장된 fact에만 붙는다. 그 workspace에서 확인한 값이므로 지금 작업에 쓰기 전에 다시 확인한다. stale_warning과 함께 `fields` 지정과 관계없이 실린다.
+- device_warning: 다른 장비에서 저장한 fact에 붙는다. 경로, 포트, 설치 상태처럼 장비마다 다른 값은 지금 장비에서 다시 확인한다.
+- other_workspaces: 지금 workspace에서 근거를 충분히 찾지 못했을 때 다른 workspace에서 찾은 파편이다(최대 5건). 절차와 결정은 참고하고, 포트나 경로 같은 fact는 지금 프로젝트에서 다시 확인한다.
 - searchPath: 어떤 검색 경로가 사용되었는지 확인. L1만 사용됐으면 키워드가 정확히 매칭된 것.
 
 ## 에피소드 기억 활용
@@ -894,7 +898,7 @@ RBAC default-deny: 등록되지 않은 도구 이름은 `Unknown tool: <name>`(-
 | contextSummary | string | - | 맥락/배경 요약 (1-2문장) |
 | sessionId | string | - | 현재 세션 ID |
 | agentId | string | - | 에이전트 ID (에이전트 구분용) |
-| workspace | string | - | 워크스페이스 이름. 미지정 시 키의 default_workspace 자동 적용. |
+| workspace | string | - | 워크스페이스 이름. 미지정 시 세션 workspace, 키의 default_workspace 순으로 적용. |
 | caseId | string | - | 이 파편이 속한 케이스 ID. 미지정 시 session_id 사용 |
 | goal | string | - | 에피소드 목표 (episode 타입 권장) |
 | outcome | string | - | 에피소드 결과 |
@@ -924,7 +928,7 @@ RBAC default-deny: 등록되지 않은 도구 이름은 `Unknown tool: <name>`(-
 | fragments | array | O | [{content, topic, type, importance?, keywords?, origin?}] 최대 200건(`origin`은 remember와 같은 값과 규칙). 항목별 content가 4000자를 초과하면 해당 항목만 -32602로 실패 처리되고 나머지 항목은 정상 저장된다. 배열 전체의 content 총 문자수가 상한(기본 200,000자, `BATCH_REMEMBER_MAX_TOTAL_CHARS`)을 초과하면 sync/async 분기 이전에 요청 전체가 거부된다(항목별 4000자 게이트와 별개). |
 | async | boolean | - | true 시 비동기 모드. 선검증 후 Redis 큐 적재, `{async, accepted, jobId}` 즉시 반환. 워커가 ack·재시도(최대 3회)·dead-letter·기동 복구로 at-least-once 처리. 기본 false(동기). Redis 비활성 시 동기 폴백. |
 | stream | boolean | - | deprecated. 더 이상 SSE progress 이벤트를 보내지 않는다. 무시됨. |
-| workspace | string | - | 배치 기본 워크스페이스. 개별 파편에 workspace 미지정 시 이 값으로 대체. 미지정 시 키의 default_workspace 적용. |
+| workspace | string | - | 배치 기본 워크스페이스. 개별 파편에 workspace 미지정 시 이 값으로 대체. 미지정 시 세션 workspace, 키의 default_workspace 순으로 적용. |
 | agentId | string | - | 에이전트 ID |
 
 async 사용 지침: 대량(수십~200건) 일괄 저장에서 호출자 대기를 피하려면 `async: true`. 즉시 반환되는 것은 `accepted` 수와 `jobId`이며, per-fragment id는 반환되지 않고 파편은 워커 처리 후에 recall 가능(eventual)하다. `batch_status(jobId)`로 처리 상태를 확인할 수 있다. 재시도 안전이 필요하면 각 항목에 `idempotencyKey`를 넣는다. 소수 저장이나 직후 해당 파편을 곧바로 참조해야 하는 경우는 기본 동기 모드(async 생략)를 쓴다.
@@ -961,8 +965,10 @@ async 사용 지침: 대량(수십~200건) 일괄 저장에서 호출자 대기�
 | includeContext | boolean | - | context_summary + 인접 파편 포함 |
 | includeKeywords | boolean | - | 응답에 keywords 배열 포함 |
 | agentId | string | - | 에이전트 ID |
-| workspace | string | - | 지정 workspace + 전역(NULL). 미지정 시 key default를 적용하고, 둘 다 없으면 전역(NULL)만 반환. |
+| workspace | string | - | 지정 workspace + 전역(NULL). 미지정 시 세션 workspace, key default 순으로 쓰고, 모두 없으면 전역(NULL)만 반환. |
 | allWorkspaces | boolean | - | master 전용 전체 workspace 조회. 일반 API key는 권한 오류. |
+| workspaces | string[] | - | 함께 찾을 다른 workspace(최대 10개). 결과는 `other_workspaces`에 따로 싣는다. |
+| searchOtherWorkspaces | boolean | - | true면 읽을 수 있는 다른 workspace를 모두 찾고, false면 자동으로도 찾지 않는다. |
 | contextText | string | - | 현재 대화 맥락 텍스트. 관련 파편을 선제적으로 활성화한다 (ENABLE_SPREADING_ACTIVATION=true 시 동작). |
 | caseId | string | - | 케이스 ID 필터. 해당 케이스에 속한 파편만 반환. |
 | resolutionStatus | string | - | 해결 상태 필터 (open / resolved / abandoned) |
@@ -986,7 +992,7 @@ async 사용 지침: 대량(수십~200건) 일괄 저장에서 호출자 대기�
 |------|------|------|------|
 | id | string | - | 삭제할 파편 ID |
 | topic | string | - | 이 주제의 파편을 한 번에 200건까지 삭제. force가 없으면 permanent는 남긴다 |
-| workspace | string | - | topic 삭제의 workspace 범위. 미지정 시 키의 default_workspace, 없으면 전역 파편만 |
+| workspace | string | - | topic 삭제의 workspace 범위. 미지정 시 세션 workspace, 키의 default_workspace, 없으면 전역 파편만 |
 | force | boolean | - | permanent 계층 파편도 지운다. 기본 false. |
 | agentId | string | - | 에이전트 ID |
 | dryRun | boolean | - | true면 지우지 않고 미리 본다. id면 그 파편 정보와 연결 링크 수, topic이면 지울 파편 수와 id, 보호되는 파편 수, 연결 링크 수, 삭제 연쇄 예상 건수 |
@@ -1080,7 +1086,7 @@ fromId 또는 toId가 타 테넌트 소유 파편인 경우 `"Fragment not found
 | lessons_applied | object[] | - | 이번 세션에 적용한 교훈과 결과. 항목은 `{id, outcome}`이고 outcome은 `helped`, `failed`, `not_applicable`이다. 최대 20개. 호출 키의 열린 교훈만 받고 같은 세션의 같은 교훈은 한 번만 센다(다시 보내면 마지막 결과로 바뀐다). 응답 `breakdown.lessons_applied`, `lessons_applied_ignored`로 건수를 알린다. 서로 다른 세션에서 실패가 성공보다 많아진 교훈은 `contested`가 되어 context에서 빠지고, recall에는 `lesson_outcome`(`helped`, `failed`, `not_applicable`, `n`, `reliability`, `state`)과 함께 나온다. |
 | narrative_summary | string | - | 3~5문장 서사 요약. episode 파편으로 저장되어 세션 연속성에 기여. |
 | task_effectiveness | object | - | {outcome, evaluator, evidence, unmet_requirements[], overall_success, tool_highlights[], tool_pain_points[]} |
-| workspace | string | - | 호출자가 넘긴 항목에 적용할 워크스페이스. 세션 종합 그룹은 원래 workspace를 유지한다. 미지정 시 키의 default_workspace, 그것도 없으면 전역(NULL). |
+| workspace | string | - | 호출자가 넘긴 항목에 적용할 워크스페이스. 세션 종합 그룹은 원래 workspace를 유지한다. 미지정 시 세션 workspace, 키의 default_workspace, 그것도 없으면 전역(NULL). |
 | agentId | string | - | 에이전트 ID |
 
 summary 또는 sessionId 중 하나 이상 필수.
@@ -1110,7 +1116,7 @@ task_effectiveness 세부 필드:
 | view | string | - | index는 파편마다 첫 문장 60자 목록으로 주입해 같은 예산에 더 많이 담는다. 본문은 id로 recall해서 연다. 기본 full. |
 | includeKeyName | boolean | X | true 시 fragments 각 항목에 key_id·key_name(액세스 키 라벨) 포함. structured=true 트리 응답에는 적용되지 않음. 기본 false |
 | agentId | string | - | 에이전트 ID |
-| workspace | string | - | 지정 workspace + 전역(NULL). 미지정 시 key default를 적용하고, 둘 다 없으면 전역(NULL)만 포함. |
+| workspace | string | - | 지정 workspace + 전역(NULL). 미지정 시 세션 workspace, key default 순으로 쓰고, 모두 없으면 전역(NULL)만 포함. |
 | allWorkspaces | boolean | - | master 전용 전체 workspace context 조회. |
 
 응답 `budget.anchor`(`used`, `limit`, `exceeded`, `demote_candidates`)는 주입한 앵커만의 토큰 사용량이다. 앵커는 tokenBudget 절삭을 받지 않고 매번 주입되므로, `exceeded`가 true면 `demote_candidates`의 앵커 지정을 푸는 것을 검토한다.

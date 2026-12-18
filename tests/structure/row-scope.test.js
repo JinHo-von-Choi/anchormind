@@ -52,8 +52,23 @@ const SCOPED_TRANSACTIONS = Object.freeze({
   "lib/admin/ApiKeyStore.js::deleteApiKey"                         : "beginScoped로 admin 주체를 건다",
   "lib/admin/ReviewStore.js::applyDecision"                        : "decideReview가 트랜잭션을 열며 admin 주체를 건다",
   "lib/admin/ReviewStore.js::expireStaleReviews"                   : "applyRowScope로 system 주체를 건다",
-  "lib/admin/WorkspaceAliasStore.js::mergeWorkspace"               : "beginScoped로 admin 주체를 건다",
   "lib/admin/admin-memory.js::handleConflictResolve"               : "beginScoped로 admin 주체를 건다",
+  "lib/admin/jobs/job-batch.js::clearIdempotencyCollisions"       : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-batch.js::copyFragments"                    : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-batch.js::deleteFragments"                  : "job-runner.js가 트랜잭션을 열며 admin 주체를, 휴지통 만료(trash-expiry.js)가 system 주체를 건다",
+  "lib/admin/jobs/job-finalize.js::finalizeTransfer"              : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-finalize.js::finalizeCopy"                  : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-finalize.js::undoFinalize"                  : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-links.js::planLinks"                        : "미리보기(job-plan.js)가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-links.js::cutLinks"                         : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-links.js::restoreLinks"                     : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-plan.js::transferEffects"                   : "미리보기(job-plan.js)가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-plan.js::loadTargets"                       : "미리보기(job-plan.js)가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-rows.js::findOccupants"                     : "미리보기와 실행(job-plan.js, job-runner.js)이 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-rows.js::writeSnapshots"                    : "job-runner.js가 트랜잭션을 열며 admin 주체를 건다",
+  "lib/admin/jobs/job-rows.js::lockSnapshots"                     : "미리보기, 실행, 되돌리기, 휴지통 만료가 트랜잭션을 열며 admin 또는 system 주체를 건다",
+  "lib/admin/jobs/job-runner.js::validateKeyForeignKey"           : "inTransaction이 admin 주체를 건다",
+  "lib/memory/write/Revision.js::revisionMatches"                 : "FragmentWriter.update가 연 트랜잭션에서 실행한다",
   "lib/memory/CaseEventStore.js::append"                           : "applyRowScope로 이벤트를 남기는 키를 건다",
   "lib/memory/WorkingMemoryRows.js::deleteExpiredWorkingMemoryRows": "applyRowScope로 system 주체를 건다",
   "lib/memory/consolidate/ConsolidationRollback.js::undoChange"    : "rollbackCycle이 트랜잭션을 열며 system 주체를 건다",
@@ -74,7 +89,9 @@ const SCOPED_TRANSACTIONS = Object.freeze({
  */
 const HAND_KEY_ALLOWED = Object.freeze({
   "lib/memory/consolidate/SessionLessons.js::(top)":
-    "정리 주기의 교훈 추출이 쓰는 SQL 상수다. system 주체로 실행한다"
+    "정리 주기의 교훈 추출이 쓰는 SQL 상수다. system 주체로 실행한다",
+  "lib/admin/jobs/job-finalize.js::finalizeTransfer":
+    "키 이전의 사례 기록 이동이다. job-runner.js가 건 admin 주체로 실행한다"
 });
 
 /**

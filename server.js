@@ -291,7 +291,7 @@ const server = http.createServer(requestTracker.wrap(async (req, res) => {
     res.statusCode = 204;
     applyCorsOrigin(req, res);
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, MCP-Session-Id, memento-access-key");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, MCP-Session-Id, memento-access-key, X-Memento-Workspace, X-Memento-Device");
     res.setHeader("Access-Control-Expose-Headers", "MCP-Session-Id");
     res.setHeader("Access-Control-Max-Age", "86400");
     res.end();
