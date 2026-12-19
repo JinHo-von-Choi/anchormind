@@ -11,12 +11,14 @@ process.env.DOTENV_CONFIG_PATH ??= ".env.test";
 process.env.REDIS_ENABLED      ??= "false";
 
 const {
-  bindSessionWorkspace, checkWorkspaceSwitch, notProjectWarning, rememberSessionWorkspace,
+  bindSessionWorkspace, checkWorkspaceSwitch, notProjectWarning, rememberSessionWorkspace, renameSessionWorkspace,
   rootPath, rootsRequestFor, sessionWorkspaceContext, sessionWorkspaceName
 } = await import("../../lib/session-workspace.js");
 const { deriveTokenKey }          = await import("../../lib/handlers/mcp-handler.js");
 const { applyTrustedToolContext } = await import("../../lib/jsonrpc.js");
 const { resolveWorkspaceAliases } = await import("../../lib/keys/workspace-alias.js");
+
+const { currentWorkspaceNames, reflectStorageScope } = await import("../../lib/memory/processors/AutoReflect.js");
 
 /** 마스터 세션으로 시험한다. 마스터는 허용 목록이 없어 DB를 읽지 않는다. */
 function sessionData(session, extra = {}) {
@@ -82,6 +84,21 @@ describe("세션 workspace", () => {
     assert.equal(checkWorkspaceSwitch("remember", { workspace: "alpha" }, sessionData(session)), null);
     await rememberSessionWorkspace("remember", { workspace: "alpha" }, sessionData(session));
     assert.equal(sessionWorkspaceName(session), "alpha");
+  });
+
+  it("세션 도중에 합친 workspace는 세션 값과 자동 요약 모두 새 이름을 쓴다", async () => {
+    const aliasesOf = async () => new Map([["/w/alpha", "alpha"]]);
+    const session   = { sessionWorkspace: { name: "/w/alpha", source: "first" } };
+    const data      = sessionData(session, { keyId: "k", groupKeyIds: ["k"], permissions: ["read", "write"], isMaster: false });
+    await renameSessionWorkspace(data, aliasesOf);
+    assert.equal(sessionWorkspaceName(session), "alpha");
+    assert.equal(checkWorkspaceSwitch("recall", { workspace: "alpha" }, data), null);
+    assert.equal(applyTrustedToolContext({ arguments: {} }, data)._defaultWorkspace, "alpha");
+
+    const named = await currentWorkspaceNames({ keyId: "k", workspace: "/w/alpha" }, { workspaces: ["/w/alpha", "alpha"] }, aliasesOf);
+    const scope = reflectStorageScope(named.context, named.activity);
+    assert.equal(scope.workspace, "alpha");
+    assert.equal(scope._defaultWorkspace, "alpha");
   });
 
   it("file URI를 경로로 바꾸고, roots/list는 기능을 알린 세션에 한 번만 보낸다", () => {
