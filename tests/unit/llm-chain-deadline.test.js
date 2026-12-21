@@ -6,6 +6,8 @@ import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 
 const calls = [];
+/** 실제 시계 대신 쓰는 시각. 시험 부하와 관계없이 남은 시간이 일정하게 계산된다. */
+let fakeNow = 0;
 
 class MockProvider {
   constructor(config) {
@@ -20,7 +22,7 @@ class MockProvider {
   async callJson(_prompt, options) {
     calls.push({ name: this.name, timeoutMs: options.timeoutMs });
     if (this.name === "primary") {
-      await new Promise(resolve => setTimeout(resolve, 50));
+      fakeNow += 50;
       throw new Error("primary failed");
     }
     return { ok: true, provider: this.name };
@@ -65,15 +67,21 @@ const { llmJson } = await import("../../lib/llm/index.js");
 describe("llmJson chain deadline", () => {
   it("fallback provider timeout을 남은 chain deadline 이하로 줄인다", async () => {
     calls.length = 0;
+    fakeNow = 1_000;
+    const realNow = Date.now;
+    Date.now = () => fakeNow;
 
-    const result = await llmJson("test");
+    let result;
+    try {
+      result = await llmJson("test");
+    } finally {
+      Date.now = realNow;
+    }
 
     assert.deepEqual(result, { ok: true, provider: "fallback" });
     assert.equal(calls[0].name, "primary");
     assert.equal(calls[0].timeoutMs, 70);
     assert.equal(calls[1].name, "fallback");
-    assert.ok(calls[1].timeoutMs > 0);
-    assert.ok(calls[1].timeoutMs < 70);
-    assert.ok(calls[1].timeoutMs <= 80);
+    assert.equal(calls[1].timeoutMs, 30);
   });
 });
