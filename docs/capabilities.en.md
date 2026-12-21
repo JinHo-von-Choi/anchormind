@@ -50,7 +50,7 @@ Names in parentheses are the environment variables that turn each feature on or 
 
 ### Deciding who can see what
 
-- Workspace isolation: keeps separate memory per project or client under one key. If no workspace is given, the key's `default_workspace` applies; if neither exists, only global memory is read. Reading everything (`allWorkspaces=true`) requires a master key; facts confirmed in another workspace then carry a `workspace_warning` to check them again.
+- Workspace isolation: keeps separate memory per project or client under one key. If no workspace is given, the session workspace applies, then the key's `default_workspace`; if none exists, only global memory is read. When the current workspace has too little evidence, recall adds results from other readable workspaces under `other_workspaces`. Reading everything (`allWorkspaces=true`) requires a master key; facts confirmed in another workspace then carry a `workspace_warning` to check them again.
 - Mode presets: restrict the tools a key can use to `recall-only`, `write-only`, `onboarding` or `audit`. Set the mode with the `X-Memento-Mode` header or the key's `default_mode`.
 - Anchor permission and read authorization: setting an anchor is limited by the `anchor` permission and a per-key cap (`MEMENTO_ANCHOR_PERMISSION`). The workspace targeted by a read is checked against the key's `allowed_workspaces` (`MEMENTO_WORKSPACE_READ_AUTHZ`).
 - Admin permissions and admin accounts: every admin API route declares the capability it needs, based on role (owner, admin, reviewer, auditor, viewer, service). Admins sign in with a password and TOTP (`MEMENTO_ADMIN_USERS`). `GET /me` shows your own capabilities and scope.

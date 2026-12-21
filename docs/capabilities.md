@@ -50,7 +50,7 @@ AnchorMind가 제공하는 기능, 응답 메타, 선택 모듈, 기술 스택�
 
 ### 누가 무엇을 볼 수 있는지 정한다
 
-- workspace 격리: 같은 키 안에서도 프로젝트나 고객 단위로 기억을 나눈다. workspace를 지정하지 않으면 키의 `default_workspace`를, 그것도 없으면 전역 기억만 조회한다. 전체 조회(`allWorkspaces=true`)는 마스터 키만 할 수 있고, 그때 다른 workspace에서 확인된 fact에는 다시 확인하라는 `workspace_warning`이 붙는다.
+- workspace 격리: 같은 키 안에서도 프로젝트나 고객 단위로 기억을 나눈다. workspace를 지정하지 않으면 세션 workspace를 쓰고, 세션 값이 없으면 키의 `default_workspace`를, 그것도 없으면 전역 기억만 조회한다. 지금 workspace에서 근거가 부족하면 recall이 읽을 수 있는 다른 workspace의 결과를 `other_workspaces`에 따로 싣는다. 전체 조회(`allWorkspaces=true`)는 마스터 키만 할 수 있고, 그때 다른 workspace에서 확인된 fact에는 다시 확인하라는 `workspace_warning`이 붙는다.
 - 모드 프리셋: `recall-only`, `write-only`, `onboarding`, `audit` 중 하나로 키가 쓸 수 있는 도구를 줄인다. `X-Memento-Mode` 헤더나 키의 `default_mode`로 지정한다.
 - 앵커 권한과 읽기 허가: 앵커 지정은 `anchor` 권한과 키별 상한으로 제한하고 (`MEMENTO_ANCHOR_PERMISSION`), 읽기 대상 workspace는 키의 `allowed_workspaces`로 판정한다 (`MEMENTO_WORKSPACE_READ_AUTHZ`).
 - 관리 권한과 관리자 계정: 관리 API는 라우트마다 필요한 능력을 정해 두고 역할(owner, admin, reviewer, auditor, viewer, service)로 판정한다. 관리자는 비밀번호와 TOTP로 로그인한다 (`MEMENTO_ADMIN_USERS`). `GET /me`가 자기 능력과 범위를 보여 준다.

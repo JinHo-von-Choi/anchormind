@@ -694,7 +694,7 @@ API 키의 정책 열을 변경한다. 마스터 키 인증 필요. 전달한 �
 
 Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 포함한다. 전환 릴리즈는 `MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE=true`가 기본이며 일반 API key의 기존 specific-agent 주장을 경고·계수와 함께 허용한다. false로 설정한 strict 모드에서는 master만 specific agent를 지정할 수 있고, `includePeerAgents`는 설정과 무관하게 항상 master 전용이다. `search_traces`와 `reconstruct_history`도 이 기본 agent 필터 때문에 종전 관리 호출보다 결과가 줄어들 수 있다.
 
-`fragment_history`와 `graph_explore`의 ID 조회에도 workspace 필터가 적용된다. 예를 들어 default_workspace 없는 일반 키로 proj에 저장한 파편의 이력은 `{ "id": "fragment-id", "workspace": "proj" }`로 조회한다. master는 `{ "id": "fragment-id", "allWorkspaces": true }`로 workspace 필터를 제거한다. `graph_explore`는 두 예시의 `id`를 `startId`로 바꿔 호출한다. workspace 생략 시 global-only가 되어 종전 ID-only 조회가 not found로 바뀔 수 있다.
+`fragment_history`와 `graph_explore`의 ID 조회에도 workspace 필터가 적용된다. 예를 들어 default_workspace 없는 일반 키로 proj에 저장한 파편의 이력은 `{ "id": "fragment-id", "workspace": "proj" }`로 조회한다. master는 `{ "id": "fragment-id", "allWorkspaces": true }`로 workspace 필터를 제거한다. `graph_explore`는 두 예시의 `id`를 `startId`로 바꿔 호출한다. workspace를 생략하고 세션 workspace와 키 기본값도 없으면 global-only가 되어 종전 ID-only 조회가 not found로 바뀔 수 있다.
 
 ---
 
@@ -778,9 +778,9 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 `_meta`: recall/context 응답 최상위의 메타데이터 래퍼.
 
 - `searchEventId`: 검색 이벤트 식별자. 후속 `tool_feedback` 호출 시 FK로 사용.
-- `hints`: 검색 결과 신호 배열(`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, `active_errors` 등). `topic_mismatch`는 지정한 topic으로 0건이면서 키 스코프 내에 유사 topic이 존재할 때 발화하며 제안된 topic으로의 재검색을 권고한다. `contradiction_pending`은 반환 파편에 미해결 contradicts 링크가 있을 때 발화하며 amend 정리를 권고한다. workspace와 key default를 모두 생략한 global-only 조회가 0건이면 `no_results`의 제안은 해당 workspace를 지정해 재검색하도록 안내한다.
+- `hints`: 검색 결과 신호 배열(`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, `active_errors` 등). `topic_mismatch`는 지정한 topic으로 0건이면서 키 스코프 내에 유사 topic이 존재할 때 발화하며 제안된 topic으로의 재검색을 권고한다. `contradiction_pending`은 반환 파편에 미해결 contradicts 링크가 있을 때 발화하며 amend 정리를 권고한다. workspace, 세션 workspace, key default가 모두 없는 global-only 조회가 0건이면 `no_results`의 제안은 해당 workspace를 지정해 재검색하도록 안내한다.
 
-`default_workspace`가 없는 공유 키에서 저장 시 workspace를 명시했다면 recall/context에도 같은 workspace를 전달해야 한다. 생략한 조회는 전역(NULL) 파편만 대상으로 하므로 저장된 workspace 파편이 사라진 것처럼 보일 수 있다. 업그레이드 전 Redis Working Memory 항목은 workspace 필드가 없어 scoped/global-only context에서 제외되며, master의 `allWorkspaces=true`에서만 포함된다.
+`default_workspace`가 없는 공유 키에서 저장 시 workspace를 명시했다면 recall/context에도 같은 workspace를 전달한다. 생략한 조회는 세션 workspace를 쓰고, 세션 값도 없으면 전역(NULL) 파편만 대상으로 하므로 저장된 workspace 파편이 사라진 것처럼 보일 수 있다. 업그레이드 전 Redis Working Memory 항목은 workspace 필드가 없어 scoped/global-only context에서 제외되며, master의 `allWorkspaces=true`에서만 포함된다.
 - `suggestion`: 사용 패턴 기반 도구 제안.
 - `serverTime`: 응답 생성 시점의 서버 시각. LLM 클라이언트의 학습 시점 시간 고착을 방지하기 위해 모든 recall/context 응답에 일관되게 포함된다. `iso`(UTC ISO 8601), `epoch_ms`(Unix ms), `display_kst`(Asia/Seoul 한국어 표기), `timezone` 4필드 구성.
 

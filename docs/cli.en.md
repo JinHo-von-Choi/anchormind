@@ -614,7 +614,7 @@ An unknown name in `--permissions` changes nothing and exits with code 1. `--jso
 
 ### workspace
 
-Brings together, inside one key, a workspace that split under several names. It is local only and `<key>` accepts an id or a name. With an alias, requests for `/home/u/jobs/proj` are handled as `proj`. Fragments already stored under the alias name are moved with `merge`. `suggest` lists only paths whose name already exists as a workspace of the same key.
+Brings together, inside one key, a workspace that split under several names. It is local only and `<key>` accepts an id or a name. With an alias, requests for `/home/u/jobs/proj` are handled as `proj`. An alias also applies to sessions that are already open, from their next call. Fragments already stored under the alias name are moved with `merge`. `suggest` lists only paths whose name already exists as a workspace of the same key.
 
 ```bash
 memento-mcp workspace suggest                                 # path-like workspaces whose last segment is already a workspace of the key

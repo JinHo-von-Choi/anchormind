@@ -613,7 +613,7 @@ memento-mcp group delete team-a --confirm                      # 멤버십만 �
 
 ### workspace
 
-여러 이름으로 갈라진 workspace를 키 안에서 하나로 모으는 로컬 전용 명령이고, `<key>`에는 id나 이름을 쓴다. 별칭을 두면 `/home/u/jobs/proj`로 들어온 요청을 `proj`로 바꿔 처리한다. 이미 별칭 이름으로 저장된 파편은 `merge`로 옮긴다. `suggest`는 같은 키에 같은 이름의 workspace가 이미 있는 경로만 후보로 보여 준다.
+여러 이름으로 갈라진 workspace를 키 안에서 하나로 모으는 로컬 전용 명령이고, `<key>`에는 id나 이름을 쓴다. 별칭을 두면 `/home/u/jobs/proj`로 들어온 요청을 `proj`로 바꿔 처리한다. 별칭은 이미 열려 있는 세션에도 다음 호출부터 적용된다. 이미 별칭 이름으로 저장된 파편은 `merge`로 옮긴다. `suggest`는 같은 키에 같은 이름의 workspace가 이미 있는 경로만 후보로 보여 준다.
 
 ```bash
 memento-mcp workspace suggest                                 # 경로형 workspace와 같은 이름의 일반 workspace가 있는 후보

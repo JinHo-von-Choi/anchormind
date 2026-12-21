@@ -64,9 +64,11 @@ AnchorMind는 세션 사이의 지식을 파편(1~3문장의 자기완결 단위
 
 ## 4. workspace
 
-- 한 API 키를 여러 프로젝트가 함께 쓰면 remember, batch_remember, reflect, recall, context에 매번 `workspace`를 준다. 생략하면 키 기본값을 쓰고, 기본값도 없으면 전역 기억만 읽고 쓰므로 의도한 프로젝트 기억이 누락될 수 있다.
-- 키에 `default_workspace`가 지정된 프로젝트 전용 키만 생략할 수 있다.
-- 모든 workspace에서 보여야 하는 전역 기억(예: 사용자 공통 선호)은 의도적으로 workspace를 비운다.
+- 값은 작업 중인 저장소의 git 최상위 폴더 이름이다(예: `my-project`). 하위 폴더에서 일해도 최상위 폴더 이름을 쓴다.
+- 한 API 키를 여러 프로젝트가 함께 쓰면 remember, batch_remember, reflect, recall, context에 매번 `workspace`를 준다. 생략하면 세션 workspace를 쓰고, 세션 값이 없으면 키 기본값을, 그것도 없으면 전역 기억만 읽고 쓰므로 의도한 프로젝트 기억이 누락될 수 있다.
+- 세션 workspace는 세션 시작에 `context(workspace=...)`를 부르면 정해진다. 프로젝트를 바꿀 때도 `context(workspace=새 프로젝트)`를 부른다. 그러지 않고 다른 workspace를 쓰면 `_meta.warnings`에 `workspace_switched`가 온다.
+- 홈 폴더나 임시 폴더 경로를 보내면 서버가 세션 workspace나 키 기본값을 대신 쓰고 `workspace_not_project` 경고를 싣는다.
+- 모든 workspace에서 보여야 하는 전역 기억(예: 사용자 공통 선호)은 `workspace: ""`처럼 빈 문자열로 저장한다. 생략하면 세션 workspace에 저장된다.
 - recall에 workspace를 주면 그 workspace와 전역 파편이 함께 나온다.
 - 이 플러그인의 훅은 현재 디렉터리와 git 원격 주소로 workspace를 고른다(키의 `allowed_workspaces` 안에서만).
 
@@ -75,6 +77,8 @@ AnchorMind는 세션 사이의 지식을 파편(1~3문장의 자기완결 단위
 - similarity 0.7 이상은 답변에 명시적으로 반영하고, 0.4~0.7은 참고하되 사용자 확인을 받는다.
 - `stale_warning`이 있으면 "기록상 X였으나 오래된 정보"라고 밝히고 확인을 요청한다. 시점 판단은 응답 `_meta.serverTime`을 기준으로 한다.
 - 응답 메타는 `_meta.searchEventId`, `_meta.hints`, `_meta.suggestion`으로만 읽는다.
+- `other_workspaces`는 지금 workspace에서 근거가 부족해 다른 workspace에서 찾은 파편이다(최대 5건). 절차와 결정은 참고하고, 포트나 경로 같은 fact는 지금 프로젝트에서 다시 확인한다.
+- `device_warning`이 붙은 fact는 다른 장비에서 저장한 것이다. 경로, 포트, 설치 상태는 지금 장비에서 다시 확인한다.
 - recall 뒤에는 `tool_feedback`을 보낸다: `tool_feedback(tool_name="recall", relevant=true|false, sufficient=true|false, fragment_ids=[...], search_event_id=_meta.searchEventId)`. 쓴 파편은 relevant=true, 무관한 파편은 relevant=false. relevant=false에는 `irrelevance_reason`을 넣는다. 결과와 관계없이 이번 작업에 기억이 필요 없었으면 `not_needed`를 고른다.
 - `_meta.hints[0].signal`별 후속 행동:
 
