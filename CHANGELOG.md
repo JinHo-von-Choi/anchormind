@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [9.3.0] - 2026-12-21
+
 ### Added
 
 - 세션 workspace. 호출에 `workspace`가 없으면 세션에 묶인 workspace를 쓰고, 그것도 없으면 키의 `default_workspace`를 쓴다. 세션 값은 `X-Memento-Workspace` 헤더, 클라이언트의 첫 루트 폴더(roots), 세션에서 처음 성공한 호출의 workspace 순으로 정하고 `context(workspace=...)`로 바꾼다. 세션과 다른 workspace를 쓴 호출은 `MEMENTO_SESSION_WORKSPACE`(기본 `warn`)에 따라 경고하거나 거부한다.
