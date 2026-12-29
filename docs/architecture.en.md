@@ -353,6 +353,7 @@ lib/tools/
 +-- context-response.js context tool response assembly. Moves the internal fields (`_anchorSelection`, `_coreSelection` and so on) into `_meta`
 +-- tool-error.js Converts error text in tool responses. Intended business errors pass through, driver/OS/runtime errors become fixed text, and storage CHECK constraint violations become an `INVALID_ARGUMENT` message naming the parameter and allowed values
 +-- db.js        PostgreSQL connection pool, agent session variable query helper (not exposed via MCP). getPrimaryPool(), getBatchPool(), queryWithAgentVector(). With `opts.lock` it runs the lock statement first in the same transaction and then the write statement with the locked ids as $1
++-- begin-with-settings.js Sends BEGIN together with the row-level security and timeout settings
 +-- lock-retry.js Re-runs transactions that ended in a deadlock (40P01) or lock timeout (55P03) (`MEMENTO_DB_LOCK_RETRY_MAX`), and the `memento_db_deadlock_retries_total` and `memento_db_write_failures_total` metrics
 +-- stats.js     Access statistics collection and storage
 +-- pool-gate.js Caps background use of the primary pool

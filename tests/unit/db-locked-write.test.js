@@ -42,7 +42,7 @@ class FakePool {
   async end() {}
 }
 
-mock.module("pg", { defaultExport: { Pool: FakePool } });
+mock.module("pg", { defaultExport: { Pool: FakePool, escapeLiteral: (value) => `'${value}'` } });
 
 const { queryWithAgentVector } = await import("../../lib/tools/db.js");
 
@@ -74,7 +74,7 @@ describe("queryWithAgentVector lock 옵션", () => {
 
     assert.equal(sessions.length, 1);
     const log = sessions[0];
-    assert.equal(log.findIndex(e => e.sql === "BEGIN") < log.findIndex(e => e.sql === LOCK_SQL), true);
+    assert.equal(log.findIndex(e => e.sql.startsWith("BEGIN")) < log.findIndex(e => e.sql === LOCK_SQL), true);
     assert.deepEqual(body(log).map(e => e.sql), [LOCK_SQL, WRITE_SQL]);
     assert.deepEqual(body(log)[0].params, [["b", "a"]]);
     assert.deepEqual(body(log)[1].params, [["a", "b"], 0.3]);

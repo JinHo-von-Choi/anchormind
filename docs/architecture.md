@@ -357,6 +357,7 @@ lib/tools/
 ├── context-response.js context 도구 응답 조립. 내부 필드(`_anchorSelection`, `_coreSelection` 등)를 `_meta`로 옮긴다
 ├── tool-error.js 도구 응답의 오류 문구 변환. 의도한 업무 오류는 그대로, 드라이버·운영체제·실행 오류는 고정 문구로 바꾸고, 저장소 CHECK 제약 위반은 파라미터 이름과 허용 값을 담은 `INVALID_ARGUMENT` 안내로 바꾼다
 ├── db.js        PostgreSQL 연결 풀, 에이전트 세션 변수 설정 쿼리 헬퍼 (MCP 미노출). getPrimaryPool(), getBatchPool(), queryWithAgentVector(). `opts.lock`을 주면 같은 트랜잭션에서 잠금 문장을 먼저 실행하고 잠근 id를 $1로 갱신 문장을 실행한다
+├── begin-with-settings.js 트랜잭션 시작과 행 수준 보안·시간 상한 설정을 한 번에 보내기
 ├── lock-retry.js 교착(40P01)과 잠금 대기 상한(55P03)으로 끝난 트랜잭션의 재실행(`MEMENTO_DB_LOCK_RETRY_MAX`)과 `memento_db_deadlock_retries_total`, `memento_db_write_failures_total` 지표
 ├── stats.js     접근 통계 수집 및 저장
 ├── pool-gate.js 백그라운드 작업의 Primary 풀 점유 상한 관리
