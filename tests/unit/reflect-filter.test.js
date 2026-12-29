@@ -162,9 +162,19 @@ describe("_shouldSkipReflect", () => {
     assert.strictEqual(_shouldSkipReflect(activity), true);
   });
 
-  test("도구 호출은 있고 파편 0개이고 duration 충분한 세션만 skip false (유일한 비-skip 케이스)", () => {
+  test("조회만 한 세션은 요약할 사실이 없으므로 skip true", () => {
     const activity = {
-      toolCalls:    { context: 3, recall: 2 },
+      toolCalls:    { context: 3, recall: 12 },
+      startedAt:    "2026-04-09T10:00:00Z",
+      lastActivity: "2026-04-09T10:30:00Z",
+      fragments:    []
+    };
+    assert.strictEqual(_shouldSkipReflect(activity), true);
+  });
+
+  test("기억을 고친 호출이 있고 파편 0개이고 duration 충분한 세션만 skip false (유일한 비-skip 케이스)", () => {
+    const activity = {
+      toolCalls:    { context: 3, forget: 2 },
       startedAt:    "2026-04-09T10:00:00Z",
       lastActivity: "2026-04-09T10:05:00Z",
       fragments:    []

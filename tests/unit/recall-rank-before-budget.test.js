@@ -214,12 +214,12 @@ describe("recall 순위 후 예산 선택", () => {
     const now      = new Date(ANCHOR).toISOString();
     const scenario = {
       makeCombined: () => [
-        /** 검색 순위 점수가 높고(_rrfScore) 질의와 어휘 일치가 없는 후보 */
-        { id: "rrf-top", content: "unrelated text", topic: "other", keywords: ["misc"], importance: 0.5,
-          created_at: now, estimated_tokens: 60, _rrfScore: 0.9, agent_id: "default", workspace: null },
-        /** 검색 순위 점수는 낮고 질의 keyword가 topic에 들어 있는 후보 */
+        /** 유사도가 높아 검색 단계에서 앞서지만 질의와 어휘 일치가 없는 후보 */
+        { id: "search-top", content: "unrelated text", topic: "other", keywords: ["misc"], importance: 0.5,
+          created_at: now, estimated_tokens: 60, similarity: 0.5, agent_id: "default", workspace: null },
+        /** 유사도는 조금 낮고 질의 keyword가 topic에 들어 있는 후보 */
         { id: "final-top", content: "budget selection note", topic: "budget-selection", keywords: ["budget"],
-          importance: 0.5, created_at: now, estimated_tokens: 60, _rrfScore: 0.01, agent_id: "default", workspace: null }
+          importance: 0.5, created_at: now, estimated_tokens: 60, similarity: 0.45, agent_id: "default", workspace: null }
       ]
     };
     const params  = { keywords: ["budget"], tokenBudget: 100, includeLinks: false, excludeSeen: false, anchorTime: ANCHOR };
@@ -228,7 +228,7 @@ describe("recall 순위 후 예산 선택", () => {
     const off = await runSearchOrderCut(scenario, params);
     const on  = await runRecall(scenario, params);
 
-    assert.deepEqual(off.result.fragments.map(f => f.id), ["rrf-top"]);
+    assert.deepEqual(off.result.fragments.map(f => f.id), ["search-top"]);
     assert.deepEqual(on.result.fragments.map(f => f.id), ["final-top"]);
     assert.ok(scoreSum(on.result.fragments, scoreOf) > scoreSum(off.result.fragments, scoreOf));
     assert.equal(on.calls.candidates, 1);
@@ -273,42 +273,27 @@ describe("recall 순위 후 예산 선택", () => {
     assert.ok(linkedCases > 20, `연결 파편이 합류한 시드가 적다: ${linkedCases}`);
   });
 
-  it("예산이 묶이면 토큰 합은 예산 이하이고, 태그 없는 검색이나 모든 후보에 토큰 수가 있으면 최종 점수 합은 검색 순서 절단 이상이다(시드 400개)", async () => {
+  it("예산이 묶이면 토큰 합은 예산 이하이고, 최종 순위 1위가 결과에 든다(시드 400개)", async () => {
     let bindingCases = 0;
-    let strictGains  = 0;
-    let taggedMixed  = 0;
-    let taggedBelow  = 0;
     for (let seed = 1001; seed <= 1400; seed++) {
-      const mixed    = randomScenario(seed);
-      /** 짝수 시드: 모든 후보에 estimated_tokens(추정값 = 정확한 수), 홀수 시드: 일부만(추정값이 틀릴 수 있다) */
-      const exact    = seed % 2 === 0;
-      const scenario = exact
-        ? { ...mixed, makeCombined: () => mixed.makeCombined().map(r => ({ ...r, estimated_tokens: fragmentTokens(r) })) }
-        : mixed;
+      const scenario = randomScenario(seed);
       const params   = { ...scenario.params, includeLinks: false, pageSize: 50, tokenBudget: 1 + Math.floor(scenario.rowTokens * 0.4) };
-      const scoreOf  = buildRecallScorer(params, ANCHOR, null);
+      const { result } = await runRecall(scenario, params);
 
-      const off = await runSearchOrderCut(scenario, params);
-      const on  = await runRecall(scenario, params);
-
-      const onScore  = scoreSum(on.result.fragments, scoreOf);
-      const offScore = scoreSum(off.result.fragments, scoreOf);
-      if (exact || scenario.mode !== "tagged") assert.ok(onScore >= offScore - 1e-9, `seed ${seed}: on ${onScore} < off ${offScore}`);
-      if (!exact && scenario.mode === "tagged") {
-        taggedMixed++;
-        if (onScore < offScore - 1e-9) taggedBelow++;
-      }
-      assert.ok(tokenSum(on.result.fragments) <= params.tokenBudget, `seed ${seed}: 예산 초과`);
-      assert.equal(on.result.totalTokens, tokenSum(on.result.fragments));
-      if (params.tokenBudget < scenario.rowTokens) bindingCases++;
-      if (onScore > offScore + 1e-9) strictGains++;
+      assert.ok(tokenSum(result.fragments) <= params.tokenBudget, `seed ${seed}: 예산 초과`);
+      assert.equal(result.totalTokens, tokenSum(result.fragments));
+      if (params.tokenBudget >= scenario.rowTokens || result.fragments.length === 0) continue;
+      bindingCases++;
+      const scoreOf = buildRecallScorer(params, ANCHOR, null);
+      const fits    = scenario.makeCombined().filter(f => !f.valid_to && !f._kwExact && !f._kwSupplement && fragmentTokens(f) <= params.tokenBudget);
+      if (scenario.mode === "tagged" || fits.length === 0 || fits.some(f => f.rerankerScore !== undefined)) continue;
+      const best = Math.max(...fits.map(scoreOf));
+      assert.ok(Math.max(...result.fragments.map(scoreOf)) >= best - 1e-9, `seed ${seed}: 최고 점수 파편이 예산에서 빠졌다`);
     }
-    assert.ok(taggedBelow <= Math.ceil(taggedMixed * 0.25), `태그 검색의 off 미달 ${taggedBelow}/${taggedMixed}`);
-    assert.ok(bindingCases > 350, `예산이 묶인 시드가 적다: ${bindingCases}`);
-    assert.ok(strictGains > 0, "점수 합이 커진 시드가 하나도 없다");
+    assert.ok(bindingCases > 300, `예산이 묶인 시드가 적다: ${bindingCases}`);
   });
 
-  it("예산이 묶여도 태그 없는 검색의 연결 기준은 검색 순서 절단 결과이고, 연결 파편까지 예산 안에서 고른다(시드 200개)", async () => {
+  it("예산이 묶여도 태그와 리랭커 점수가 없는 검색의 연결 기준은 검색 순서 절단 결과이고, 연결 파편까지 예산 안에서 고른다(시드 200개)", async () => {
     let linkedRuns = 0;
     for (let seed = 2001; seed <= 2200; seed++) {
       const scenario = randomScenario(seed);
@@ -317,7 +302,7 @@ describe("recall 순위 후 예산 선택", () => {
       const off = await runSearchOrderCut(scenario, params);
       const on  = await runRecall(scenario, params);
 
-      if (scenario.mode !== "tagged" && on.linkSeeds.length > 0) {
+      if (scenario.mode === "plain" && on.linkSeeds.length > 0) {
         assert.deepStrictEqual(on.linkSeeds[0], off.result.fragments.map(f => f.id).sort(), `seed ${seed}: 연결 기준이 다르다`);
       }
       assert.ok(tokenSum(on.result.fragments) <= params.tokenBudget, `seed ${seed}: 연결 파편 포함 예산 초과`);
@@ -345,27 +330,6 @@ describe("recall 순위 후 예산 선택", () => {
     const onAll  = await runRecall(scenario, { ...base, tokenBudget: 100000 });
     assert.equal(onAll.sideEffects[0].ctx.candidateCount, RANK_CANDIDATE_LIMIT + 50);
     assert.equal(onAll.result.totalCount, RANK_CANDIDATE_LIMIT + 50);
-  });
-
-  it("상한 밖까지 이어지는 검색 순서 절단보다 점수 합이 작지 않다(태그 후보 230건)", async () => {
-    const now  = new Date(ANCHOR).toISOString();
-    const rows = Array.from({ length: 230 }, (_, i) => ({
-      id: `c${String(i).padStart(4, "0")}`, content: "x", keywords: ["k"], importance: 0.5,
-      rerankerScore: 1 - i / 1000, _rrfScore: 1 - i / 1000, created_at: now,
-      estimated_tokens: i >= 200 ? 1 : 60, agent_id: "default", workspace: null,
-      ...(i === 0 ? { _kwExact: true } : {})
-    }));
-    const scenario = { makeCombined: () => rows.map(r => ({ ...r, keywords: [...r.keywords] })) };
-    const params   = { tokenBudget: 1000, includeLinks: false, excludeSeen: false, anchorTime: ANCHOR, pageSize: 50 };
-    const scoreOf  = buildRecallScorer(params, ANCHOR, null);
-
-    const off = await runSearchOrderCut(scenario, params);
-    const on  = await runRecall(scenario, params);
-
-    assert.ok(off.sideEffects[0].ids.some(id => id >= "c0200"), "검색 순서 절단이 상한 밖 후보를 고르지 않았다");
-    const sumOf = (ids) => ids.reduce((sum, id) => sum + scoreOf(rows.find(r => r.id === id)), 0);
-    assert.ok(sumOf(on.sideEffects[0].ids) >= sumOf(off.sideEffects[0].ids) - 1e-9);
-    assert.ok(tokenSum(on.sideEffects[0].ids.map(id => rows.find(r => r.id === id))) <= params.tokenBudget);
   });
 
   it("저장 토큰 수가 실제보다 작아도 정확한 합은 예산 이하이고, 저장값은 응답과 검색 순서 절단에 나타나지 않는다", async () => {

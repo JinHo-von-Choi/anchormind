@@ -52,7 +52,7 @@ remember(params)
   ├── dryRun branch: calls WriteGate.check({mode:"dryRun"}), then early return
   │     params.dryRun === true → computes validationResult without storing
   │     returns { dryRun: true, wouldStore: true/false, reason, params }
-  ├── WriteGate.check({mode:"production"}): semantic write gate (normalize, mask, truncate, PolicyRules, workspace permission, anchor permission)
+  ├── WriteGate.check({mode:"production"}): semantic write gate (normalize, mask, length limit, PolicyRules, workspace permission, anchor permission)
   │     dryRun, atomic, and non-atomic paths all pass through the same gate
   │     SymbolicPolicyViolationError is thrown before any transaction begins
   ├── atomic branch — MEMENTO_REMEMBER_ATOMIC=true && keyId condition
@@ -329,7 +329,7 @@ Call order is `acquire() → embeddings.create(with timeout) → release()`, wit
 
 ## Reranker (Cross-Encoder Reranking)
 
-After RRF merging, the top 30 candidates are reranked by a cross-encoder for higher precision. `preloadReranker()` is called asynchronously at server startup to prepare the model before the first recall request.
+A cross-encoder re-scores the front of the final recall ranking (`computeRecallScore`): `RERANKER_WINDOW` candidates, 30 by default and 10 for `multilingual-small`. The best `RERANKER_TOP_K` go first and the remaining candidates follow in their original order. The token budget is filled in the reranked order. `preloadReranker()` is called asynchronously at server startup to prepare the model before the first recall request.
 
 **Dual mode:**
 - `RERANKER_URL` set: external HTTP service. Requests are sent as `POST /rerank { query, texts[], documents[] }` with both fields included; responses may be either `{ scores[] }` or the TEI (text-embeddings-inference) style `[{ index, score }]` array. `/health` only checks the status code, so an empty body (TEI) is accepted.
@@ -340,17 +340,27 @@ After RRF merging, the top 30 candidates are reranked by a cross-encoder for hig
 | Value | Model | Size | Language | Recommended for |
 |-------|-------|------|----------|-----------------|
 | `minilm` (default) | Xenova/ms-marco-MiniLM-L-6-v2 | ~80MB | English only | English users |
-| `bge-m3` | onnx-community/bge-reranker-v2-m3-ONNX | ~280MB (q4) | 100+ languages (incl. Korean) | Non-English users |
+| `multilingual-small` | Horizon-Labs/multilingual-reranker-small | ~270MB (q8) | multilingual (incl. Korean) | Korean and multilingual users |
+| `bge-m3` | onnx-community/bge-reranker-v2-m3-ONNX | ~280MB (q4) | 100+ languages (incl. Korean) | GPU-backed external service |
 
-> **The in-process reranker is disabled by default (`MEMENTO_RERANKER_ENABLED=true` to enable).** ms-marco-MiniLM-L-6-v2 was fine-tuned exclusively on the English MS MARCO dataset and cannot reliably rank non-English query-document pairs. Once the embedding model was switched to a multilingual one, an ablation showed the reranker to be a net loss on a Korean corpus: Recall@1 74% to 85%, MRR 0.827 to 0.890, and p50 latency 561ms to 126ms, all improving when it is turned off. The cut is irreversible because only 15 of the top 30 candidates survive reranking, and both `_deduplicate` and `computeRecallScore` use `rerankerScore` directly when present.
->
-> bge-m3 is multilingual and matches the embedding family, but on CPU it takes several seconds to rerank 30 candidates, which is far beyond the recall latency budget. Use it only behind a GPU-backed external service. External rerankers configured via `RERANKER_URL` operate regardless of this switch.
+**The in-process reranker is disabled by default (`MEMENTO_RERANKER_ENABLED=true` to enable)** because re-scoring 10 candidates takes about half a second on CPU. With the multilingual model `multilingual-small` the ranks change as follows (embedding `multilingual-e5-small`, storage times spread over a year).
+
+| Data | Reranker | Rank 1 | Top 5 | Top 10 |
+|-|-|-|-|-|
+| Korean goldset, 100 questions | off | 87.0% | 96.0% | 99.0% |
+| | on | 98.0% | 99.0% | 99.0% |
+| Held-out data not used for tuning, 27 questions | off | 63.0% | 85.2% | 85.2% |
+| | on | 85.2% | 85.2% | 85.2% |
+
+Median recall time goes from 46-119ms to 456-631ms.
+
+> Choose `multilingual-small` for Korean or mixed-language memories. `minilm` was trained only on the English MS MARCO dataset, cannot judge non-English query-document pairs, and lowers their ranks when enabled. `bge-m3` takes several seconds to rerank 30 candidates on CPU, so run it behind a GPU-backed external service configured through `RERANKER_URL`. External rerankers work regardless of the switch.
 
 **Policy after external failures (`RERANKER_EXTERNAL_FALLBACK`):** After 3 consecutive failures, one of two policies applies.
-- `skip` (default): does not switch to in-process; external calls are simply skipped for `RERANKER_EXTERNAL_COOLDOWN_MS` (default 60s), and `rerank()` returns the RRF original order (candidates) unchanged. This avoids shifting the bottleneck onto the CPU-heavy in-process model during a traffic burst. After the cooldown expires, the next recall retries the external call once; success resumes normal operation, failure re-enters cooldown.
+- `skip` (default): does not switch to in-process; external calls are simply skipped for `RERANKER_EXTERNAL_COOLDOWN_MS` (default 60s), and `rerank()` returns the candidates in the order it received them. This avoids shifting the bottleneck onto the CPU-heavy in-process model during a traffic burst. After the cooldown expires, the next recall retries the external call once; success resumes normal operation, failure re-enters cooldown.
 - `inprocess` (opt-in, the previous default behavior): switches to in-process ONNX mode. Stays in-process until server restart even after the external service recovers.
 
-In either mode, if scores cannot be retrieved, the original RRF result is returned unchanged (graceful degradation).
+In either mode, if scores cannot be retrieved, the candidates are returned in their original order (graceful degradation).
 
 **Final score:** `sigmoid(logit) * recency_boost`. `recency_boost = 1 + 0.2 * (recency - 0.5)`, where recency decays linearly from 1.0 to 0.1 over 365 days since creation (boost range [0.92, 1.1]).
 
@@ -549,8 +559,8 @@ When a verification event is added to case_events, atomically adjusts the import
 
 Records result counts for each search call in the `search_param_thresholds` table and atomically adjusts minSimilarity via a DB-level CASE expression.
 
-- Table: `agent_memory.search_param_thresholds` (migration-029)
-- Key: `(key_id, query_type, hour_bucket)` — key_id=-1 for master/global default
+- Table: `agent_memory.search_param_thresholds` (migration-029, 099)
+- Key: `(key_id, query_type, hour_bucket, embedding_model)` — key_id=-1 for master/global default. Only rows of the current embedding model are read
 - Learning: applied after `sample_count >= 50`
 - Adaptation: `avg_result < 1 -> -0.01`, `avg_result > 8 -> +0.01` (symmetric, [0.10, 0.60])
 - UPSERT: single INSERT...ON CONFLICT DO UPDATE without SELECT (TOCTOU-free)
@@ -600,9 +610,9 @@ At the `insert` entry point, a `fragment.key_id !== ctx.keyId` mismatch is check
 `lib/symbolic/PolicyRules.js`. Implements 5 predicates as pure synchronous functions:
 1. `decisionHasRationale`: for decision type, `linked_to >= 2` or `RATIONALE_REGEX` match
 2. `errorHasResolutionPath`: for error type, `CAUSE_FIX_REGEX` match or `resolution_status` present
-3. `procedureHasStepMarkers`: for procedure type, `STEP_MARKER_REGEX` match
-4. `caseIdHasResolutionStatus`: fragment with case_id that is missing `resolution_status`
-5. `fragmentHasWorkspace`: workspace could not be resolved from an explicit value or the key default
+3. `procedureHasStepMarkers`: for procedure type, step markers (`STEP_MARKER_REGEX`) or a cause and its fix
+4. `caseIdHasResolutionStatus`: fragment whose case_id came from the caller and that is missing `resolution_status`
+5. `fragmentHasWorkspace`: no workspace from the argument, the session or the key default
 
 `check(fragment)` returns: `[{ rule, severity, detail, ruleVersion }]`. No DB queries; pure JS synchronous.
 
@@ -838,6 +848,7 @@ const output = await this._pipeline(text, { pooling: "mean", normalize: true });
 | LocalEmbedder (e5-small) | Xenova/multilingual-e5-small | ~150 MB |
 | LocalEmbedder (e5-base) | Xenova/multilingual-e5-base | ~300 MB |
 | Reranker (minilm) | Xenova/ms-marco-MiniLM-L-6-v2 | ~80 MB |
+| Reranker (multilingual-small) | Horizon-Labs/multilingual-reranker-small | ~270 MB |
 | Reranker (bge-m3) | onnx-community/bge-reranker-v2-m3-ONNX | ~280 MB |
 | NLIClassifier | Xenova/mDeBERTa-v3-base-mnli-xnli | ~250 MB |
 

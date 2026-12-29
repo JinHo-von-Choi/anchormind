@@ -35,6 +35,7 @@ Most upgrades stop here. Only the cases below need extra work.
 | A client connects to legacy SSE with the `?accessKey=` query key, or an OAuth client receives error responses on an unregistered `redirect_uri` | [Section 7 below](#7-switches-whose-default-is-now-reject) |
 | Update adds the slot list tool and the conflict list index (migration-090 to 093) | [Section 8](#8-slot-list-and-conflict-list-indexes-migration-090-to-093) |
 | Update adds the session workspace and admin jobs (migration-094 to 098) | [Section 9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
+| Update changes rejection responses and search ranking (migration-099 to 101) | [Section 10](#10-rejection-responses-and-search-ranking-migration-099-to-101) |
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
@@ -255,3 +256,34 @@ Follow the common procedure. Check these points first.
 - If you run the server under a separate runtime role, grant it SELECT, INSERT, UPDATE and DELETE on `admin_jobs`, `admin_job_items` and `fragment_trash` after the migration ([row-level-security.md](row-level-security.md)).
 - Migrations 094 to 098 wait at most 3 seconds for locks on `fragments` and `fragment_links`. If one fails to get its lock, run `npm run migrate` again.
 - When fragments point to keys that were already deleted, the foreign key stays `NOT VALID`. New writes and key deletions are still checked.
+
+## 10. Rejection responses and search ranking (migration-099 to 101)
+
+### Switches with a new default
+
+Installs that set a value in `.env` keep that value.
+
+| Switch | Old behavior | New default | What changes |
+|-|-|-|-|
+| `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | `enforce` | A call that does not match the tool's input schema is not executed; the response names the wrong arguments and how to fix them |
+| `MEMENTO_MISSING_WORKSPACE` | `warn` | `reject` | remember, batch_remember and reflect are not stored when no workspace is known. Store memories meant for every project with `workspace: ""` |
+| `MEMENTO_CONTENT_OVERFLOW` | cut and store | `reject` | Content over 300 characters (1,000 for episode) is not stored. `truncate` cuts and stores as before |
+| `MEMENTO_INPUT_ERROR_FORMAT` | JSON-RPC error | `tool` | Rejections arrive as a tool result with `isError: true`. Set `protocol` if a client handles `-32602` or `-32003` itself |
+
+The workspace comes from the call argument, then the session, then the key's `default_workspace`. If a key serves a single project, give the key a `default_workspace` and calls without the argument are stored.
+
+### Response shape
+
+- `context(structured=true)` returns each fragment once, under `core`, `working`, `anchors` or `learning`. The top-level `fragments` list is gone and `rankedInjection.items` carries only rank and id, without content. Clients that read content from those two lists should read it from the four sections. Empty fields, default values and internal columns (`keywords`, `ttl_tier`, `access_count` and so on) are left out.
+- `importance_capped` in a remember response means the importance was lowered because of the type or the content length.
+
+### Migrations
+
+- migration-099 separates learned similarity thresholds by embedding model. Values learned earlier are not used; new values apply after 50 searches.
+- migration-100 creates the content lexical index. On a large installation build it before `npm run migrate`, following [online-migration.md](online-migration.md#본문-어휘-채널). An index that already exists is skipped.
+- migration-101 adds the `insufficiency_reason` column to `tool_feedback`.
+- All three wait at most 3 seconds for locks. If one fails to get its lock, run `npm run migrate` again.
+
+### Search ranking
+
+Similarity now weighs 0.6 instead of 0.3 in the ranking, and recency 0.1 instead of 0.3, so an old memory that matches the question ranks first. If you edited `ranking` in `config/memory.js`, review the values against [configuration.en.md](../configuration.en.md#per-model-semantic-thresholds-semanticsearchmodelcalibration).

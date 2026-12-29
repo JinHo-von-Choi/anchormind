@@ -52,7 +52,7 @@ remember(params)
   ├── dryRun 분기: WriteGate.check({mode:"dryRun"}) 호출 후 early return
   │     params.dryRun === true → validationResult 계산 후 실제 저장 없이
   │     { dryRun: true, wouldStore: true/false, reason, params } 반환
-  ├── WriteGate.check({mode:"production"}): 의미 쓰기 관문(정규화, 마스킹, 절삭, PolicyRules, workspace 허가, 앵커 권한)
+  ├── WriteGate.check({mode:"production"}): 의미 쓰기 관문(정규화, 마스킹, 길이 상한, PolicyRules, workspace 허가, 앵커 권한)
   │     dryRun·atomic·non-atomic 세 경로 모두 같은 관문을 거친다
   │     SymbolicPolicyViolationError throw 시 트랜잭션 시작 이전에 즉시 중단
   ├── atomic 분기 — MEMENTO_REMEMBER_ATOMIC=true && keyId 조건
@@ -85,7 +85,6 @@ recall(query)
   ├── L2 PostgreSQL 키워드·토픽 검색 (keywords GIN 교집합)
   ├── L2.5 그래프 이웃 (fragment_links 1-hop)
   ├── L3 pgvector 임베딩 유사도 (형태소 보조 경로: MorphemeTokenizer 로컬 CPU 분석기 → morpheme_dict 임베딩 평균 벡터)
-  ├── L4 Cross-Encoder Reranker (RRF 상위 30건)
   ├── RRF 병합 (k=60)
   ├── SearchScope.applyTo() 필터 — workspace·caseId·resolutionStatus·phase·affect·type·topic·isAnchor 정합
   │     각 레이어의 사전 필터 뒤 search()가 같은 SearchScope 계약으로 최종 검증
@@ -337,20 +336,20 @@ API 키 원문을 client_id로 등록한 기존 Redis 토큰은 `bound_key_id=nu
 
 ## Reranker (Cross-Encoder 재정렬)
 
-RRF 병합 이후 상위 30건을 cross-encoder로 재정렬하고 15건만 남긴다. 서버 시작 시 `preloadReranker()`를 비동기로 호출하여 첫 recall 요청 전에 모델을 준비한다.
+recall의 최종 점수(`computeRecallScore`)로 정렬한 순위에서 앞쪽 후보(`RERANKER_WINDOW`, 기본 30건, `multilingual-small`은 10건)를 cross-encoder로 다시 줄 세운다. 재정렬 점수가 높은 `RERANKER_TOP_K`건을 앞에 두고, 나머지 후보는 원래 순서로 그 뒤에 남긴다. 토큰 예산은 재정렬한 순서로 채운다. 서버 시작 시 `preloadReranker()`를 비동기로 호출하여 첫 recall 요청 전에 모델을 준비한다.
 
 **in-process 리랭커는 기본 비활성이다 (`MEMENTO_RERANKER_ENABLED=true`로 활성).**
 
-기본 모델 `Xenova/ms-marco-MiniLM-L-6-v2`는 영어 MS MARCO 전용 교차 인코더로 한국어 학습 데이터가 없다. 임베딩을 다국어 모델로 바꾼 뒤 절제 실험으로 측정한 결과는 다음과 같다.
+CPU에서 후보 10건을 재정렬하는 데 0.5초쯤 걸리기 때문이다. 다국어 모델 `multilingual-small`을 켜면 순위가 다음과 같이 바뀐다(임베딩 `multilingual-e5-small`, 저장 시각을 1년에 걸쳐 흩은 값).
 
-| 구성 | 격리 R@1 | 격리 R@5 | 코퍼스 R@1 | 코퍼스 R@5 | 코퍼스 MRR | p50 |
-|-|-|-|-|-|-|-|
-| 리랭커 활성 | 50.0% | 67.0% | 74.0% | 95.0% | 0.827 | 561ms |
-| 리랭커 비활성 | 71.0% | 85.0% | 85.0% | 95.0% | 0.890 | 126ms |
+| 자료 | 리랭커 | 1위 | 상위 5개 | 상위 10개 |
+|-|-|-|-|-|
+| 한국어 골드셋 100문항 | 끔 | 87.0% | 96.0% | 99.0% |
+| | 켬 | 98.0% | 99.0% | 99.0% |
+| 보정에 쓰지 않은 평가 자료 27문항 | 끔 | 63.0% | 85.2% | 85.2% |
+| | 켬 | 85.2% | 85.2% | 85.2% |
 
-코퍼스 R@5 한 항목만 무승부이고 나머지 전 지표에서 비활성이 낫다. 되돌릴 수 없는 이유는 상위 30건 중 15건만 남기는 하드 컷이다. 정답이 여기서 잘리면 `_deduplicate`와 `computeRecallScore`가 `rerankerScore`를 그대로 쓰므로 하류 어떤 보정도 복구하지 못한다. MMR 다양성 선택도 리랭커가 있을 때만 동작해 근사 표현이 몰린 구간에서 정답을 상위 5건 밖으로 밀어낸다.
-
-영어 코퍼스에서는 이득일 수 있으므로 켜는 경로는 남긴다. 외부 리랭커 서비스는 이 스위치와 무관하게 동작한다.
+recall 중앙값은 46~119ms에서 456~631ms로 늘어난다. 외부 리랭커 서비스는 이 스위치와 무관하게 동작한다.
 
 **듀얼 모드:**
 - `RERANKER_URL` 설정 시: 외부 HTTP 서비스. 요청은 `POST /rerank { query, texts[], documents[] }`로 두 필드를 함께 전송하며, 응답은 `{ scores[] }`와 TEI(text-embeddings-inference) 규격의 `[{ index, score }]` 배열을 모두 지원한다. `/health`는 상태 코드만 검사하므로 빈 바디(TEI)도 허용된다.
@@ -361,15 +360,16 @@ RRF 병합 이후 상위 30건을 cross-encoder로 재정렬하고 15건만 남�
 | 값 | 모델 | 크기 | 언어 | 권장 대상 |
 |----|------|------|------|-----------|
 | `minilm` (기본값) | Xenova/ms-marco-MiniLM-L-6-v2 | ~80MB | 영어 전용 | 영어 사용자 |
+| `multilingual-small` | Horizon-Labs/multilingual-reranker-small | ~270MB (q8) | 다국어 (한국어 포함) | 한국어·다국어 사용자 |
 | `bge-m3` | onnx-community/bge-reranker-v2-m3-ONNX | ~280MB (q4) | 100+ 언어 (한국어 포함) | GPU 기반 외부 서비스 |
 
-> **in-process 리랭커는 기본 비활성이다.** ms-marco-MiniLM-L-6-v2는 영어 MS MARCO 데이터셋으로만 학습되어 한국어 등 비영어 질의-문서 쌍의 관련성 판단 능력이 없다. bge-m3는 다국어를 다루지만 CPU에서 30건 재정렬에 수 초가 걸려 회상 지연 예산을 크게 넘는다. 따라서 in-process로는 어느 쪽도 권장하지 않으며, 필요하면 GPU 기반 외부 서비스를 `RERANKER_URL`로 붙인다.
+> 한국어나 여러 언어를 쓰면 `multilingual-small`을 고른다. `minilm`은 영어 MS MARCO로만 학습되어 한국어 질의와 본문의 관련성을 판단하지 못하고, 켜면 오히려 순위가 떨어진다. `bge-m3`는 CPU에서 30건 재정렬에 수 초가 걸리므로 GPU 기반 외부 서비스를 `RERANKER_URL`로 붙여 쓴다.
 
 **외부 서비스 장애 시 정책 (`RERANKER_EXTERNAL_FALLBACK`):** 연속 3회 실패 시 두 가지 정책 중 하나가 적용된다.
-- `skip` (기본): in-process로 전환하지 않고 `RERANKER_EXTERNAL_COOLDOWN_MS`(기본 60초) 동안 external 호출 자체를 생략하며, `rerank()`는 RRF 원순서(candidates)를 그대로 반환한다. CPU 부하가 큰 in-process 모델로의 전환이 트래픽 폭주 상황에서 오히려 병목을 전이시키는 것을 방지한다. 쿨다운 만료 후 다음 recall이 external을 1건 재시도하여 성공 시 정상 복귀, 실패 시 다시 쿨다운에 진입한다.
+- `skip` (기본): in-process로 전환하지 않고 `RERANKER_EXTERNAL_COOLDOWN_MS`(기본 60초) 동안 external 호출 자체를 생략하며, `rerank()`는 받은 순서(candidates)를 그대로 반환한다. CPU 부하가 큰 in-process 모델로의 전환이 트래픽 폭주 상황에서 오히려 병목을 전이시키는 것을 방지한다. 쿨다운 만료 후 다음 recall이 external을 1건 재시도하여 성공 시 정상 복귀, 실패 시 다시 쿨다운에 진입한다.
 - `inprocess` (opt-in, 이전 기본 동작): ONNX in-process 모드로 전환. 외부 서비스가 복구되어도 재시작 전까지 inprocess 유지.
 
-어느 모드든 scores 반환 실패 시 RRF 결과 그대로 반환(graceful degradation).
+어느 모드든 점수를 받지 못하면 받은 순서를 그대로 반환(graceful degradation).
 
 **최종 스코어:** `sigmoid(logit) * recency_boost`. `recency_boost = 1 + 0.2 * (recency - 0.5)`이며 recency는 생성일 기준 365일에 걸쳐 1.0에서 0.1까지 선형 감쇠한다(boost 범위 [0.92, 1.1]).
 
@@ -568,8 +568,8 @@ case_events에 verification 이벤트가 추가되면, 그 이벤트에 연결�
 
 검색 호출마다 결과 건수를 `search_param_thresholds` 테이블에 기록하고, minSimilarity를 DB-level CASE 표현식으로 원자적 조정한다.
 
-- 테이블: `agent_memory.search_param_thresholds` (migration-029)
-- 키: `(key_id, query_type, hour_bucket)` — key_id=-1은 마스터/전체 기본값
+- 테이블: `agent_memory.search_param_thresholds` (migration-029, 099)
+- 키: `(key_id, query_type, hour_bucket, embedding_model)` — key_id=-1은 마스터/전체 기본값. 현재 임베딩 모델의 행만 읽는다
 - 학습: `sample_count >= 50` 이후 적용
 - 적응: `avg_result < 1 -> -0.01`, `avg_result > 8 -> +0.01` (대칭, [0.10, 0.60])
 - UPSERT: SELECT 없이 단일 INSERT...ON CONFLICT DO UPDATE (TOCTOU-free)
@@ -619,9 +619,9 @@ architecture.md의 Symbolic Memory Layer 섹션이 전체 설계를 다룬다. �
 `lib/symbolic/PolicyRules.js`. 5개 predicate를 순수 동기 함수로 구현한다:
 1. `decisionHasRationale`: decision 타입에서 `linked_to >= 2` 또는 `RATIONALE_REGEX` 매칭
 2. `errorHasResolutionPath`: error 타입에서 `CAUSE_FIX_REGEX` 매칭 또는 `resolution_status` 존재
-3. `procedureHasStepMarkers`: procedure 타입에서 `STEP_MARKER_REGEX` 매칭
-4. `caseIdHasResolutionStatus`: case_id 보유 파편이 `resolution_status` 누락
-5. `fragmentHasWorkspace`: workspace가 명시값·키 default 어느 쪽으로도 해석되지 않는 경우
+3. `procedureHasStepMarkers`: procedure 타입에서 단계 표시(`STEP_MARKER_REGEX`)나 원인·해결 표현 매칭
+4. `caseIdHasResolutionStatus`: 호출자가 case_id를 준 파편이 `resolution_status` 누락
+5. `fragmentHasWorkspace`: workspace를 인자, 세션, 키 default 어디에서도 정하지 못한 경우
 
 `check(fragment)` 반환: `[{ rule, severity, detail, ruleVersion }]`. DB 조회 없음, 순수 JS 동기.
 
@@ -857,6 +857,7 @@ const output = await this._pipeline(text, { pooling: "mean", normalize: true });
 | LocalEmbedder (e5-small) | Xenova/multilingual-e5-small | ~150 MB |
 | LocalEmbedder (e5-base) | Xenova/multilingual-e5-base | ~300 MB |
 | Reranker (minilm) | Xenova/ms-marco-MiniLM-L-6-v2 | ~80 MB |
+| Reranker (multilingual-small) | Horizon-Labs/multilingual-reranker-small | ~270 MB |
 | Reranker (bge-m3) | onnx-community/bge-reranker-v2-m3-ONNX | ~280 MB |
 | NLIClassifier | Xenova/mDeBERTa-v3-base-mnli-xnli | ~250 MB |
 

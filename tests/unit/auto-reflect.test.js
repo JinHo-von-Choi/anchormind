@@ -116,7 +116,7 @@ describe("_shouldSkipReflect — 보완 케이스", () => {
     const start = new Date("2026-04-19T10:00:00.000Z");
     const end   = new Date(start.getTime() + MIN_SESSION_DURATION_MS);
     const activity = {
-      toolCalls:   { context: 3 },
+      toolCalls:   { context: 2, link: 1 },
       startedAt:   start.toISOString(),
       lastActivity: end.toISOString(),
       fragments:   []
@@ -128,7 +128,7 @@ describe("_shouldSkipReflect — 보완 케이스", () => {
     const start = new Date("2026-04-19T10:00:00.000Z");
     const end   = new Date(start.getTime() + 60_000);
     const activity = {
-      toolCalls:   { context: 3 },
+      toolCalls:   { context: 2, link: 1 },
       startedAt:   start.toISOString(),
       lastActivity: end.toISOString(),
       fragments:   null
@@ -141,7 +141,7 @@ describe("_shouldSkipReflect — 보완 케이스", () => {
     const start = new Date("2026-04-19T10:00:00.000Z");
     const end   = new Date(start.getTime() + 60_000);
     const activity = {
-      toolCalls:   { context: 2 },
+      toolCalls:   { context: 1, link: 1 },
       startedAt:   start.toISOString(),
       lastActivity: end.toISOString(),
       fragments:   []

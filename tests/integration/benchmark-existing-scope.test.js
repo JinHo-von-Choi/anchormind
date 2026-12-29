@@ -7,6 +7,7 @@ const calls = [];
 let rows = [];
 mock.module("../../lib/tools/db.js", {
   namedExports: {
+    getPrimaryPool      : () => null,
     queryWithAgentVector: mock.fn(async (agentId, sql, params) => {
       calls.push({ agentId, sql, params });
       return { rows };

@@ -96,9 +96,9 @@ describe("validateToolArgs (enforce)", () => {
 });
 
 describe("validateToolArgs (warn, off)", () => {
-  it("모드를 지정하지 않으면 warn 으로 동작해 던지지 않는다", () => {
+  it("모드를 지정하지 않으면 enforce 로 동작해 거부한다", () => {
     delete process.env.MEMENTO_TOOL_ARGS_VALIDATION;
-    assert.doesNotThrow(() => validateToolArgs("remember", { content: "x", topic: "t", type: "nope" }));
+    assert.throws(() => validateToolArgs("remember", { content: "x", topic: "t", type: "nope" }), (e) => e.code === -32602);
   });
 
   it("warn 모드는 던지지 않는다", () => {

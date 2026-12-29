@@ -2,7 +2,7 @@
 
 작성자: 최진호
 작성일: 2026-07-16
-수정일: 2026-10-03
+수정일: 2026-12-29
 
 ## 0. 오프라인 골드셋 계측 (기본 절차)
 
@@ -13,19 +13,28 @@
 
 합격 기준: `scripts/baseline-recall.json` 대비 회귀 없음(Recall 하락 2pp 이내, 지연 p95 증가 15% 이내). 회귀 시 종료 코드 2.
 
-검색 동작을 바꾸는 변경(랭킹 가중치, 임계값, 레이어 구성, 프로파일)은 이 명령의 전후 비교를 통과해야 한다. 기준선을 갱신할 때는 `--save-baseline`을 쓴다. 저장 파일에는 임베딩 provider, 모델, 차원이 함께 기록되고, `--baseline` 비교는 모델이나 차원이 다르면 경고한다. 임베딩된 파편이 0건인 실행(`--no-seed` 포함)은 `--save-baseline`을 거부한다. 실행 전에 대상 DB(host, port, database)를 한 줄로 출력하며, 기본 `isolated` 모드는 격리 키 `benchmark-harness-key`(상태 `inactive`) 행을 `api_keys`에 한 번 만든다.
+검색 동작을 바꾸는 변경(랭킹 가중치, 임계값, 레이어 구성, 프로파일)은 이 명령의 전후 비교를 통과해야 한다. 두 기준선과 함께 `--goldset tests/fixtures/recall-goldset-heldout.jsonl`도 앞뒤로 돌려 본다. 이 자료는 긴 대화 기록, 영어와 식별자가 섞인 질의, 저장된 답이 없는 질문으로 이루어져 있고 가중치를 고르는 데 쓰지 않는다. 기준선을 갱신할 때는 `--save-baseline`을 쓴다. 저장 파일에는 임베딩 provider, 모델, 차원이 함께 기록되고, `--baseline` 비교는 모델이나 차원이 다르면 경고한다. 임베딩된 파편이 0건인 실행(`--no-seed` 포함)은 `--save-baseline`을 거부한다. 실행 전에 대상 DB(host, port, database)를 한 줄로 출력하며, 기본 `isolated` 모드는 격리 키 `benchmark-harness-key`(상태 `inactive`) 행을 `api_keys`에 한 번 만든다.
 
-측정 시 유의할 점이 둘 있다.
+결과의 `miss_stages`는 10위 안에 들지 못한 질의를 놓친 단계로 나눈다. `candidate`는 후보에 없었던 것, `ranking`은 후보에 있었지만 순위에서 밀린 것, `budget`은 토큰 예산에서 잘린 것이다. `answered_as_partial`은 정답이 결과에 있는데도 `evidence.status`가 `partial`이었던 질의 수다.
+
+측정 시 유의할 점이 셋 있다.
 
 - 기본 `isolated` 모드는 적재한 골드셋 파편만 후보로 두므로 회차 간 결과가 동일하다. `--key-scope corpus`는 운영 파편과 경쟁시켜 체감에 가깝지만 코퍼스가 계속 변하므로 회차 간 비교에 쓰지 않는다.
+- 적재 시각은 기본으로 지난 365일에 흩어진다(`--age-spread 365`). 모두 같은 날 적재하면 최근성 점수가 같아져, 최근성이나 중요도가 유사도를 덮는 결함이 드러나지 않는다.
 - `--repeat`는 한 번 적재 후 평가만 반복한다. 적재 직후 형태소 등록과 자동 링크 생성이 끝나기를 기다리는 안정화 단계가 들어가며, 이 대기를 생략하면 같은 코드에서도 회차마다 순위가 흔들린다.
 
-2026-08-28 기준선(임베딩 모델 `Xenova/bge-m3` 기준):
+기준선(기본 임베딩 모델 `Xenova/multilingual-e5-small`, 리랭커 꺼짐, `--age-spread 365`):
 
-| 모드 | 파일 | Recall@1 | Recall@5 | MRR | p95 |
-|-|-|-|-|-|-|
-| 격리 | `scripts/baseline-recall.json` | 50.0% | 67.0% | 0.5634 | 491ms |
-| 코퍼스 경쟁 | `scripts/baseline-recall-corpus.json` | 74.0% | 94.0% | 0.8249 | 667ms |
+| 모드 | 파일 | Recall@1 | Recall@5 | Recall@10 | MRR | p95 |
+|-|-|-|-|-|-|-|
+| 격리 | `scripts/baseline-recall.json` | 87.0% | 96.0% | 99.0% | 0.914 | 70ms |
+| 코퍼스 경쟁 | `scripts/baseline-recall-corpus.json` | 87.0% | 96.0% | 98.0% | 0.910 | 69ms |
+
+코퍼스 경쟁 기준선은 LoCoMo 대화 하나(369턴)를 먼저 적재한 DB에서 잰 값이다. 다음 순서로 다시 만들 수 있다.
+
+    node scripts/build-locomo-goldset.js --out /tmp/locomo.jsonl --conversations 2
+    node bin/memento.js benchmark --goldset /tmp/locomo.jsonl --no-cleanup
+    node bin/memento.js benchmark --key-scope corpus --save-baseline scripts/baseline-recall-corpus.json
 
 두 기준선은 임베딩 모델이 바뀌면 함께 무효가 된다. 유사도 값의 대역이 모델마다 달라 절대값 비교가 성립하지 않기 때문이다. 모델 교체 시 두 파일을 모두 재수립한다.
 

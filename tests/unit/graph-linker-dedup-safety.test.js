@@ -30,6 +30,8 @@ mock.module("../../lib/tools/db.js", {
       }
       /** 보존 판정(RetentionGuard): 자동 정리가 꺼진 범위가 없다 */
       if (normalized.includes("key_retention_policies")) return { rows: [{ any: false }] };
+      /** 유사도 기준 표본: 파편이 모자라 정해 둔 기준을 쓴다 */
+      if (normalized.startsWith("SELECT embedding::text")) return { rows: [] };
       throw new Error(`unexpected SQL: ${normalized}`);
     }
   }
@@ -82,14 +84,15 @@ test("high semantic similarity does not retire distinct batch memories", async (
   assert.equal(writes.length, 0, "different content must never be soft-deleted as an exact duplicate");
   assert.equal(warnings.length, 0, "near-duplicates are reported as periodic totals, not per pair");
   /** 중복 판정은 같은 key 범위의 이전 파편에서만 고르고, 링크 후보도 같은 key 범위에서 고른다. */
-  assert.match(scoredQuery.sql, /AND f\.key_id = \$5/);
+  assert.match(scoredQuery.sql, /AND f\.key_id = \$6/);
   assert.match(scoredQuery.sql, /similarity >= 0\.90 AND same_workspace AND \(created_at < \$3::timestamptz/);
-  assert.match(scoredQuery.sql, /similarity > 0\.7/);
+  assert.match(scoredQuery.sql, /similarity > \$5/);
   assert.deepEqual(scoredQuery.params, [
     "frag-b",
     "batch-canary",
     "2026-09-09T05:25:43.875Z",
     "ws-a",
+    0.7,
     "key-web"
   ]);
 });
@@ -117,7 +120,7 @@ test("a source without key_id compares only against rows without key_id", async 
   await new GraphLinker().linkFragment("frag-b", "system", null, []);
 
   assert.match(scoredQuery.sql, /AND f\.key_id IS NULL/);
-  assert.equal(scoredQuery.params.length, 4);
+  assert.equal(scoredQuery.params.length, 5);
 });
 
 test("an older byte-identical memory remains the winner", async () => {

@@ -43,8 +43,15 @@ describe("agentId transport length validation", () => {
         const beforeResources = resourceCalls;
         const beforeDenials = await rbacDeniedTotal.get();
         const rejected = await invoke("a".repeat(129));
-        assert.equal(rejected.response.error.code, -32602);
-        assert.match(rejected.response.error.message, /agentId.*128/);
+        if (method === "tools/call") {
+          assert.equal(rejected.response.result.isError, true);
+          const body = JSON.parse(rejected.response.result.content[0].text);
+          assert.equal(body.code, "INVALID_ARGUMENT");
+          assert.match(body.fix, /agentId.*128/);
+        } else {
+          assert.equal(rejected.response.error.code, -32602);
+          assert.match(rejected.response.error.message, /agentId.*128/);
+        }
         assert.equal(toolCalls, beforeTools);
         assert.equal(resourceCalls, beforeResources);
         assert.deepEqual(await rbacDeniedTotal.get(), beforeDenials);

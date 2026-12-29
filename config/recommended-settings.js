@@ -31,6 +31,6 @@ export function recommendedSettingsGap(env = process.env) {
   if (env.MEMENTO_FRAME_OPTIONS === "off")               gap.push("MEMENTO_FRAME_OPTIONS=deny");
   if (env.MEMENTO_OAUTH_REDIRECT_CHECK === "warn")       gap.push("MEMENTO_OAUTH_REDIRECT_CHECK=enforce");
   if (env.MEMENTO_SSE_QUERY_KEY === "allow")             gap.push("MEMENTO_SSE_QUERY_KEY=deny");
-  if (env.MEMENTO_TOOL_ARGS_VALIDATION !== "enforce")    gap.push("MEMENTO_TOOL_ARGS_VALIDATION=enforce");
+  if (["warn", "off"].includes(env.MEMENTO_TOOL_ARGS_VALIDATION))    gap.push("MEMENTO_TOOL_ARGS_VALIDATION=enforce");
   return gap;
 }

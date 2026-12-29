@@ -321,9 +321,9 @@ describe("기록 문장의 검토 열", () => {
       { agentId: "default", keyId: null, conflictSql: "" });
     const { sql, params } = statements[0];
     assert.match(sql, /embedding, review_state, review_reason\)/);
-    assert.equal(params.length, 52);
-    assert.deepEqual(params.slice(24, 26), ["pending", "mode_all"]);
-    assert.deepEqual(params.slice(50, 52), [null, null]);
+    assert.equal(params.length, 54);
+    assert.deepEqual(params.slice(25, 27), ["pending", "mode_all"]);
+    assert.deepEqual(params.slice(52, 54), [null, null]);
   });
 
   it("일괄 INSERT는 검토 값이 없으면 열과 값이 늘지 않는다", async () => {
@@ -333,7 +333,7 @@ describe("기록 문장의 검토 열", () => {
     await processor._insertChunk(client, [{ index: 0, fragment: { id: "f0", content: BENIGN, topic: "ops", type: "fact", keywords: [], content_hash: "h" } }],
       [{}], { agentId: "default", keyId: null, conflictSql: "" });
     assert.doesNotMatch(statements[0].sql, /review_state/);
-    assert.equal(statements[0].params.length, 24);
+    assert.equal(statements[0].params.length, 25);
   });
 });
 

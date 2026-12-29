@@ -79,8 +79,10 @@ export const SWITCHES = Object.freeze([
   boolOff("ENABLE_OPENAPI", "네트워크", "GET /openapi.json 엔드포인트를 연다"),
 
   /* 입력 검증과 쓰기 경로 */
-  enumOf("MEMENTO_TOOL_ARGS_VALIDATION", ["off", "warn", "enforce"], "warn", "쓰기 경로", "tools/call 인자를 inputSchema와 대조하는 방식", { off: ["off"], invalid: "enforce", emptyOnly: true }),
-  enumOf("MEMENTO_MISSING_WORKSPACE", ["warn", "reject", "allow"], "warn", "쓰기 경로", "workspace도 키 기본값도 없는 remember, batch_remember, reflect를 경고하거나 거부한다", { off: ["allow"] }),
+  enumOf("MEMENTO_TOOL_ARGS_VALIDATION", ["off", "warn", "enforce"], "enforce", "쓰기 경로", "tools/call 인자를 inputSchema와 대조하는 방식", { off: ["off"], invalid: "enforce", emptyOnly: true }),
+  enumOf("MEMENTO_INPUT_ERROR_FORMAT", ["tool", "protocol"], "tool", "쓰기 경로", "받아들이지 않은 입력을 고치는 법이 실린 도구 결과(isError)로 알리거나 JSON-RPC 오류로 알린다"),
+  enumOf("MEMENTO_CONTENT_OVERFLOW", ["reject", "truncate"], "reject", "쓰기 경로", "저장 상한을 넘는 본문을 거부하거나 잘라서 저장한다"),
+  enumOf("MEMENTO_MISSING_WORKSPACE", ["warn", "reject", "allow"], "reject", "쓰기 경로", "workspace도 키 기본값도 없는 remember, batch_remember, reflect를 경고하거나 거부한다", { off: ["allow"] }),
   enumOf("MEMENTO_SESSION_WORKSPACE", ["warn", "reject", "off"], "warn", "쓰기 경로", "세션에 묶인 workspace와 다른 workspace를 쓴 호출을 경고하거나 거부하거나, 세션 workspace를 쓰지 않는다", { off: ["off"] }),
   enumOf("MEMENTO_RECALL_OTHER_WORKSPACES", ["auto", "off"], "auto", "검색", "recall이 근거를 찾지 못하면 읽을 수 있는 다른 workspace에서 한 번 더 찾아 따로 싣는다", { off: ["off"] }),
   boolOff("MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN", "쓰기 경로", "inputSchema에 없는 인자를 위반으로 보지 않는다"),

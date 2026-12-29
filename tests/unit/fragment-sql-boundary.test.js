@@ -46,6 +46,7 @@ const ALLOWED = {
   "admin/FragmentHealth.js": 1, // /stats와 /memory/anomalies의 파편 상태 개수를 관리 범위로 한 문장에서 센다
   "admin/ReviewStore.js": 8, // 검토 대기 목록, 일괄 결정 대상의 검토 사유 조회, 잠금 순서용 결정 대상 사전 조회, 결정 대상 행 잠금과 승인, 거절 상태 변경, 자동 거절의 잠금과 갱신. 결정 기록 표와 같은 트랜잭션에 쓰므로 데이터 계층 객체를 거치지 않는다
   "admin/ScopeFilter.js": 1, // fragment_links 범위 술어가 양 끝 파편의 workspace를 보는 EXISTS 부분 질의다. 관리 SQL의 술어 조각이며 질의를 실행하지 않는다
+  "tools/workspace-missing.js": 1, // 저장 경고를 정하려고 같은 이름의 workspace에 유효 파편이 있는지 본다
   "keys/workspace-alias.js": 1, // 별칭을 적용하기 전에 원래 이름의 유효 파편이 남아 있는지 본다
   "memory/TrashSql.js": 1, // 휴지통 파편 되살리기. 휴지통 기록 삭제와 valid_to 복원을 한 문장으로 한다
   "memory/read/DeviceBoundary.js": 1, // recall 결과 파편의 저장 장비를 한 번에 읽는다
@@ -100,6 +101,7 @@ const ALLOWED = {
   "memory/read/KeyNameEnricher.js": 1,
   "memory/read/ProvenanceLoader.js": 1, // 답 꾸러미, recall 응답, context core 후보의 출처 열(source, origin, trust_tier)을 대체 체인 조회와 같은 recall의 agent, 키, workspace 범위 절로 읽는다. 답 꾸러미 source 조회를 옮겨 와 AnswerPackLoader에는 직접 접근이 없다. FragmentReader 메서드로 옮기면 그 범위 절을 중복한다
   "memory/read/RankSimilarity.js": 1, // 이미 범위를 통과한 후보 id의 순위용 코사인. 순위 보정 전용 질의를 한 모듈에 두어 FragmentReader의 크기를 늘리지 않는다
+  "memory/read/SimilaritySample.js": 1, // 유사도 기준을 잡는 무작위 파편 벡터를 키 조건과 함께 읽는다. 표본 보관과 한 모듈에 둔다
   "memory/read/LexicalSearch.js": 1, // 본문 어휘 채널 질의. content_tokens 전문 검색과 범위 조건을 한 모듈에 두어 FragmentReader의 크기를 늘리지 않는다
   "memory/read/StitchSourceLoader.js": 1,
   "memory/read/SyntheticQuerySearch.js": 1,

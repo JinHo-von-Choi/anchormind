@@ -248,6 +248,7 @@ MEMENTO_METRICS_DEFAULT=off node --experimental-test-module-mocks --test \
 node bin/memento.js benchmark --repeat 3                                       # isolated: 골드셋 파편만 후보
 node bin/memento.js benchmark --key-scope corpus --repeat 3                     # corpus: 기존 파편과 경쟁
 node bin/memento.js benchmark --baseline scripts/baseline-recall.json           # 기준선 비교
+node bin/memento.js benchmark --goldset tests/fixtures/recall-goldset-heldout.jsonl  # 보정에 쓰지 않는 평가 자료
 ```
 
 - 회귀 판정은 isolated 모드와 기준선 비교로 한다. isolated는 회차마다 결과가 같다. corpus는 데이터가 바뀌면 함께 흔들린다.
@@ -258,7 +259,7 @@ node bin/memento.js benchmark --baseline scripts/baseline-recall.json           
 
 ```bash
 export DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<throwaway_db>
-export EMBEDDING_PROVIDER=transformers EMBEDDING_MODEL=Xenova/bge-m3 EMBEDDING_DIMENSIONS=1024
+export EMBEDDING_PROVIDER=transformers EMBEDDING_MODEL=Xenova/multilingual-e5-small EMBEDDING_DIMENSIONS=384
 npm run migrate
 node scripts/post-migrate-flexible-embedding-dims.js
 EMBEDDING_ENABLED=true node bin/memento.js benchmark --repeat 3 --save-baseline scripts/baseline-recall.json

@@ -311,11 +311,12 @@ node bin/memento.js remember "배포 완료" --topic deploy-2026 --type procedur
 | `--source <name>` | 출처 라벨 (기본: cli) |
 | `--stdin` | 표준 입력에서 내용을 읽는다 (TTY가 아니면 자동 감지, 최대 1MB) |
 | `--idempotency-key <k>` | 동일 키가 있으면 저장 건너뜀 (멱등성 보장) |
+| `--overflow <mode>` | 300자(episode 1000자)를 넘는 본문의 처리. `reject`(기본) 또는 `truncate` |
 
 로컬 모드(`--remote` 없음)는 서버 remember와 같은 의미 쓰기 관문을 거쳐 FragmentWriter로 기록한다.
 
 - 이메일, 비밀번호 필드, 휴대전화 번호, API 키와 토큰, 개인 키, 주민등록번호, 카드 번호 형태를 마스킹한다(`MEMENTO_SENSITIVE_SCAN`).
-- 300자(episode는 1000자)를 넘는 본문은 잘라 저장한다.
+- 300자(episode는 1000자)를 넘는 본문은 저장하지 않고 고치는 법을 출력한다. `--overflow truncate`를 주면 잘라 저장한다.
 - 지정한 키워드는 소문자로 정규화하고 본문에서 추출한 키워드와 합친다.
 - 중복 판정 범위(`MEMENTO_DEDUP_SCOPE`, 기본은 같은 workspace 또는 전역 파편)에 같은 본문이 이미 있으면 새 행을 만들지 않고 기존 파편 id를 출력한다.
 - importance는 서버 저장과 같은 유형별 상한을 적용해 저장한다(출력은 요청 값).
@@ -837,7 +838,9 @@ node bin/memento.js benchmark --save-baseline scripts/baseline-recall.json
 node bin/memento.js benchmark --baseline scripts/baseline-recall.json
 ```
 
-주요 옵션: `--goldset <path>`(기본 `tests/fixtures/recall-goldset.jsonl`), `--baseline <path>`, `--save-baseline <path>`, `--limit <n>`, `--repeat <n>`, `--synthetic`, `--page-size <n>`, `--key-scope isolated|corpus`, `--agent-id <id>`(기본 `benchmark-harness`), `--workspace <name>`(기본 `__benchmark__`), `--age-spread <days>`, `--isolation-probe`, `--no-seed`, `--no-cleanup`, `--format table|json`.
+주요 옵션: `--goldset <path>`(기본 `tests/fixtures/recall-goldset.jsonl`), `--baseline <path>`, `--save-baseline <path>`, `--limit <n>`, `--repeat <n>`, `--synthetic`, `--page-size <n>`, `--key-scope isolated|corpus`, `--agent-id <id>`(기본 `benchmark-harness`), `--workspace <name>`(기본 `__benchmark__`), `--token-budget <n>`(기본 4000), `--age-spread <days>`(기본 365), `--isolation-probe`, `--no-seed`, `--no-cleanup`, `--format table|json`.
+
+recall 도구의 기본 토큰 예산은 1,000이라, 에이전트가 실제로 받는 결과를 보려면 `--token-budget 1000`을 준다. 항목은 `store` 대신 다른 항목의 id 목록 `expected`로 정답을 가리킬 수 있다. `expected`가 빈 배열이면 저장된 답이 없는 질문이라 순위 지표에서 빼고, 그런데도 `evidence.status`가 `supported`로 나온 수를 `metrics.unanswerable`에 센다. `metrics.miss_stages`는 놓친 질의를 후보에 없음(`candidate`), 순위에서 밀림(`ranking`), 토큰 예산에서 잘림(`budget`)으로 나눈다. `tests/fixtures/recall-goldset-heldout.jsonl`은 가중치를 고르는 데 쓰지 않는 평가 자료이고, `scripts/build-locomo-goldset.js`는 LoCoMo 대화를 같은 형식의 골드셋으로 바꾼다.
 
 골드셋 항목에는 `mention_days_ago`, `distractor`, `time_range`를 줄 수 있다. `mention_days_ago`는 적재 시각을 그 일수 전으로 두고, `distractor: true`는 질의 없이 적재만 한다. `time_range`는 recall의 `timeRange`로 넘어간다. 시간 질의 골드셋 `tests/fixtures/recall-goldset-temporal.jsonl`은 질의 8건과 방해 항목 8건으로 이루어진다.
 

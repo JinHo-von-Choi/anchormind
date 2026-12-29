@@ -21,7 +21,7 @@ import {
   CONTENT_TRUNCATED_RULE
 } from "../../lib/memory/write/WriteGate.js";
 
-const stateOf = (fields, base = null) => ({ entry: "remember", op: "create", mode: "production", fields, base, draft: null, ctx: {}, violations: [] });
+const stateOf = (fields, base = null) => ({ entry: "remember", op: "create", mode: "production", fields, base, draft: null, ctx: { overflow: "truncate" }, violations: [] });
 
 describe("truncateContent", () => {
   it("상수를 내보낸다", () => {
@@ -93,11 +93,11 @@ describe("hard gate 제외와 응답 필드", () => {
   });
 });
 
-import { STORAGE_CONTRACT_TEXT, MAX_CONTENT_INPUT_LENGTH } from "../../lib/memory/contentGuard.js";
+import { STORAGE_CONTRACT_TEXT } from "../../lib/memory/contentGuard.js";
 
 describe("저장 계약 문구", () => {
-  it("코드 상수에서 만들어져 세 수치와 응답 필드 이름을 담는다", () => {
-    for (const piece of [`${MAX_FRAGMENT_LENGTH}자`, `${MAX_EPISODE_FRAGMENT_LENGTH}자`, `${MAX_CONTENT_INPUT_LENGTH}자`, "content_truncated", "contentTruncated"]) {
+  it("코드 상수에서 만들어져 두 상한을 담는다", () => {
+    for (const piece of [`${MAX_FRAGMENT_LENGTH}자`, `${MAX_EPISODE_FRAGMENT_LENGTH}자`]) {
       assert.ok(STORAGE_CONTRACT_TEXT.includes(piece), piece);
     }
   });

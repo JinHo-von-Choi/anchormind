@@ -486,9 +486,36 @@ Content-Type: application/json
 
 ### 도구 인자 점검과 오류 응답
 
-`tools/call`의 인자는 해당 도구의 `inputSchema`와 대조된다. 점검은 최상위 필드와 배열 항목에 대해 타입, `enum`, 범위, `maxLength`, `maxItems`, `pattern`, `oneOf`, 필수 필드, 스키마에 없는 필드를 본다. `MEMENTO_TOOL_ARGS_VALIDATION`(`off`, `warn`, `enforce`, 기본 `warn`)이 동작을 정한다. `warn`은 경고 로그만 남기고 호출을 진행하며, `enforce`는 위반 시 JSON-RPC `-32602`와 `Invalid arguments for <tool>: <사유>` 메시지로 거절한다. `MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN=true`이면 스키마에 없는 필드를 위반으로 보지 않는다.
+`tools/call`의 인자는 해당 도구의 `inputSchema`와 대조된다. 점검은 최상위 필드와 배열 항목에 대해 타입, `enum`, 범위, `maxLength`, `maxItems`, `pattern`, `oneOf`, 필수 필드, 스키마에 없는 필드를 본다. `MEMENTO_TOOL_ARGS_VALIDATION`(`off`, `warn`, `enforce`, 기본 `enforce`)이 동작을 정한다. `enforce`는 맞지 않는 호출을 실행하지 않고 고치는 법을 돌려주며, `warn`은 경고 로그만 남기고 호출을 진행한다. `MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN=true`이면 스키마에 없는 필드를 위반으로 보지 않는다.
 
-도구 처리 중 내부 예외(DB 드라이버, 런타임 오류)는 응답에 `Internal error`로 나가고 원문은 서버 로그와 감사 기록에만 남는다. `remember`, `batch_remember`(항목의 `type`), `amend`, `link`, `tool_feedback`의 열거형 인자 값이 저장소 제약에 맞지 않으면 `{ "success": false, "error": "Invalid arguments for <tool>: <param>: must be one of a|b|c", "code": "INVALID_ARGUMENT" }`를 돌려준다. 정의에 해당 파라미터를 선언하지 않은 도구는 `Internal error`를 돌려준다. 제약 위반에서 나온 인자 오류는 도구 결과(`isError`)에 문자열 코드 `INVALID_ARGUMENT`를 싣고, `enforce` 모드의 스키마 검증은 JSON-RPC `-32602`를 쓴다. `MEMENTO_PROVENANCE=on`(기본)이면 `remember`의 `origin`과 `batch_remember` 항목의 `origin`이 허용 값(user_stated, agent_inferred, tool_output, external_content, consolidation, import) 밖이면 `MEMENTO_TOOL_ARGS_VALIDATION`과 관계없이 쓰기 관문이 `-32602`로 거부한다(일괄 저장은 그 항목만 실패).
+받아들이지 않은 호출은 `isError: true`인 도구 결과로 돌아온다. 본문은 다음 모양이다.
+
+```json
+{
+  "success": false,
+  "code": "INVALID_ARGUMENT",
+  "error": "content length 398 exceeds the stored limit 300",
+  "problems": [{ "param": "content", "rule": "content_too_long", "limit": 300, "actual": 398 }],
+  "fix": "본문은 300자까지 저장합니다(보낸 본문 398자). 다음 가운데 하나로 다시 보내세요.\n- 98자 이상 줄이기\n- 사실별로 나눠 batch_remember로 보내기\n- 작업 경과라면 type=\"episode\"로 보내기(1000자까지)",
+  "example": { "tool": "remember", "arguments": { "content": "...", "topic": "...", "type": "fact" } },
+  "retryable": true
+}
+```
+
+| 필드 | 설명 |
+|-|-|
+| `code` | `INVALID_ARGUMENT`(인자 형식, 길이, workspace 누락) 또는 `SYMBOLIC_POLICY_VIOLATION`(정책 규칙, 민감 정보, 앵커 권한) |
+| `problems` | 어느 인자가 어떤 규칙에 걸렸는지. 위반이 여럿이면 모두 싣는다 |
+| `violations` | 정책 거부일 때만. 위반한 정책 규칙 이름 |
+| `fix` | 고치는 법 |
+| `example` | 바로 부를 수 있는 호출 예시 |
+| `retryable` | 고쳐서 다시 부를 수 있는지. 같은 세션에서 같은 인자로 세 번째 거부되면 `false`가 된다 |
+
+`batch_remember`와 `reflect`는 문제가 있는 항목만 거부하고 나머지를 저장한다. 거부한 항목에도 같은 필드가 붙는다. JSON-RPC 오류를 직접 처리하는 클라이언트는 `MEMENTO_INPUT_ERROR_FORMAT=protocol`로 `-32602`(정책 거부는 `-32003`)를 받는다. 없는 도구, 인증, 권한 오류는 이 값과 관계없이 JSON-RPC 오류다.
+
+뜻이 하나뿐인 인자는 고쳐서 받고, 무엇을 고쳤는지 `_meta.corrected_args`(`from`, `to`, `rule`)에 싣는다. 별칭(`recall`의 `types`에 값이 하나일 때 `type`), 대소문자와 밑줄만 다른 이름, JSON 문자열로 보낸 배열, `"true"`나 `"5"`처럼 문자열로 보낸 불리언과 숫자가 여기에 든다. 별칭과 정식 인자의 값이 서로 다르면 고치지 않고 거부한다.
+
+도구 처리 중 내부 예외(DB 드라이버, 런타임 오류)는 응답에 `Internal error`로 나가고 원문은 서버 로그와 감사 기록에만 남는다. `MEMENTO_PROVENANCE=on`(기본)이면 허용 값 밖의 `origin`은 `MEMENTO_TOOL_ARGS_VALIDATION`과 관계없이 거부한다(일괄 저장은 그 항목만 거부).
 
 내부 작업 전용 agentId(`system`, `admin`)는 `MEMENTO_RESERVED_AGENT_IDS`(`warn`, `enforce`, 기본 `warn`)로 다룬다. `warn`은 API 키 요청에서 쓰면 경고 로그(키 앞 8자 포함)만 남기고, `enforce`는 FORBIDDEN(`-32001`)으로 거부한다. master 키는 두 방식 모두 허용한다.
 
@@ -778,7 +805,7 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 `_meta`: recall/context 응답 최상위의 메타데이터 래퍼.
 
 - `searchEventId`: 검색 이벤트 식별자. 후속 `tool_feedback` 호출 시 FK로 사용.
-- `hints`: 검색 결과 신호 배열(`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, `active_errors` 등). `topic_mismatch`는 지정한 topic으로 0건이면서 키 스코프 내에 유사 topic이 존재할 때 발화하며 제안된 topic으로의 재검색을 권고한다. `contradiction_pending`은 반환 파편에 미해결 contradicts 링크가 있을 때 발화하며 amend 정리를 권고한다. workspace, 세션 workspace, key default가 모두 없는 global-only 조회가 0건이면 `no_results`의 제안은 해당 workspace를 지정해 재검색하도록 안내한다.
+- `hints`: 검색 결과 신호 배열(`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, `active_errors` 등). `topic_mismatch`는 지정한 topic으로 0건이면서 키 스코프 내에 유사 topic이 존재할 때 발화하며 제안된 topic으로의 재검색을 권고한다. topic을 빼면 찾을 수 있는 파편이 있으면 `found_outside_topic`이 앞에 오고, 그 파편을 최대 3건 `_meta.outside_topic`에 싣는다(`fragments`는 비어 있다). `contradiction_pending`은 반환 파편에 미해결 contradicts 링크가 있을 때 발화하며 amend 정리를 권고한다. workspace, 세션 workspace, key default가 모두 없는 global-only 조회가 0건이면 `no_results`의 제안은 해당 workspace를 지정해 재검색하도록 안내한다.
 
 `default_workspace`가 없는 공유 키에서 저장 시 workspace를 명시했다면 recall/context에도 같은 workspace를 전달한다. 생략한 조회는 세션 workspace를 쓰고, 세션 값도 없으면 전역(NULL) 파편만 대상으로 하므로 저장된 workspace 파편이 사라진 것처럼 보일 수 있다. 업그레이드 전 Redis Working Memory 항목은 workspace 필드가 없어 scoped/global-only context에서 제외되며, master의 `allWorkspaces=true`에서만 포함된다.
 - `suggestion`: 사용 패턴 기반 도구 제안.
@@ -869,7 +896,8 @@ reason code 목록 (최대 3개):
 | 필드 | 설명 |
 |-|-|
 | `intent`, `intent_source` | 질문 의도와 그 출처(`explicit`, `auto`) |
-| `status` | `no_evidence`(결과 없음), `conflicting`(상위 10건에 아직 유효한 충돌 상대), `partial`(질의 핵심 낱말 가운데 결과 본문이나 키워드에 나온 비율이 0.5 미만), `supported`. 낱말은 본문 어휘 채널과 같은 토큰화를 쓰고 의문사와 기능어는 뺀다. 결과 상위 30건만 본다 |
+| `status` | `no_evidence`(결과 없음), `conflicting`(상위 10건에 아직 유효한 충돌 상대), `partial`(질의 핵심 낱말 가운데 상위 5건의 본문이나 키워드에 나온 비율이 0.5 미만이거나, 상위 5건에 낱말 검색과 의미 검색이 함께 찾은 파편이 없음), `supported`. 낱말은 본문 어휘 채널과 같은 토큰화를 쓰고 의문사와 기능어는 뺀다 |
+| `weak_match` | 두 검색이 함께 찾은 파편이 상위 5건에 없어 `partial`이 되었을 때만 `true`. 찾는 내용이 저장되어 있지 않을 가능성이 크므로 본문을 확인하고 쓴다 |
 | `coverage`, `uncovered_terms` | 덮인 비율과 결과 본문과 키워드에 나오지 않은 질의 낱말. `partial`이면 이 낱말로 다시 검색하고, `no_evidence`면 기억에 없다고 답하는 데 쓴다 |
 | `bundle` | 의도가 `aggregate`, `temporal`, `state`일 때만. `rows`(세계 시각 오름차순: `id`, `time`, `time_basis`(`event`, `mention`, `stored`), 있을 때 `precision`, `mentioned`, `state`, `conflicts_with`, 본문 앞 160자 `preview`), `distinct_count`(날짜 머리와 공백을 무시하고 같은 본문을 하나로 센 수), `duplicate_ids`, `coverage`(`truncated`이면 페이지나 예산 때문에 후보가 더 있다) |
 | `digests` | `MEMENTO_DIGEST=on`(기본)이고 묶음 요약이 있을 때만. 의도가 `lookup`이 아니면 요청 topic(없으면 결과 상위 topic 3개)의 `topic_timeline`, 선호를 묻는 질의(선호, 좋아하, 추천, prefer, favorite, recommend 등)나 `type: "preference"`면 `preference_profile`. 항목은 `kind`, `subject`, `item_count`, `updated_at`, `content`. 같은 키, workspace, agent의 요약만 읽고, 출처 파편이 하나라도 유효하지 않은 요약은 싣지 않는다 |
@@ -961,9 +989,10 @@ reason code 목록 (최대 3개):
 
 | 이름 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| content | string | O | 기억할 내용 (1~3문장, 300자 이내, episode는 1000자). 초과분은 폐기되고 끝에 `...`이 붙으며 응답의 `content_truncated`로 알려준다. 입력 자체(content 필드)는 모든 유형에서 최대 4000자까지 허용되며 초과 시 `-32602` 오류로 거부된다 |
+| content | string | O | 기억할 내용 (1~3문장, 300자 이내, episode는 1000자). 상한을 넘으면 저장하지 않고 고치는 법을 돌려준다. `overflow`가 `truncate`이면 상한까지 잘라 저장한다 |
+| overflow | string | - | 본문이 저장 상한을 넘을 때의 처리. `reject`(기본)는 거부하고, `truncate`는 잘라 저장하면서 `content_truncated`로 알린다. 응답을 읽고 고칠 수 없는 훅과 스크립트에서 `truncate`를 쓴다. 기본값은 `MEMENTO_CONTENT_OVERFLOW`로 바꾼다 |
 | topic | string | O | 주제 (예: database, email, deployment, security) |
-| type | string | O | 파편 유형. fact, decision, error, preference, procedure, relation, episode. episode 외 타입은 300자, episode는 1000자를 넘는 분량을 폐기한다. |
+| type | string | O | 파편 유형. fact, decision, error, preference, procedure, relation, episode. 본문 상한은 episode가 1000자, 나머지는 300자다. |
 | keywords | string[] | - | 검색용 키워드. 지정해도 본문에서 추출한 키워드가 뒤에 병합되며(중복 제거, 최대 10개) 지정 키워드가 우선한다. 미입력 시 본문 추출만 사용 |
 | importance | number | - | 중요도 0~1 (미입력 시 type별 기본값) |
 | source | string | - | 출처 (세션 ID, 도구명 등) |
@@ -984,7 +1013,7 @@ reason code 목록 (최대 3개):
 | assertionStatus | string | - | 파편의 신뢰도 수준 (observed, inferred, verified, rejected). 기본값: observed |
 | affect | string | - | 기억 당시의 정서 상태 태그. 기본값: neutral. 유효값: neutral, frustration, confidence, surprise, doubt, satisfaction |
 | idempotencyKey | string | - | 재시도 안전 식별자 (최대 128자). 같은 key_id 범위에서 동일 값으로 remember를 반복 호출하면 새 파편을 생성하지 않고 기존 파편 id를 반환한다. 클라이언트 재시도·네트워크 중복 방지 목적. |
-| origin | string | - | 기억의 출처 주장: user_stated, agent_inferred, tool_output, external_content, consolidation, import. 서버는 이 값과 initialize의 `clientInfo.name`, 키 상한으로 `trust_tier`(0~3)를 정한다. 등급은 출처 등급(user_stated 3, external_content 1, 그 밖 2)과 키 상한(권한 `trusted_origin` 또는 마스터 키 3, 그 밖 2) 중 작은 값이고, 1 이하는 context의 ANCHOR와 CORE 주입에서 빠진다. `consolidation`과 `import`도 주장할 수 있으며 다른 출처와 같이 출처 등급(2)과 키 상한 중 작은 값을 받는다. 허용 밖의 값은 `-32602`. 미지정이면 출처 없음(등급 2). `MEMENTO_PROVENANCE=off`이면 무시된다 |
+| origin | string | - | 기억의 출처 주장: user_stated, agent_inferred, tool_output, external_content, consolidation, import. 서버는 이 값과 initialize의 `clientInfo.name`, 키 상한으로 `trust_tier`(0~3)를 정한다. 등급은 출처 등급(user_stated 3, external_content 1, 그 밖 2)과 키 상한(권한 `trusted_origin` 또는 마스터 키 3, 그 밖 2) 중 작은 값이고, 1 이하는 context의 ANCHOR와 CORE 주입에서 빠진다. `consolidation`과 `import`도 주장할 수 있으며 다른 출처와 같이 출처 등급(2)과 키 상한 중 작은 값을 받는다. 허용 밖의 값은 거부된다. 미지정이면 출처 없음(등급 2). `MEMENTO_PROVENANCE=off`이면 무시된다 |
 | mentionTime | string | - | 그 내용을 말하거나 관찰한 시각 (ISO 8601, 최대 64자). 지난 대화를 옮겨 저장할 때 원래 시각을 준다. 생략하면 저장 시각으로 본다. 시간 근접 랭킹과 모순 해소의 선후 판정이 이 값(없으면 `created_at`)을 쓴다. 해석할 수 없으면 버리고 `validation_warnings`에 `mentionTimeInvalid` |
 | eventTime | string | - | 내용이 가리키는 사건 시각. `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, ISO 시각, 또는 날짜 표현(`어제`, `3일 전`, `last week`). 날짜 표현은 `mentionTime`(없으면 지금) 기준이다. 생략하면 `MEMENTO_EVENT_TIME_EXTRACT=on`(기본)일 때 본문의 날짜 표현에서 뽑는다. 해석할 수 없으면 버리고 `eventTimeInvalid` |
 | eventTimeEnd | string | - | 구간 사건의 끝 시각 (ISO 8601, 배타 상한). `eventTime`보다 늦지 않으면 버리고 `eventTimeEndInvalid` |
@@ -1046,15 +1075,17 @@ violations 있는 경우 (soft gate — 저장됨):
 
 `validation_warnings`: PolicyRules soft gating violations rule 이름 string[]. violations 없으면 필드 자체 생략. `MEMENTO_SYMBOLIC_POLICY_RULES=false` (기본값) 시 항상 생략. atomic 경로(`MEMENTO_REMEMBER_ATOMIC=true`)와 non-atomic 경로 모두 같은 의미 쓰기 관문(`WriteGate.check`)을 거치므로 포맷이 동일하다. 활성화 시 다음 6가지 predicate 중 실패한 것이 누적된다:
 
-`content_truncated`: 본문이 저장 상한(300자, episode 1000자)에서 잘렸을 때만 응답에 붙는다. `{ original_length, stored_length }`이며 `original_length`는 마스킹 뒤 절삭 직전 길이, `stored_length`는 끝의 `...`을 포함한 저장 길이다. 같은 경우 `validation_warnings`에 `contentTruncated`가 들어간다. 이 경고는 `MEMENTO_SYMBOLIC_POLICY_RULES` 설정과 상관없이 나오고, `symbolic_hard_gate`의 차단 대상이 아니다. `batch_remember`는 항목별 `results[].content_truncated`와 최상위 `truncated_count`(1건 이상일 때만)를 돌려준다. `amend`는 본문을 절삭하지 않는다.
+`importance_capped`: 요청한 importance를 낮춰 저장했을 때만 붙는다. `{ requested, stored, reason }`이며 `reason`은 `type_limit`(유형별 상한: error와 procedure 0.6, fact, decision, relation, episode 0.7, preference 0.9) 또는 `short_content`(본문 20자 미만은 0.2)다. 앵커에는 상한이 없다. 낮춘 값은 사용 기록에 따라 다시 오르므로 재호출하지 않는다.
+
+`content_truncated`: `overflow=truncate`로 저장한 본문이 저장 상한(300자, episode 1000자)에서 잘렸을 때만 응답에 붙는다. `{ original_length, stored_length }`이며 `original_length`는 마스킹 뒤 절삭 직전 길이, `stored_length`는 끝의 `...`을 포함한 저장 길이다. 같은 경우 `validation_warnings`에 `contentTruncated`가 들어간다. 이 경고는 `MEMENTO_SYMBOLIC_POLICY_RULES` 설정과 상관없이 나오고, `symbolic_hard_gate`의 차단 대상이 아니다. `batch_remember`는 항목별 `results[].content_truncated`와 최상위 `truncated_count`(1건 이상일 때만)를 돌려준다. `amend`도 같은 규칙을 따른다.
 
 `quota`: 저장 뒤 남은 파편 수가 상한 × `MEMENTO_QUOTA_WARN_RATIO`(기본 0.1) 이하일 때만 붙는다. `{ used, limit, remaining, scope, groupId? }`이며 `scope`는 `key`(키 상한) 또는 `group`(그룹 상한)이다. 키와 그룹 상한 가운데 남은 수가 적은 쪽을 보여 준다. 같은 경우 `validation_warnings`에 `quotaNearLimit`이 들어간다. 저장은 끝난 상태이므로 다시 저장하지 않는다. 상한이 없는 키와 마스터 키, 중복으로 기존 파편을 돌려준 응답에는 붙지 않는다. `batch_remember`와 `reflect`는 같은 두 필드를 최상위에 싣는다.
 
 - `decisionHasRationale` — decision 타입이 linked_to 2건 이상 또는 근거 키워드 미포함
 - `errorHasResolutionPath` — error 타입이 cause/fix 키워드 또는 resolution_status 미포함
-- `procedureHasStepMarkers` — procedure 타입에 번호/단계 마커 부재
-- `caseIdHasResolutionStatus` — case_id 보유 파편이 resolution_status 미설정
-- `fragmentHasWorkspace` — workspace가 명시값·키 default 어느 쪽으로도 해석되지 않음 (severity: low)
+- `procedureHasStepMarkers` — procedure 타입에 단계 표시(번호, 글머리표, `→`, "한 뒤")도 원인·해결 표현도 없음
+- `caseIdHasResolutionStatus` — 호출자가 caseId를 넣고 resolutionStatus를 넣지 않음. 서버가 붙인 case_id에는 적용하지 않는다
+- `fragmentHasWorkspace` — workspace를 인자, 세션, 키 default 어디에서도 정하지 못함. 빈 문자열로 전역 저장을 밝힌 호출은 해당하지 않는다 (severity: low)
 
 경고는 soft gate이므로 저장을 차단하지 않는다. `api_keys.symbolic_hard_gate=true` 설정 시 경고 발생 파편은 저장 거부된다. 이 경우 아래 에러 코드가 반환된다. `fragmentHasWorkspace`는 `MEMENTO_WORKSPACE_GATE=true`일 때만 hard gate 대상에 포함되며, 기본값(`false`)에서는 hard gate 활성 키에서도 저장을 차단하지 않는다.
 
@@ -1096,23 +1127,10 @@ violations 있는 경우 (soft gate — 저장됨):
 
 ### 에러 코드
 
-- `-32003` (SYMBOLIC_POLICY_VIOLATION): Symbolic hard gate가 활성화된 키에서 PolicyRules violations 또는 고신뢰 `sensitive.*` 탐지가 발생했거나, `MEMENTO_SENSITIVE_SCAN=reject`에서 고신뢰 `sensitive.*` 탐지가 발생(마스터 키 포함)했거나, `MEMENTO_ANCHOR_PERMISSION=enforce`에서 anchor 권한이 없거나 앵커 상한에 이른 키가 앵커를 지정(`anchorPermissionRequired`, `anchorLimitExceeded`, `anchorLookupFailed`). 저장이 거부됨. `sensitive.*`는 비밀과 개인 식별 번호를 제거해 재시도한다. MCP 도구 에러(isError: true)가 아닌 JSON-RPC **프로토콜 레벨** 에러다.
-- `-32602`: `content` 길이가 4000자를 초과. JSON-RPC 오류가 아니라 도구 결과 `{ "success": false, "error": "content length N exceeds max 4000", "code": -32602 }`로 반환된다.
+- `SYMBOLIC_POLICY_VIOLATION`: Symbolic hard gate가 활성화된 키에서 PolicyRules violations 또는 고신뢰 `sensitive.*` 탐지가 발생했거나, `MEMENTO_SENSITIVE_SCAN=reject`에서 고신뢰 `sensitive.*` 탐지가 발생(마스터 키 포함)했거나, `MEMENTO_ANCHOR_PERMISSION=enforce`에서 anchor 권한이 없거나 앵커 상한에 이른 키가 앵커를 지정(`anchorPermissionRequired`, `anchorLimitExceeded`, `anchorLookupFailed`). 저장이 거부된다. `sensitive.*`는 비밀과 개인 식별 번호를 제거해 재시도한다.
+- `INVALID_ARGUMENT`: 필수 인자 누락, 허용 밖의 값, 저장 상한을 넘은 본문, 10자 미만이거나 URL만 있는 본문, workspace 누락.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 5,
-  "error": {
-    "code": -32003,
-    "message": "policy_violation: decisionHasRationale",
-    "data": {
-      "violations": ["decisionHasRationale"],
-      "fragmentType": "decision"
-    }
-  }
-}
-```
+두 거부 모두 [도구 인자 점검과 오류 응답](#도구-인자-점검과-오류-응답)의 형식으로 돌아온다.
 
 ---
 
@@ -1124,7 +1142,7 @@ violations 있는 경우 (soft gate — 저장됨):
 
 | 이름 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| fragments | object[] | O | 저장할 파편 배열 (최대 200건). 각 항목은 content(string, 필수, 최대 4000자, 초과 시 해당 항목 `-32602` 거부), topic(string, 필수), type(string, 필수), importance(number), keywords(string[]), workspace(string), idempotencyKey(string, 최대 128자), origin(string, remember의 `origin`과 같은 값과 규칙, 허용 밖의 값은 그 항목만 실패), mentionTime, eventTime, eventTimeEnd(string, remember와 같은 규칙. 해석 경고는 그 항목의 `validation_warnings`에 실린다) 포함. |
+| fragments | object[] | O | 저장할 파편 배열 (최대 200건). 각 항목은 content(string, 필수, 300자, episode 1000자. 넘으면 그 항목만 거부), topic(string, 필수), type(string, 필수), importance(number), keywords(string[]), workspace(string), idempotencyKey(string, 최대 128자), origin(string, remember의 `origin`과 같은 값과 규칙, 허용 밖의 값은 그 항목만 실패), mentionTime, eventTime, eventTimeEnd(string, remember와 같은 규칙. 해석 경고는 그 항목의 `validation_warnings`에 실린다) 포함. |
 | workspace | string | - | 배치 기본 워크스페이스. 개별 파편에 workspace 미지정 시 이 값으로 대체. 미지정 시 세션 workspace, 키의 default_workspace 순으로 적용. |
 | agentId | string | - | 에이전트 ID (에이전트 구분용) |
 | stream | boolean | - | deprecated: 더 이상 SSE progress 이벤트를 보내지 않는다. batch_remember는 표준 단일 JSON 응답으로 반환된다. 이 파라미터는 하위 호환성을 위해 유지되지만 동작에 영향을 주지 않는다. |
@@ -1156,7 +1174,7 @@ violations 있는 경우 (soft gate — 저장됨):
 | `fragment_limit_exceeded` | API 키 파편 할당량 초과 |
 | `policy_violation: <rule>, ...` | `api_keys.symbolic_hard_gate=true` 키에서 의미 쓰기 관문의 정책 위반 |
 
-각 항목은 remember와 같은 의미 쓰기 관문(정규화, 민감 정보 마스킹, 유형별 절삭, PolicyRules, workspace 허가)을 트랜잭션 밖에서 거친다. 경고로 남는 위반은 성공한 항목의 `results[i].validation_warnings`(rule 이름 string[])로 알리며, 위반이 없으면 필드를 생략한다.
+각 항목은 remember와 같은 의미 쓰기 관문(정규화, 민감 정보 마스킹, 유형별 길이 상한, PolicyRules, workspace 허가)을 트랜잭션 밖에서 거친다. 경고로 남는 위반은 성공한 항목의 `results[i].validation_warnings`(rule 이름 string[])로 알리며, 위반이 없으면 필드를 생략한다.
 
 ---
 
@@ -1313,7 +1331,7 @@ dryRun 응답은 감사 이벤트를 남기지 않는다.
 |------|------|------|------|
 | id | string | O | 갱신 대상 파편 ID |
 | mentionTime, eventTime, eventTimeEnd | string | - | 세계 시각을 고친다. 규칙은 remember와 같지만 본문에서 뽑지 않고 준 값만 해석한다. `eventTime`의 날짜 표현은 같은 호출의 `mentionTime`(없으면 지금) 기준이고, `eventTimeEnd`는 같은 호출에 `eventTime`이 있을 때만 받는다. 해석할 수 없는 값은 버리고 응답 `validation_warnings`에 규칙 이름을 싣는다 |
-| content | string | - | 새 내용. remember와 같은 상한(4000자)을 적용하며 초과 시 `-32602`로 거부된다. remember와 같이 민감 정보를 마스킹하고 300자(episode는 1000자)를 넘으면 잘라 저장한다. remember의 자기완결성 기준을 따른다 |
+| content | string | - | 새 내용. remember와 같이 민감 정보를 마스킹하고, 300자(episode는 1000자)를 넘으면 거부한다(`overflow=truncate`이면 잘라 저장). remember의 자기완결성 기준을 따른다 |
 | topic | string | - | 새 주제 |
 | keywords | string[] | - | 새 키워드 목록 |
 | type | string | - | 새 유형 (fact, decision, error, preference, procedure, relation) |
@@ -1328,7 +1346,7 @@ dryRun 응답은 감사 이벤트를 남기지 않는다.
 | dryRun | boolean | - | true 설정 시 실제 변경 없이 패치 적용 후의 예상 파편 상태를 반환. |
 | idempotencyKey | string | - | 재시도 안전 식별자 (최대 128자). 같은 key_id 범위에서 같은 값으로 반복 호출하면 첫 호출의 응답을 그대로 반환하고 이력을 다시 쌓지 않는다 |
 
-바뀐 필드는 remember와 같은 의미 쓰기 관문을 거친다. 이번 변경으로 새로 생긴 PolicyRules 위반은 응답의 `validation_warnings`(rule 이름 string[])로 알리고, 파편에 이미 있던 위반은 다시 알리지 않는다. `api_keys.symbolic_hard_gate=true` 키에서는 새 위반이 있으면 갱신하지 않고 거부한다. 이 거부는 remember처럼 JSON-RPC `-32003` 오류로 올라가지 않고, 도구 응답 `{ "success": false, "error": "policy_violation: <rule>, ..." }`으로 돌아온다(amend 처리기의 감사 기록 경로가 오류를 도구 응답으로 바꾼다). dryRun 응답은 관문을 거친 예상 상태를 `simulated.would_be_fragment`에, 위반을 `simulated.validation_warnings`에 싣는다.
+바뀐 필드는 remember와 같은 의미 쓰기 관문을 거친다. 이번 변경으로 새로 생긴 PolicyRules 위반은 응답의 `validation_warnings`(rule 이름 string[])로 알리고, 파편에 이미 있던 위반은 다시 알리지 않는다. `api_keys.symbolic_hard_gate=true` 키에서는 새 위반이 있으면 갱신하지 않고 `SYMBOLIC_POLICY_VIOLATION`으로 거부한다. dryRun 응답은 관문을 거친 예상 상태를 `simulated.would_be_fragment`에, 위반을 `simulated.validation_warnings`에 싣는다.
 
 ---
 
@@ -1424,11 +1442,13 @@ Anchor + Core + Learning + Working Memory와 session_reflect를 분리 로드한
 | includePeerAgents | boolean | - | master 전용. true이면 key/workspace 경계 안의 모든 agent 기억을 포함한다. 일반 API 키는 권한 오류. 기본 false. |
 | workspace | string | - | 워크스페이스 필터. 지정 시 해당 workspace + 전역(NULL), 미지정 시 세션 workspace나 key default + 전역(NULL), 모두 없으면 전역(NULL)만 반환. |
 | allWorkspaces | boolean | - | master 전용 전체 workspace context 조회. anchor/core/learning/working memory에 동일 적용. |
-| structured | boolean | - | true 시 계층적 트리 구조 반환, false/미지정 시 기존 flat list (기본값: false) |
+| structured | boolean | - | true이면 파편을 `core`(유형별), `working`, `anchors`, `learning`에 나눠 싣는다. false나 미지정이면 `fragments` 목록과 `injectionText`를 돌려준다 (기본값: false) |
 | view | string | - | `index`는 파편마다 첫 문장 60자만 담은 목록으로 고르고 주입한다(`index: true` 표시). 토큰 예산도 목록 줄 길이로 세므로 같은 tokenBudget에 더 많은 파편이 들어간다. 필요한 파편은 id로 recall해 본문을 연다. 목록으로만 본 파편은 이미 본 파편(excludeSeen)으로 표시하지 않는다. 기본 `full` |
 | includeKeyName | boolean | - | true 시 fragments 각 항목에 key_id와 key_name(액세스 키 라벨)을 포함한다. 같은 키 그룹 스코프의 정보만 노출되며, structured=true 트리 응답에는 적용되지 않는다. 기본 false. |
 
-응답의 `budget`은 `requested`, 정확한 본문 토큰 수인 `used`, 보장 슬롯 때문에 넘긴 `exceededByGuaranteed`를 제공한다. 기존 `totalTokens`는 `budget.used`와 같다.
+응답의 `budget`은 `requested`, 사용한 토큰 수인 `used`, 보장 슬롯 때문에 넘긴 `exceededByGuaranteed`를 제공한다. flat 응답의 `used`는 본문 토큰 수이고 `totalTokens`와 같다. structured 응답의 `used`는 본문에 필드와 순위 줄까지 더한 토큰 수라, 같은 `tokenBudget`이면 실제 응답 크기가 예산에 맞는다.
+
+structured 응답은 파편 본문을 한 번만 싣는다. `rankedInjection.items`에는 `rank`, `id`, `score`(앵커는 `anchor: true`)만 있으므로 본문은 네 절에서 같은 id로 찾는다. 값이 없는 필드와 기본값(`assertion_status=observed`, `affect=neutral`), 내부 열은 싣지 않는다.
 
 `budget.anchor`는 이번 응답에 주입한 앵커만의 토큰 사용량이다. 앵커는 `tokenBudget` 절삭을 받지 않고 매번 주입되므로 따로 센다.
 
@@ -1474,6 +1494,7 @@ Anchor + Core + Learning + Working Memory와 session_reflect를 분리 로드한
 | session_id | string | - | 세션 ID |
 | trigger_type | string | - | 트리거 유형. sampled=훅 샘플링 또는 쓰기 도구의 `feedback_sampled` 힌트 응답, voluntary=AI 자발적 (기본 voluntary) |
 | irrelevance_reason | string | - | 무관 판정 원인. `not_stored`(저장된 적 없음), `search_miss`(저장됐으나 미검색), `scope_leak`(타 스코프 유입), `topic_mismatch`(주제 불일치), `not_needed`(결과와 관계없이 이번 작업에 기억이 필요 없었음), `other`(그 외). `not_needed`는 판정한 파편의 점수와 링크 weight를 내리지 않고, 관련도 집계의 분모에서 빠진다. 사유 없이 `relevant=false`를 보내면 응답 `_meta.hints`에 `irrelevance_reason_missing` 안내가 실린다. `relevant=false`일 때만 의미를 가지며, 그 외의 호출이나 열거값 밖의 값은 폐기되어 NULL로 기록된다. 원인별 분포는 `memory_stats`의 `irrelevance_breakdown`으로 집계된다. |
+| insufficiency_reason | string | - | 관련은 있었지만 충분하지 않았던 이유. `missing_detail`(필요한 내용이 없음), `outdated`(지금과 다름), `truncated`(본문이 잘림), `too_few`(일부만 나옴), `other`(그 외). `relevant=true`, `sufficient=false`일 때만 저장한다. 이유 없이 보내면 피드백은 저장하고, 고를 수 있는 이유를 `_meta.hints`로 알린다 |
 | search_event_id | integer | - | 직전 recall이 반환한 _meta.searchEventId. 검색 품질 분석에 사용. |
 | searchEventId | integer | - | `search_event_id`의 별칭. 둘 다 주면 `search_event_id`를 쓴다 |
 | fragment_ids | string[] | - | 피드백 대상 파편 ID 목록. 제공 시 해당 파편의 활성화 점수가 피드백에 따라 조정된다. |
@@ -1802,12 +1823,15 @@ curl -si -X POST https://anchormind.example.com/mcp \
 | 변수 | 기본값 | 영향 범위 |
 |-|-|-|
 | `MEMENTO_REMEMBER_ATOMIC` | `false` | `true` 시 remember 경로가 `_rememberAtomic`으로 전환. `SELECT api_keys FOR UPDATE` + 단일 BEGIN/COMMIT 트랜잭션으로 quota 재검증과 INSERT를 원자적으로 처리. 의미 쓰기 관문은 양 경로 모두 트랜잭션 전에 동일하게 실행되므로 `validation_warnings` 포맷에 차이 없음. |
-| `MEMENTO_WRITE_GATE` | `on` | 의미 쓰기 관문 스위치. `on`이면 remember, amend, batch_remember, reflect 파생 쓰기, AutoReflect, 가져오기, CLI remember 로컬 모드가 같은 관문을 거친다. `off`이면 진입점별 기본 단계만 적용한다(remember는 전체, amend는 수신 상한과 키워드 정규화, batch_remember와 reflect와 CLI remember는 정규화, 마스킹, 절삭, 가져오기는 없음). |
+| `MEMENTO_WRITE_GATE` | `on` | 의미 쓰기 관문 스위치. `on`이면 remember, amend, batch_remember, reflect 파생 쓰기, AutoReflect, 가져오기, CLI remember 로컬 모드가 같은 관문을 거친다. `off`이면 진입점별 기본 단계만 적용한다(remember는 전체, amend는 수신 상한과 키워드 정규화, batch_remember와 reflect와 CLI remember는 정규화, 마스킹, 길이 상한, 가져오기는 없음). |
 | `MEMENTO_ANCHOR_PERMISSION` | `warn` | 앵커 지정 권한 집행(`off`, `warn`, `enforce`). remember, batch_remember 항목, amend의 `isAnchor`가 대상이다. master 키와 `anchor`(또는 `admin`) 권한 키만 앵커를 지정하고 키별 살아 있는 앵커 수는 `MEMENTO_ANCHOR_LIMIT_PER_KEY`(기본 1000)까지다. `warn`은 그 밖의 요청을 일반 파편으로 저장하고 `validation_warnings`에 `anchorPermissionRequired` 등을 남기며, `enforce`는 거부한다. context 앵커 줄에 비식별 주체 표지(`[k:xxxx]`, `[master]`)를 붙인다. |
-| `MEMENTO_SENSITIVE_SCAN` | `mask` | 쓰기 값의 비밀과 개인정보 탐지 방식(`mask`, `reject`, `off`). `mask`는 일치한 값을 표식으로 바꿔 저장하고, 이메일과 전화번호를 뺀 탐지는 `validation_warnings`에 `sensitive.<규칙>` 이름만 남긴다(알림이며 재시도 불필요). hard gate 키는 고신뢰 규칙(비밀번호 필드, API 키 패턴, 토큰, 개인 키, 주민등록번호, 카드 번호) 탐지에서 `-32003`으로 거부하고, `reject`는 모든 키가 거부한다. `off`는 레거시 규칙만 content에 적용한다. |
+| `MEMENTO_SENSITIVE_SCAN` | `mask` | 쓰기 값의 비밀과 개인정보 탐지 방식(`mask`, `reject`, `off`). `mask`는 일치한 값을 표식으로 바꿔 저장하고, 이메일과 전화번호를 뺀 탐지는 `validation_warnings`에 `sensitive.<규칙>` 이름만 남긴다(알림이며 재시도 불필요). hard gate 키는 고신뢰 규칙(비밀번호 필드, API 키 패턴, 토큰, 개인 키, 주민등록번호, 카드 번호) 탐지에서 저장을 거부하고, `reject`는 모든 키가 거부한다. `off`는 레거시 규칙만 content에 적용한다. |
 | `MEMENTO_CASE_BACKPROP_ENABLED` | `false` | `true` 시 caseId가 있는 파편을 `amend(assertionStatus="verified"\|"rejected")`할 때 생기는 검증 이벤트마다, 그 이벤트의 근거 파편 importance를 +0.15 또는 -0.10에 근거 confidence를 곱해 조정한다. 사례의 다른 근거는 건드리지 않는다. `lib/config.js`의 `CASE_BACKPROP_ENABLED` 상수로 export. |
 | `MEMENTO_SYMBOLIC_POLICY_RULES` | `false` | `true` 시 의미 쓰기 관문의 policy 단계가 PolicyRules soft gate를 평가하여 위반 rule 이름을 `validation_warnings`에 누적. |
-| `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | 도구 호출 인자의 `inputSchema` 점검 모드(`off`, `warn`, `enforce`). |
+| `MEMENTO_TOOL_ARGS_VALIDATION` | `enforce` | 도구 호출 인자의 `inputSchema` 점검 모드(`off`, `warn`, `enforce`). |
+| `MEMENTO_INPUT_ERROR_FORMAT` | `tool` | 거부를 도구 결과(`tool`)로 알릴지 JSON-RPC 오류(`protocol`)로 알릴지 정한다. |
+| `MEMENTO_CONTENT_OVERFLOW` | `reject` | 저장 상한을 넘는 본문을 거부(`reject`)하거나 잘라 저장(`truncate`)한다. |
+| `MEMENTO_MISSING_WORKSPACE` | `reject` | workspace를 정하지 못한 저장을 거부(`reject`), 경고(`warn`), 허용(`allow`)한다. |
 | `MEMENTO_REMEMBER_DUPLICATE_GUARD` | `false` | `true` 시 같은 키 범위의 기존 파편과 같은 본문을 받은 `remember`가 기존 파편에 후처리 없이 `existing`, `duplicate`로 상태만 알린다. |
 | `MEMENTO_FEEDBACK_SAMPLING` | `true` | remember·amend·forget 성공 응답에 `feedback_sampled` 힌트를 확률적으로 동봉. `false` 시 힌트를 전혀 붙이지 않으며 응답 형태는 이전과 동일하다. |
 

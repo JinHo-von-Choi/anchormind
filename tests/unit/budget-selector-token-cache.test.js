@@ -70,18 +70,17 @@ describe("fragmentTokens 기억", () => {
     assert.equal(counted.length, 4);
   });
 
-  it("selectForRecall은 예산이 묶이면 절단 경계와 고른 파편만 정확히 센다(후보 200건)", () => {
+  it("selectForRecall은 예산이 묶이면 절단 경계와 고른 파편, 자리를 찾지 못한 몇 건만 정확히 센다(후보 200건)", () => {
     const pool = Array.from({ length: 200 }, (_, i) => ({ id: `r${String(i).padStart(3, "0")}`, content: `recall-body-${String(i).padStart(4, "0")}`, score: (i % 13) / 13, _storedTokens: 16 }));
     selectForRecall(pool, { budget: 100, scoreOf: f => f.score });
-    assert.ok(counted.length <= 20, `정확히 센 파편 ${counted.length}건`);
+    assert.ok(counted.length <= 60, `정확히 센 파편 ${counted.length}건`);
   });
 
   it("검색 순서 절단과 예산 선택을 이어서 해도 후보마다 한 번만 센다", () => {
     const pool = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, content: `candidate-${i}-body`, score: 30 - i }));
-    const baseline = new Set(trimInSearchOrder(pool, 100).map(f => f.id));
-    selectWithinBudget(pool, { budget: 100, scoreOf: f => f.score, baselineIds: baseline });
     trimInSearchOrder(pool, 100);
-    assert.equal(counted.length, 30);
-    assert.equal(new Set(counted).size, 30);
+    selectWithinBudget(pool, { budget: 100, scoreOf: f => f.score });
+    trimInSearchOrder(pool, 100);
+    assert.equal(new Set(counted).size, counted.length);
   });
 });

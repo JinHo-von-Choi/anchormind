@@ -134,9 +134,9 @@ test("예산 경계에서 고른 파편과 답변 팩 크기가 기존 경로와
       { id: 'b', content: 'readFileSync를 써서 설정을 읽는다.', type: 'procedure', estimated_tokens: 10 },
       { id: 'c', content: '한국어 검색\\n\\n설정', type: 'decision', estimated_tokens: 0 },
     ];
-    const utilityOf = f => ({ a: 3, b: 2, c: 1 })[f.id];
+    const scoreOf = f => ({ a: 3, b: 2, c: 1 })[f.id];
     const results = [5, 10, 18, 24, 60].map(budget => {
-      const { selectedIds, tokens } = selectForRecall(pool, { budget, utilityOf, baselineIds: new Set(['a']) });
+      const { selectedIds, tokens } = selectForRecall(pool, { budget, scoreOf });
       return [[...selectedIds], tokens];
     });
     const pack = buildAnswerPack(pool, { countTokens });

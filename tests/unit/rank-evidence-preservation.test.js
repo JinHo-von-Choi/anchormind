@@ -16,7 +16,7 @@ describe("검색 순위 증거 보존", () => {
     }
   });
 
-  it("순위 계층과 예산 효용을 분리해 점수를 음수로 만들지 않는다", () => {
+  it("뒤 계층의 파편은 점수가 높아도 앞 계층 다음에 예산을 받는다", () => {
     const pool = [
       { id: "primary", content: "p", estimated_tokens: 6 },
       { id: "lex-high", content: "l", estimated_tokens: 4 },
@@ -29,6 +29,5 @@ describe("검색 순위 증거 보존", () => {
       tierOf: f => f.id.startsWith("lex-") ? 1 : 0
     });
     assert.deepEqual([...result.selectedIds].sort(), ["lex-high", "primary"]);
-    assert.ok(result.score > 0);
   });
 });

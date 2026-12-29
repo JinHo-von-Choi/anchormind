@@ -264,7 +264,7 @@ openssl rand -hex 32   # 새 봉인 키 예시. 출력값을 서버 환경 변�
 임베딩이 꺼져 있거나 키워드가 없는 질의에서 `text`의 본문 단어로 파편을 찾지 못한다.
 
 원인:
-본문 어휘 채널은 `fragments.content_tokens`의 GIN 색인(`idx_fragments_content_tokens`)이 유효할 때만 참여한다. 색인을 만들지 않았거나 만드는 중이거나 `MEMENTO_LEXICAL_CHANNEL=off`다. 기존 행의 `content_tokens`가 비어 있으면 그 행은 이 채널에서 빠진다.
+본문 어휘 채널은 `fragments.content_tokens`의 GIN 색인(`idx_fragments_content_tokens`)이 유효할 때만 참여한다. migration-100을 적용하지 않았거나, 색인을 만드는 중이거나 `MEMENTO_LEXICAL_CHANNEL=off`다. 기존 행의 `content_tokens`가 비어 있으면 그 행은 이 채널에서 빠진다.
 
 확인 방법:
 
@@ -273,7 +273,7 @@ curl -s -H "Authorization: Bearer $MEMENTO_ACCESS_KEY" http://localhost:57332/me
 ```
 
 해결 방법:
-- `scripts/ops/online-index.mjs --index idx_fragments_content_tokens`로 색인을 만들고 `scripts/backfill-content-tokens.mjs --confirm`으로 기존 행을 채운다([online-migration.md](../operations/online-migration.md#본문-어휘-채널)).
+- 색인이 없으면 `npm run migrate`를 실행한다(migration-100이 색인을 만든다). 파편이 많은 DB는 먼저 `scripts/ops/online-index.mjs --index idx_fragments_content_tokens`로 만든다. 그다음 `scripts/backfill-content-tokens.mjs --confirm`으로 기존 행을 채운다([online-migration.md](../operations/online-migration.md#본문-어휘-채널)).
 - `memento_lexical_tokens_coverage_ratio`가 1이면 채움이 끝난 것이다.
 
 ## 17. `remember`한 파편이 `recall`에 보이지 않거나 `pending_review`로 나옴

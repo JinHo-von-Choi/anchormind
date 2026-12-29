@@ -1,0 +1,67 @@
+{"id":"ho-01","store":"The payments worker retries a failed webhook 5 times with exponential backoff starting at 2 seconds.","type":"fact","distractor":true}
+{"id":"ho-02","store":"orders-api의 ORDER_LOCK_TTL_MS를 15000으로 정했다. 결제 승인이 느릴 때 잠금이 먼저 풀리던 문제 때문이다.","type":"decision","distractor":true}
+{"id":"ho-03","store":"Kafka consumer group `billing-sync` lagged because max.poll.interval.ms was lower than the batch processing time.","type":"error","distractor":true}
+{"id":"ho-04","store":"배포 스크립트 deploy.sh는 --canary 10 옵션으로 트래픽 10%만 새 버전에 보낸다.","type":"procedure","distractor":true}
+{"id":"ho-05","store":"We chose Redis Streams over RabbitMQ for the notification queue to avoid running another broker.","type":"decision","distractor":true}
+{"id":"ho-06","store":"iOS 앱의 push token은 APNs 응답이 410 Unregistered면 바로 지운다.","type":"procedure","distractor":true}
+{"id":"ho-07","store":"The `users.email` column is citext, so lookups are case-insensitive without LOWER().","type":"fact","distractor":true}
+{"id":"ho-08","store":"관리자 화면의 CSV 내보내기는 5만 행을 넘으면 export-worker가 S3에 올리고 링크를 메일로 보낸다.","type":"fact","distractor":true}
+{"id":"ho-09","store":"Terraform state lives in the S3 bucket infra-tfstate with DynamoDB locking in ap-northeast-2.","type":"fact","distractor":true}
+{"id":"ho-10","store":"useInfiniteQuery의 staleTime을 60초로 두어 목록으로 돌아올 때 스크롤 위치를 지킨다.","type":"decision","distractor":true}
+{"id":"ho-11","store":"The nightly backup job failed with `pg_dump: server version mismatch` after the PostgreSQL 16 upgrade.","type":"error","distractor":true}
+{"id":"ho-12","store":"pg_dump 버전 불일치는 백업 컨테이너 이미지를 postgres:16-alpine으로 올려 해결했다.","type":"procedure","distractor":true}
+{"id":"ho-13","store":"Rate limiting for /v1/search is 30 requests per minute per API key; exceeding it returns 429 with Retry-After.","type":"fact","distractor":true}
+{"id":"ho-14","store":"사용자는 PR 제목을 영어 명령문으로, 본문은 한국어로 쓰는 방식을 선호한다.","type":"preference","distractor":true}
+{"id":"ho-15","store":"Feature flag `checkout_v2` was rolled back on the mobile web because Safari 16 blocked the payment popup.","type":"decision","distractor":true}
+{"id":"ho-16","store":"이미지 변환은 sharp의 withoutEnlargement를 켜서 원본보다 크게 늘리지 않는다.","type":"decision","distractor":true}
+{"id":"ho-17","store":"The staging cluster runs Kubernetes 1.31 with 3 nodes of type m7g.large.","type":"fact","distractor":true}
+{"id":"ho-18","store":"운영 클러스터는 Kubernetes 1.30이고 노드는 m7g.2xlarge 6대다.","type":"fact","distractor":true}
+{"id":"ho-19","store":"SSO login loops were caused by the SameSite=Strict cookie on the /auth/callback route.","type":"error","distractor":true}
+{"id":"ho-20","store":"검색 색인 products_v3는 매일 03:30에 전체를 다시 만들고, 변경분은 CDC로 5초 안에 반영한다.","type":"fact","distractor":true}
+{"id":"ho-21","store":"Sentry sampling is 0.2 in production and 1.0 in staging.","type":"fact","distractor":true}
+{"id":"ho-22","store":"환불 배치 refund-batch가 두 번 돌아 같은 주문이 중복 환불됐다. 원인은 cron이 두 노드에서 함께 실행된 것이다.","type":"error","distractor":true}
+{"id":"ho-23","store":"refund-batch에 pg_advisory_lock을 걸어 한 노드에서만 실행되게 했다.","type":"procedure","distractor":true}
+{"id":"ho-24","store":"The design tokens are generated from tokens.json by style-dictionary into packages/ui/src/theme.css.","type":"fact","distractor":true}
+{"id":"ho-25","store":"고객 문의 분류 모델은 F1이 0.71에서 0.83으로 올랐고, 학습 자료는 2만 건이다.","type":"fact","distractor":true}
+{"id":"ho-26","store":"Playwright tests run with 4 shards; the flaky login test was fixed by waiting for the `networkidle` state.","type":"procedure","distractor":true}
+{"id":"ho-27","store":"내부 문서 사이트는 docs.internal에서 Docusaurus 3으로 돌고, main에 합치면 5분 안에 반영된다.","type":"fact","distractor":true}
+{"id":"ho-28","store":"We cap OpenSearch heap at 16 GB because larger heaps lose compressed object pointers.","type":"decision","distractor":true}
+{"id":"ho-29","store":"모바일 앱 최소 지원 버전은 Android 9(API 28)와 iOS 16이다.","type":"fact","distractor":true}
+{"id":"ho-30","store":"The websocket gateway drops idle connections after 75 seconds, so clients send a ping every 30 seconds.","type":"fact","distractor":true}
+{"id":"ho-q01","query":"webhook 실패하면 몇 번까지 재시도하지","expected":["ho-01"],"query_class":"hybrid"}
+{"id":"ho-q02","query":"why did we raise the order lock timeout","expected":["ho-02"],"query_class":"concept_intent"}
+{"id":"ho-q03","query":"billing-sync 컨슈머가 밀리던 이유","expected":["ho-03"],"query_class":"hybrid"}
+{"id":"ho-q04","query":"카나리 배포할 때 트래픽 비율은 어떻게 주지","expected":["ho-04"],"query_class":"concept_intent"}
+{"id":"ho-q05","query":"알림 큐로 RabbitMQ 대신 뭘 쓰기로 했더라","expected":["ho-05"],"query_class":"hybrid"}
+{"id":"ho-q06","query":"when do we delete a device token","expected":["ho-06"],"query_class":"concept_intent"}
+{"id":"ho-q07","query":"이메일 조회할 때 대소문자 신경 써야 하나","expected":["ho-07"],"query_class":"concept_intent"}
+{"id":"ho-q08","query":"large CSV export behavior in admin","expected":["ho-08"],"query_class":"hybrid"}
+{"id":"ho-q09","query":"terraform state 어디에 저장돼 있어","expected":["ho-09"],"query_class":"hybrid"}
+{"id":"ho-q10","query":"목록 화면 복귀 시 스크롤이 유지되게 한 방법","expected":["ho-10"],"query_class":"concept_intent"}
+{"id":"ho-q11","query":"백업이 버전 문제로 실패한 일과 해결 방법","expected":["ho-11","ho-12"],"query_class":"multi_evidence"}
+{"id":"ho-q12","query":"search API 호출 제한이 얼마야","expected":["ho-13"],"query_class":"hybrid"}
+{"id":"ho-q13","query":"how should I write pull request titles","expected":["ho-14"],"query_class":"concept_intent"}
+{"id":"ho-q14","query":"checkout_v2 롤백한 이유","expected":["ho-15"],"query_class":"exact_symbol"}
+{"id":"ho-q15","query":"작은 이미지를 업로드하면 확대되나","expected":["ho-16"],"query_class":"concept_intent"}
+{"id":"ho-q16","query":"스테이징과 운영의 쿠버네티스 버전 차이","expected":["ho-17","ho-18"],"query_class":"multi_evidence"}
+{"id":"ho-q17","query":"로그인이 무한 반복되던 버그 원인","expected":["ho-19"],"query_class":"concept_intent"}
+{"id":"ho-q18","query":"when is products_v3 rebuilt","expected":["ho-20"],"query_class":"exact_symbol"}
+{"id":"ho-q19","query":"Sentry 수집 비율 환경별로 얼마로 뒀지","expected":["ho-21"],"query_class":"hybrid"}
+{"id":"ho-q20","query":"중복 환불 사고 원인과 재발 방지","expected":["ho-22","ho-23"],"query_class":"multi_evidence"}
+{"id":"ho-q21","query":"theme.css는 어디서 만들어져","expected":["ho-24"],"query_class":"exact_symbol"}
+{"id":"ho-q22","query":"support ticket classifier accuracy improvement","expected":["ho-25"],"query_class":"concept_intent"}
+{"id":"ho-q23","query":"가끔 실패하던 로그인 E2E 시험을 어떻게 고쳤나","expected":["ho-26"],"query_class":"concept_intent"}
+{"id":"ho-q24","query":"사내 문서 수정하면 언제 올라가","expected":["ho-27"],"query_class":"concept_intent"}
+{"id":"ho-q25","query":"OpenSearch 힙을 더 키우지 않는 이유","expected":["ho-28"],"query_class":"hybrid"}
+{"id":"ho-q26","query":"minimum supported iOS version","expected":["ho-29"],"query_class":"hybrid"}
+{"id":"ho-q27","query":"소켓 연결이 끊기지 않게 핑을 얼마마다 보내지","expected":["ho-30"],"query_class":"concept_intent"}
+{"id":"ho-n01","query":"GraphQL 스키마 버전 관리는 어떻게 하지","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n02","query":"what is the on-call rotation schedule","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n03","query":"사내 VPN 접속 주소가 뭐였지","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n04","query":"MongoDB 샤드 키를 무엇으로 정했나","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n05","query":"which vendor handles our SMS delivery","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n06","query":"앱 아이콘 디자인 시안은 누가 승인했어","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n07","query":"Elasticsearch에서 OpenSearch로 옮긴 날짜","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n08","query":"결제 대행사 수수료율이 몇 퍼센트지","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n09","query":"how long are audit logs retained","expected":[],"query_class":"unanswerable"}
+{"id":"ho-n10","query":"신규 입사자 온보딩 문서 위치","expected":[],"query_class":"unanswerable"}

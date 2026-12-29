@@ -33,8 +33,8 @@ mock.module("../../lib/tools/db.js", {
     },
 });
 
-const { MemoryRecaller, normalizeIrrelevanceReason } =
-    await import("../../lib/memory/processors/MemoryRecaller.js");
+const { MemoryRecaller }             = await import("../../lib/memory/processors/MemoryRecaller.js");
+const { normalizeIrrelevanceReason } = await import("../../lib/memory/signals/FeedbackReason.js");
 
 /** toolFeedback을 호출하고 INSERT 쿼리 1건을 반환한다. */
 async function runToolFeedback(params) {
@@ -87,7 +87,7 @@ describe("toolFeedback INSERT", () => {
         });
 
         assert.ok(q.sql.includes("irrelevance_reason"));
-        assert.strictEqual(q.params.length, 12);
+        assert.strictEqual(q.params.length, 13);
         assert.strictEqual(q.params[8], null);
     });
 

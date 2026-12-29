@@ -24,8 +24,9 @@ describe("isWorkspaceMissing", () => {
     assert.equal(isWorkspaceMissing("reflect", { _defaultWorkspace: "memento-mcp" }), false);
   });
 
-  it("빈 문자열과 공백은 없는 것으로 본다", () => {
-    assert.equal(isWorkspaceMissing("remember", { workspace: "  ", _defaultWorkspace: "" }), true);
+  it("빈 문자열을 넣은 호출은 전역으로 저장하겠다고 밝힌 것이라 누락이 아니다", () => {
+    assert.equal(isWorkspaceMissing("remember", { workspace: "" }), false);
+    assert.equal(isWorkspaceMissing("remember", { _defaultWorkspace: "" }), true);
   });
 
   it("scope=session remember는 영구 저장이 아니므로 제외한다", () => {
@@ -35,16 +36,17 @@ describe("isWorkspaceMissing", () => {
   it("batch_remember는 workspace 없는 항목이 있을 때만 누락이다", () => {
     assert.equal(isWorkspaceMissing("batch_remember", { fragments: [{ workspace: "a" }, { workspace: "b" }] }), false);
     assert.equal(isWorkspaceMissing("batch_remember", { fragments: [{ workspace: "a" }, {}] }), true);
+    assert.equal(isWorkspaceMissing("batch_remember", { fragments: [{ workspace: "a" }, { workspace: "" }] }), false);
   });
 });
 
 describe("checkMissingWorkspace 정책", () => {
-  it("기본(warn)은 경고를 돌려준다", () => {
+  it("warn은 경고를 돌려준다", () => {
+    process.env.MEMENTO_MISSING_WORKSPACE = "warn";
     assert.equal(checkMissingWorkspace("reflect", {}).code, WORKSPACE_MISSING);
   });
 
-  it("reject는 -32602로 거부한다", () => {
-    process.env.MEMENTO_MISSING_WORKSPACE = "reject";
+  it("기본(reject)은 -32602로 거부한다", () => {
     assert.throws(() => checkMissingWorkspace("remember", {}), (e) => e.code === -32602 && /workspace is not set/.test(e.message));
     assert.equal(checkMissingWorkspace("remember", { workspace: "a" }), null);
   });

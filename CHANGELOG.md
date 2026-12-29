@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+업그레이드 전에 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 10번을 확인한다.
+
+### Added
+
+- 거부 응답에 틀린 인자(`problems`), 고치는 법(`fix`), 바로 부를 수 있는 예시(`example`), 다시 불러도 되는지(`retryable`)를 싣는다. 위반이 여럿이면 한 번에 모두 알린다. `MEMENTO_INPUT_ERROR_FORMAT=protocol`이면 JSON-RPC 오류로 응답한다.
+- 뜻이 하나뿐인 인자(별칭, 대소문자만 다른 이름, JSON 문자열로 보낸 배열, 문자열로 보낸 불리언과 숫자)를 고쳐서 받고 `_meta.corrected_args`로 알린다.
+- remember, amend, batch_remember, reflect의 `overflow` 인자와 `MEMENTO_CONTENT_OVERFLOW`.
+- recall이 topic 때문에 0건일 때 topic을 빼고 찾은 파편을 `_meta.outside_topic`에 최대 3건 싣는다.
+- recall `_meta.evidence.weak_match`. 상위 결과에 낱말 검색과 의미 검색이 함께 찾은 파편이 없으면 `partial`로 판정한다.
+- `tool_feedback`의 `insufficiency_reason`, remember 응답의 `importance_capped`.
+- 다국어 리랭커 모델 `RERANKER_MODEL=multilingual-small`.
+- 지표 `memento_input_rejected_total`, `memento_input_corrected_total`, `memento_input_recovered_total`.
+- `benchmark --token-budget`, 놓친 질의를 단계별로 나눈 `miss_stages`, 보정에 쓰지 않는 평가 자료 `tests/fixtures/recall-goldset-heldout.jsonl`, LoCoMo 변환 스크립트 `scripts/build-locomo-goldset.js`.
+
+### Changed
+
+- `MEMENTO_TOOL_ARGS_VALIDATION`의 기본값이 `enforce`, `MEMENTO_MISSING_WORKSPACE`의 기본값이 `reject`다. 저장 상한을 넘는 본문은 잘라 저장하지 않고 거부한다.
+- recall 순위에서 유사도를 질의마다 저장된 파편 표본에 맞춰 0~1로 펴고, 가중치를 중요도 0.3, 최근성 0.1, 유사도 0.6으로 바꿨다. 기본 임베딩 모델로 저장 시각을 1년에 흩은 한국어 골드셋에서 정답이 1위인 비율이 6%에서 87%로 오른다.
+- 토큰 예산은 순위가 높은 파편부터 채운다.
+- 충돌 경고, 자동 링크, 모순 판정, 유사 파편 병합의 유사도 기준을 키마다 저장된 파편에 맞춘다.
+- `context(structured=true)`는 파편을 한 번씩만 싣고, `tokenBudget`을 응답 전체 크기로 센다. 최상위 `fragments` 목록은 없앴다.
+- 서버가 연결할 때 보내는 사용 안내를 3분의 1로 줄였다.
+- 리랭커는 최종 순위의 앞쪽 후보만 다시 줄 세우고, 나머지 후보도 뒤에 남긴다.
+
+### Fixed
+
+- 새로 설치한 DB에 본문 어휘 색인이 없어 `MEMENTO_LEXICAL_CHANNEL=on`인데도 어휘 검색이 참여하지 않던 문제(migration-100).
+- 학습된 유사도 하한이 임베딩 모델을 바꾼 뒤에도 쓰이던 문제(migration-099).
+- 같은 `idempotencyKey`로 다시 부르면 처음의 실패 응답을 되풀이하던 문제.
+
 ## [9.3.0] - 2026-12-21
 
 ### Added

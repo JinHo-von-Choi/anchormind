@@ -91,12 +91,12 @@ describe("dryRun: remember", () => {
     assert.equal(deps.postProcessor.run.mock.calls.length, 0, "postProcessor.run 호출 금지");
   });
 
-  it("dryRun 응답도 300자 초과 본문의 절삭 길이를 알려준다", async () => {
+  it("overflow=truncate인 dryRun 응답도 300자 초과 본문의 절삭 길이를 알려준다", async () => {
     const { MemoryRememberer } = await import("../../lib/memory/processors/MemoryRememberer.js");
     const rememberer = new MemoryRememberer(makeRememberer());
 
     const result = await rememberer.remember({
-      content: "가".repeat(900), topic: "test", type: "fact", dryRun: true, _keyId: "key-123"
+      content: "가".repeat(900), topic: "test", type: "fact", dryRun: true, overflow: "truncate", _keyId: "key-123"
     });
 
     assert.deepEqual(result.simulated.content_truncated, { original_length: 900, stored_length: 303 });

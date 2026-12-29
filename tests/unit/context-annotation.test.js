@@ -215,7 +215,7 @@ describe("주석 비용과 tokenBudget", () => {
   it("buildRankedInjection은 주석 비용을 더해 예산 200 안에서 고른다", () => {
     const others = Array.from({ length: 15 }, (_, i) => ({ id: `o${i}`, type: "fact", content: body(i), importance: 1 - i / 100 }));
     const off    = buildRankedInjection([], others, 200, weights);
-    const on     = buildRankedInjection([], others, 200, weights, null, [], null, CONTEXT_ANNOTATION_TOKENS);
+    const on     = buildRankedInjection([], others, 200, weights, null, [], null, () => CONTEXT_ANNOTATION_TOKENS);
 
     assert.equal(off.items.length, 15);
     assert.equal(off.totalTokens, others.reduce((sum, f) => sum + cost(f.content, 0), 0));

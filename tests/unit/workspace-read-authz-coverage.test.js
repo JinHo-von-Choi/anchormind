@@ -135,9 +135,10 @@ describe("구조: 관문 호출 위치", () => {
   }
 
   it("tools/call은 처리기 호출 전에 관문을 부른다", () => {
-    const body = bodyOf("handleToolsCall");
-    const gate = body.indexOf("await authorizeWorkspaceRead(name, args)");
-    const call = body.indexOf("entry.handler(args)");
+    const start = src.indexOf("async function runTool(");
+    const body  = src.slice(start, src.indexOf("\n}\n", start));
+    const gate  = body.indexOf("await authorizeWorkspaceRead(name, args)");
+    const call  = body.indexOf("entry.handler(args)");
     assert.ok(gate >= 0 && call > gate);
   });
 

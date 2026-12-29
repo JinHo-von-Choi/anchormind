@@ -89,9 +89,9 @@ describe("관문 적용", () => {
     assert.ok(stored.includes("[REDACTED_API_KEY]"));
   });
 
-  it("긴 본문은 유형별 상한으로 잘라 넣는다", async () => {
+  it("overflow=truncate면 긴 본문을 유형별 상한으로 잘라 넣는다", async () => {
     const { rememberer, calls } = makeRememberer();
-    await rememberer.remember({ ...SESSION_WRITE, content: "가".repeat(500) });
+    await rememberer.remember({ ...SESSION_WRITE, content: "가".repeat(500), overflow: "truncate" });
     assert.ok(calls.wm[0].f.content.length < 500);
   });
 

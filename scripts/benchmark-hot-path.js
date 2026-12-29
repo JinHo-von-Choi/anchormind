@@ -179,6 +179,7 @@ async function run() {
         type      : 'fact',
         content   : randomContent(i),
         importance: 0.5,
+        overflow  : 'truncate',
         agentId,
         keyId,
       });

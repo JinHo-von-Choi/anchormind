@@ -5,7 +5,7 @@
  * 작성일: 2026-10-03
  *
  * 마이그레이션을 끝까지 적용한 전용 데이터베이스에서 다음을 본다.
- *   1. 마이그레이션 053은 열만 더하고 색인을 만들지 않는다(상태: 열 있음, 색인 없음)
+ *   1. 마이그레이션을 모두 적용하면 열과 유효한 GIN 색인이 있어 새 설치에서도 어휘 채널이 참여한다
  *   2. tsquery 생성기의 이스케이프 표가 실제 to_tsquery에서 오류 없이 읽힌다
  *   3. remember, amend, batch_remember가 content_tokens를 채우고 본문 변경 시 다시 쓴다
  *   4. 어휘 검색은 유효한 GIN 색인이 있을 때만 참여하고, 키, workspace 범위를 지키며 NULL 행은 찾지 않는다
@@ -95,10 +95,10 @@ after(async () => {
 });
 
 describe("스키마", () => {
-  it("마이그레이션 053 뒤 열은 있고 GIN 색인은 없다", async () => {
+  it("마이그레이션을 모두 적용하면 열과 유효한 GIN 색인이 있다", async () => {
     const state = await loadLexicalSchema(run);
     assert.equal(state.column, true);
-    assert.equal(state.index, "absent");
+    assert.equal(state.index, "valid");
     const { rows } = await directQuery(
       "SELECT data_type, is_nullable FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'fragments' AND column_name = 'content_tokens'",
       [SCHEMA]);
@@ -168,8 +168,6 @@ describe("어휘 검색", () => {
   let scoped;
 
   before(async () => {
-    await directQuery(`CREATE INDEX idx_fragments_content_tokens ON ${SCHEMA}.fragments USING gin (content_tokens)`);
-    resetLexicalSchema();
     mine   = await remember("키 격리 시험: 야간 백업 스크립트가 덤프를 다른 호스트로 복사한다");
     other  = await remember("키 격리 시험: 야간 백업 스크립트가 덤프를 지운다", { keyId: KEY_B });
     scoped = await remember("키 격리 시험: 야간 백업 스크립트의 workspace 파편", { workspace: "ws-lexical" });

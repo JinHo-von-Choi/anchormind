@@ -35,6 +35,7 @@
 | 옛 SSE를 `?accessKey=` 쿼리 키로 붙는 클라이언트가 있거나, OAuth 클라이언트가 등록되지 않은 `redirect_uri`로 오류 응답을 받는다 | [아래 7번](#7-기본값이-거부로-바뀐-스위치) |
 | slot 목록 도구와 모순 목록 색인이 들어간 업데이트 (migration-090 ~ 093) | [아래 8번](#8-slot-목록과-모순-목록-색인-migration-090--093) |
 | 세션 workspace와 관리 작업이 들어간 업데이트 (migration-094 ~ 098) | [아래 9번](#9-세션-workspace와-관리-작업-migration-094--098) |
+| 거부 응답과 검색 순위가 바뀌는 업데이트 (migration-099 ~ 101) | [아래 10번](#10-거부-응답과-검색-순위-migration-099--101) |
 
 ## 1. 앵커 권한, 관리자 계정, 본문 어휘 검색 (migration-053 ~ 060)
 
@@ -255,3 +256,34 @@ migration-092는 `fragments`에, migration-093은 `fragment_links`에 부분 색
 - 런타임 역할을 나눠 쓰는 설치는 마이그레이션 뒤 `admin_jobs`, `admin_job_items`, `fragment_trash`의 SELECT, INSERT, UPDATE, DELETE 권한을 런타임 역할에 준다([row-level-security.md](row-level-security.md)).
 - migration-094 ~ 098은 `fragments`와 `fragment_links`의 잠금을 3초까지만 기다린다. 잠금을 얻지 못해 실패하면 `npm run migrate`를 다시 실행한다.
 - 이미 지운 키를 가리키는 파편이 있으면 외래 키를 `NOT VALID`로 둔다. 새 저장과 키 삭제는 이 상태에서도 검사한다.
+
+## 10. 거부 응답과 검색 순위 (migration-099 ~ 101)
+
+### 기본값이 바뀐 스위치
+
+`.env`에 값을 적어 둔 설치는 그 값이 그대로 적용된다.
+
+| 스위치 | 이전 동작 | 새 기본값 | 달라지는 동작 |
+|-|-|-|-|
+| `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | `enforce` | 도구의 입력 형식에 맞지 않는 호출을 실행하지 않고, 틀린 인자와 고치는 법을 돌려준다 |
+| `MEMENTO_MISSING_WORKSPACE` | `warn` | `reject` | workspace를 알 수 없는 remember, batch_remember, reflect를 저장하지 않는다. 모든 프로젝트에서 쓸 기억은 `workspace: ""`로 저장한다 |
+| `MEMENTO_CONTENT_OVERFLOW` | 잘라서 저장 | `reject` | 300자(episode 1,000자)를 넘는 본문을 저장하지 않는다. `truncate`로 두면 전처럼 잘라서 저장한다 |
+| `MEMENTO_INPUT_ERROR_FORMAT` | JSON-RPC 오류 | `tool` | 거부를 `isError: true`인 도구 결과로 알린다. `-32602`, `-32003`을 직접 처리하는 클라이언트가 있으면 `protocol`로 둔다 |
+
+workspace는 호출 인자, 세션, 키의 `default_workspace` 순으로 정한다. 키 하나를 프로젝트 하나에서만 쓴다면 키에 `default_workspace`를 두면 인자 없이도 저장된다.
+
+### 응답 모양
+
+- `context(structured=true)`의 파편은 `core`, `working`, `anchors`, `learning`에 한 번씩만 실린다. 최상위 `fragments` 목록은 없어지고, `rankedInjection.items`는 본문 없이 순위와 id만 싣는다. 이 두 목록에서 본문을 읽던 클라이언트는 네 절에서 읽는다. 값이 없거나 기본값인 필드와 내부 열(`keywords`, `ttl_tier`, `access_count` 등)도 싣지 않는다.
+- remember 응답에 `importance_capped`가 있으면 유형이나 본문 길이에 따라 중요도를 낮춰 저장했다는 뜻이다.
+
+### 마이그레이션
+
+- migration-099는 학습된 유사도 하한을 임베딩 모델별로 나눈다. 전에 배운 값은 쓰지 않고, 검색 50번 뒤부터 새 값을 쓴다.
+- migration-100은 본문 어휘 색인을 만든다. 행이 많은 설치는 `npm run migrate` 전에 [online-migration.md](online-migration.md#본문-어휘-채널)의 순서로 먼저 만든다. 이미 만든 색인은 건너뛴다.
+- migration-101은 `tool_feedback`에 `insufficiency_reason` 열을 더한다.
+- 세 마이그레이션은 잠금을 3초까지만 기다린다. 잠금을 얻지 못해 실패하면 `npm run migrate`를 다시 실행한다.
+
+### 검색 순위
+
+순위에서 유사도의 비중이 0.3에서 0.6으로 커지고 최근성은 0.3에서 0.1로 줄었다. 오래된 기억도 질문과 맞으면 앞에 나온다. `config/memory.js`의 `ranking`을 직접 고쳐 쓰던 설치는 [configuration.md](../configuration.md#임베딩-모델별-시맨틱-하한-semanticsearchmodelcalibration)를 보고 값을 다시 맞춘다.

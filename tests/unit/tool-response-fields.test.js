@@ -11,7 +11,7 @@
  * 하위 계층은 대역으로 바꿔 DB와 Redis 상태에 흔들리지 않게 한다.
  */
 
-import { test, describe, mock } from "node:test";
+import { test, describe, mock, after } from "node:test";
 import assert                   from "node:assert/strict";
 
 /** 감사 이벤트 기록은 이 시험의 대상이 아니다. DB에 연결하지 않도록 끈다 */
@@ -68,7 +68,7 @@ function restoreManager() {
 
 describe("remember 응답", () => {
   test("success와 저장된 파편의 id, keywords, ttl_tier, scope를 담는다", async () => {
-    const res = await memory.tool_remember({ content: "내용", topic: "test", type: "fact" });
+    const res = await memory.tool_remember({ content: "내용", topic: "test", type: "fact", workspace: "ws" });
     assert.equal(res.success, true);
     assert.equal(res.id, FRAGMENT.id);
     assert.deepEqual(res.keywords, FRAGMENT.keywords);
@@ -84,7 +84,7 @@ describe("remember 응답", () => {
       throw err;
     };
     try {
-      const res = await memory.tool_remember({ content: "내용", topic: "test", type: "fact" });
+      const res = await memory.tool_remember({ content: "내용", topic: "test", type: "fact", workspace: "ws" });
       assert.equal(res.success, false);
       assert.equal(res.error, "fragment limit exceeded");
       assert.equal(res.code, "fragment_limit_exceeded");
@@ -98,7 +98,7 @@ describe("remember 응답", () => {
     manager.remember = async () => { throw violation; };
     try {
       await assert.rejects(
-        () => memory.tool_remember({ content: "내용", topic: "test", type: "fact" }),
+        () => memory.tool_remember({ content: "내용", topic: "test", type: "fact", workspace: "ws" }),
         (err) => err === violation
       );
     } finally {
@@ -108,7 +108,10 @@ describe("remember 응답", () => {
 });
 
 describe("workspace 누락 경고", () => {
-  test("remember와 reflect가 workspace 없이 오면 _meta.warnings에 workspace_missing을 싣는다", async () => {
+  after(() => { delete process.env.MEMENTO_MISSING_WORKSPACE; });
+
+  test("warn 정책에서 remember와 reflect가 workspace 없이 오면 _meta.warnings에 workspace_missing을 싣는다", async () => {
+    process.env.MEMENTO_MISSING_WORKSPACE = "warn";
     const remembered = await memory.tool_remember({ content: "내용", topic: "test", type: "fact" });
     assert.equal(remembered._meta.warnings[0].code, "workspace_missing");
     const reflected = await memory.tool_reflect({ summary: ["요약"] });
@@ -174,7 +177,7 @@ describe("context 응답", () => {
 
 describe("reflect 응답", () => {
   test("success, stored 수, episodeId, links 배열을 담는다", async () => {
-    const res = await memory.tool_reflect({ summary: ["사실 하나"] });
+    const res = await memory.tool_reflect({ summary: ["사실 하나"], workspace: "ws" });
     assert.equal(res.success, true);
     assert.equal(typeof res.stored, "number");
     assert.equal(typeof res.episodeId, "string");
@@ -185,10 +188,10 @@ describe("reflect 응답", () => {
 describe("공통 규약", () => {
   test("모든 핵심 도구 응답이 success 불리언을 노출한다", async () => {
     const calls = [
-      () => memory.tool_remember({ content: "내용", topic: "test", type: "fact" }),
+      () => memory.tool_remember({ content: "내용", topic: "test", type: "fact", workspace: "ws" }),
       () => memory.tool_recall({ keywords: ["a"] }),
       () => memory.tool_context({ tokenBudget: 500 }),
-      () => memory.tool_reflect({ summary: ["사실 하나"] })
+      () => memory.tool_reflect({ summary: ["사실 하나"], workspace: "ws" })
     ];
     for (const call of calls) {
       assert.equal(typeof (await call()).success, "boolean");

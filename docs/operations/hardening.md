@@ -36,7 +36,7 @@
 
 | 변수 | 기본 | 거부로 바꾸면 |
 |------|------|--------------|
-| `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`) | `warn` | 호출 인자가 `tools/list`의 스키마와 맞지 않으면 -32602로 거절한다. |
+| `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`) | `enforce` | 호출 인자가 `tools/list`의 스키마와 맞지 않으면 실행하지 않고 고치는 법을 돌려준다. |
 | `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`) | `warn` | 쿼리스트링의 세션 ID는 400, 서버가 발급한 형식(UUID)이 아닌 ID의 복구는 404로 거절한다. |
 | `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `warn` | API 키 요청이 내부용 agentId(`system`, `admin`)를 쓰면 -32001로 거부한다. 마스터 키는 허용한다. |
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | `anchor` 권한이 없는 키의 앵커 지정을 거부한다. |

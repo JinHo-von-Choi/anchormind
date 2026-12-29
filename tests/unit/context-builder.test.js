@@ -196,6 +196,11 @@ describe("deduplicateContextSections", () => {
 });
 
 /* ── ContextBuilder.build() 통합 테스트 ── */
+/** structured 응답에서 본문이 실린 파편을 앵커, core, learning, working 순서로 모은다. */
+const structuredFragments = result => [
+  ...result.anchors.permanent, ...Object.values(result.core).flat(), ...result.learning.recent, ...result.working.current_session
+];
+
 describe("ContextBuilder.build()", () => {
   let recallMock;
   let indexMock;
@@ -410,23 +415,17 @@ describe("ContextBuilder.build()", () => {
       tokenBudget: 2000
     });
 
-    const fragmentIds = result.fragments.map(item => item.id);
-    const treeIds = [
-      ...result.anchors.permanent,
-      ...Object.values(result.core).flat(),
-      ...result.learning.recent,
-      ...result.working.current_session
-    ].map(item => item.id);
+    const tree      = structuredFragments(result);
+    const treeIds   = tree.map(item => item.id);
     const rankedIds = result.rankedInjection.items.map(item => item.id);
 
-    assert.deepEqual(new Set(fragmentIds), new Set(treeIds));
-    assert.deepEqual(new Set(fragmentIds), new Set(rankedIds));
-    assert.equal(fragmentIds.length, new Set(fragmentIds).size);
+    assert.deepEqual(new Set(treeIds), new Set(rankedIds));
     assert.equal(treeIds.length, new Set(treeIds).size);
-    assert.equal(result.fragments.find(item => item.id === shared).content, "anchor owner");
-    assert.equal((result.injectionText.match(/anchor owner/g) || []).length, 1);
-    assert.doesNotMatch(result.injectionText, /core duplicate|learning duplicate|working duplicate/);
-    assert.equal(result.count, fragmentIds.length);
+    assert.equal(tree.find(item => item.id === shared).content, "anchor owner");
+    /** 본문은 구획별 목록 한 곳에만 실린다. */
+    assert.equal(JSON.stringify(result).split("anchor owner").length - 1, 1);
+    assert.doesNotMatch(JSON.stringify(result), /core duplicate|learning duplicate|working duplicate/);
+    assert.equal(result.count, treeIds.length);
     assert.equal(
       result.totalTokens,
       result.anchorTokens + result.coreTokens + result.learningTokens + result.wmTokens
@@ -469,19 +468,17 @@ describe("ContextBuilder.build()", () => {
       tokenBudget: 500
     });
 
-    const fragmentIds = result.fragments.map(item => item.id);
+    const fragmentIds = structuredFragments(result).map(item => item.id);
     assert.equal(result.anchors.permanent.length, 10);
     assert.deepEqual(fragmentIds.slice(-3), ["core-only", "learning-only", "working-only"]);
     assert.deepEqual(result.rankedInjection.items.map(item => item.id), fragmentIds);
-    assert.equal(result.rankedInjection.totalTokens, result.totalTokens);
     assert.equal(result.count, 13);
     assert.ok(result.totalTokens > 500);
     const { anchor: anchorBudget, ...budget } = result.budget;
-    assert.deepEqual(budget, {
-      requested: 500,
-      used: result.totalTokens,
-      exceededByGuaranteed: result.totalTokens - 500
-    });
+    /** structured의 쓴 양은 본문에 필드와 순위 줄을 더한 값이다. */
+    assert.ok(budget.used > result.totalTokens);
+    assert.equal(budget.requested, 500);
+    assert.equal(budget.exceededByGuaranteed, budget.used - 500);
     /** 앵커 10개(1130 토큰)가 앵커 예산(기본 1000)을 넘어 순위가 가장 낮은 앵커부터 내릴 후보로 나온다. */
     assert.equal(anchorBudget.used, result.anchorTokens);
     assert.equal(anchorBudget.exceeded, anchorBudget.used > anchorBudget.limit);
@@ -489,9 +486,6 @@ describe("ContextBuilder.build()", () => {
     assert.ok(result.coreTokens > 0);
     assert.ok(result.learningTokens > 0);
     assert.ok(result.wmTokens > 0);
-    assert.match(result.injectionText, /\[CORE MEMORY\]/);
-    assert.match(result.injectionText, /\[LEARNING MEMORY\]/);
-    assert.match(result.injectionText, /\[WORKING MEMORY\]/);
   });
 
   it("앵커와 core 상위 ID가 겹쳐도 tiny budget에서 차순위 core를 보존한다", async () => {
@@ -514,7 +508,7 @@ describe("ContextBuilder.build()", () => {
     });
 
     const result = await builder.build({ structured: true, types: ["fact"], tokenBudget: 1 });
-    assert.deepEqual(result.fragments.map(item => item.id), ["shared", "core-fallback"]);
+    assert.deepEqual(structuredFragments(result).map(item => item.id), ["shared", "core-fallback"]);
     assert.deepEqual(result.rankedInjection.items.map(item => item.id), ["shared", "core-fallback"]);
   });
 
@@ -575,9 +569,8 @@ describe("ContextBuilder.build()", () => {
 
     const result = await builder.build({ structured: true, types: ["fact"], tokenBudget: 100 });
 
-    assert.equal(result.fragments.length, 1);
+    assert.deepEqual(structuredFragments(result).map(item => item.id), ["core-guaranteed"]);
     assert.deepEqual(result.rankedInjection.items.map(item => item.id), ["core-guaranteed"]);
-    assert.doesNotMatch(result.injectionText, /x{100}/);
   });
 
   it("session_reflect 버킷은 일반 fact와 type이 같아도 별도 최소 슬롯을 유지한다", async () => {

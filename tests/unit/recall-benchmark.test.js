@@ -19,7 +19,6 @@ import {
   compareToBaseline,
   validateGoldsetEntry,
   validateGoldset,
-  QUERY_CLASSES,
 } from "../../lib/memory/signals/RecallBenchmark.js";
 
 const here     = path.dirname(fileURLToPath(import.meta.url));
@@ -218,7 +217,7 @@ describe("동봉 골드셋 파일", () => {
 
   test("네 가지 query_class를 모두 포함한다", () => {
     const present = new Set(goldset.map(g => g.query_class));
-    for (const cls of QUERY_CLASSES) {
+    for (const cls of ["exact_symbol", "concept_intent", "hybrid", "temporal"]) {
       assert.ok(present.has(cls), `${cls} 표본 없음`);
     }
   });

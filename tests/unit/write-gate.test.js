@@ -30,8 +30,8 @@ import {
 import { SymbolicPolicyViolationError } from "../../lib/symbolic/errors.js";
 
 /** 단계 시험용 상태 */
-function stateOf({ op = "create", fields = {}, base = null, draft = null, keyId = null } = {}) {
-  return { entry: "remember", op, mode: "production", fields, base, draft, ctx: { keyId, agentId: "default" }, violations: [] };
+function stateOf({ op = "create", fields = {}, base = null, draft = null, keyId = null, overflow } = {}) {
+  return { entry: "remember", op, mode: "production", fields, base, draft, ctx: { keyId, agentId: "default", overflow }, violations: [] };
 }
 
 const SECRET_CONTENT = "연락처 user@example.com, password: hunter2, 전화 010-1234-5678 기록";
@@ -272,23 +272,35 @@ describe("민감 정보 탐지 판정", () => {
 });
 
 describe("lengthStep", () => {
+  it("상한을 넘으면 보낸 길이와 상한을 실어 거부한다", () => {
+    assert.throws(() => lengthStep(stateOf({ fields: { content: "a".repeat(337), type: "fact" } })), (err) => {
+      assert.deepEqual(err.problems, [{ param: "content", rule: "content_too_long", limit: 300, actual: 337 }]);
+      return err.code === -32602;
+    });
+  });
+
+  it("응답을 읽고 고칠 수 없는 진입점은 거부하지 않고 자른다", () => {
+    const next = lengthStep({ ...stateOf({ fields: { content: "a".repeat(350), type: "fact" } }), entry: WRITE_ENTRIES.AUTO_REFLECT });
+    assert.equal(next.fields.content.length, 303);
+  });
+
   it("일반 유형은 300자에서 자른다", () => {
-    const next = lengthStep(stateOf({ fields: { content: "a".repeat(350), type: "fact" } }));
+    const next = lengthStep(stateOf({ overflow: "truncate", fields: { content: "a".repeat(350), type: "fact" } }));
     assert.equal(next.fields.content, `${"a".repeat(300)}...`);
   });
 
   it("episode는 1000자에서 자른다", () => {
-    const next = lengthStep(stateOf({ fields: { content: "a".repeat(1200), type: "episode" } }));
+    const next = lengthStep(stateOf({ overflow: "truncate", fields: { content: "a".repeat(1200), type: "episode" } }));
     assert.equal(next.fields.content.length, 1003);
   });
 
   it("갱신에서 유형을 바꾸지 않으면 현재 행의 유형을 쓴다", () => {
-    const next = lengthStep(stateOf({ op: "update", fields: { content: "a".repeat(1200) }, base: { type: "episode" } }));
+    const next = lengthStep(stateOf({ overflow: "truncate", op: "update", fields: { content: "a".repeat(1200) }, base: { type: "episode" } }));
     assert.equal(next.fields.content.length, 1003);
   });
 
   it("자른 결과를 다시 넣어도 같다", () => {
-    const once  = lengthStep(stateOf({ fields: { content: "a".repeat(500), type: "fact" } }));
+    const once  = lengthStep(stateOf({ overflow: "truncate", fields: { content: "a".repeat(500), type: "fact" } }));
     const twice = lengthStep(once);
     assert.equal(twice.fields.content, once.fields.content);
   });

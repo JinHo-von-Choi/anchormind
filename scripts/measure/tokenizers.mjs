@@ -188,7 +188,7 @@ async function paritySnapshot(origin, key, db) {
       excludeSeen: false, includeLinks: false, pageSize: fragments.length });
     const context = await checked(client, "context", { ...scope, tokenBudget, structured: true, types: ["decision"] });
     snapshots.push({ tokenBudget, recall: parityView(recall.fragments, recall),
-      context: { ...parityView(context.fragments, context), injection: context.rankedInjection.items.map(row => row.content) } });
+      context: parityView(Object.values(context.core).flat(), context) });
   }
   for (const tool of ["recall", "context"]) {
     assert.deepEqual(new Set(snapshots[1][tool].contents), new Set(fragments.map(row => row.content)));

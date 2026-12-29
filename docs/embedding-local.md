@@ -30,8 +30,16 @@ npm install @huggingface/transformers
 |---|---:|---:|:-:|:-:|:-:|---|
 | Xenova/multilingual-e5-small | 384 | ~150MB | 양호 | 양호 | 100+ 언어 | 기본값, 저사양 서버, 빠른 인덱싱 |
 | Xenova/bge-m3 | 1024 | ~600MB | 우수 | 우수 | 100+ 언어 | 품질 중시, 메모리 여유 (2GB+) |
-| Xenova/paraphrase-multilingual-MiniLM-L12-v2 | 384 | ~180MB | 양호 | 양호 | 50+ 언어 | paraphrase 탐지 중심 |
+| Xenova/paraphrase-multilingual-MiniLM-L12-v2 | 384 | ~180MB | 부족 | 양호 | 50+ 언어 | 영어 paraphrase 탐지 |
 | Xenova/all-MiniLM-L6-v2 | 384 | ~90MB | 부족 | 양호 | 영어 전용 | 영어 프로젝트, 최저 리소스 |
+
+한국어 골드셋 100문항에서 잰 값이다. 저장 시각을 1년에 걸쳐 흩어 놓았고, `node bin/memento.js benchmark`로 다시 잴 수 있다.
+
+| 모델 | 정답이 1위 | 상위 5개 | 상위 10개 | recall p50 / p95 |
+|---|---:|---:|---:|---:|
+| Xenova/bge-m3 | 95% | 100% | 100% | 139ms / 180ms |
+| Xenova/multilingual-e5-small | 87% | 96% | 99% | 50ms / 70ms |
+| Xenova/paraphrase-multilingual-MiniLM-L12-v2 | 33% | 61% | 85% | 49ms / 62ms |
 
 ---
 

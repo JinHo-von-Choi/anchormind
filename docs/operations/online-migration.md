@@ -478,7 +478,7 @@ migration-059는 `api_keys`에 수명 열(모두 NULL 허용)을 더하고 `api_
 
 ## 본문 어휘 채널
 
-migration-053은 `fragments.content_tokens tsvector` 열만 더한다(nullable, 기본값 없음). 검색용 GIN 색인은 마이그레이션 파일에 두지 않고 작업 목록의 `idx_fragments_content_tokens`(`ON agent_memory.fragments USING gin (content_tokens)`)로 만든다. 열이 마이그레이션으로 생기므로 순서는 다른 색인과 달리 배포 뒤다.
+migration-053은 `fragments.content_tokens tsvector` 열만 더한다(nullable, 기본값 없음). 검색용 GIN 색인 `idx_fragments_content_tokens`(`ON agent_memory.fragments USING gin (content_tokens)`)는 migration-100이 만든다. 행이 많은 DB는 migration-053을 적용한 뒤, migration-100을 적용하기 전에 아래 순서대로 `online-index.mjs`로 먼저 만든다. migration-100은 이미 만든 색인을 건너뛴다.
 
 |상태|저장 경로|어휘 채널|
 |-|-|-|

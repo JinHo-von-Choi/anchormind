@@ -29,33 +29,31 @@ WHERE  id = '<key_uuid>';
 
 ## 동작 확인
 
-저품질 `decision` 파편 저장을 시도하면 `-32003` 에러가 반환된다.
+이유가 없는 `decision` 파편을 저장하면 `isError: true`인 도구 결과로 거부된다.
 
 ```bash
 curl -X POST http://localhost:57332/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <api_key>" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"content":"do this","type":"decision","topic":"test"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"content":"배포는 매주 화요일 오전에 한다","type":"decision","topic":"test","workspace":""}}}'
 ```
 
-기대 응답 구조 (hard gate 활성화 + PolicyRules 위반 시):
+기대 응답 본문 (hard gate 활성화 + PolicyRules 위반 시):
 
 ```json
 {
-  "jsonrpc": "2.0",
-  "id": 1,
-  "error": {
-    "code": -32003,
-    "message": "policy_violation: decisionHasRationale",
-    "data": {
-      "violations": ["decisionHasRationale"],
-      "fragmentType": "decision"
-    }
-  }
+  "success": false,
+  "code": "SYMBOLIC_POLICY_VIOLATION",
+  "error": "policy_violation: decisionHasRationale",
+  "problems": [{ "param": "content", "rule": "policy", "policy": "decisionHasRationale" }],
+  "fix": "결정한 이유를 본문에 한 구절 넣으세요. 예: \"지연 시간을 줄이기 위해 캐시를 앞에 두었다\"",
+  "example": { "tool": "remember", "arguments": { "content": "...", "topic": "...", "type": "fact" } },
+  "retryable": true,
+  "violations": ["decisionHasRationale"]
 }
 ```
 
-`data.violations` 배열에 위반된 rule 이름이 포함되므로 클라이언트가 구체적인 수정 방향을 파악할 수 있다.
+`violations`에 위반한 규칙 이름이, `fix`에 고치는 법이 들어 있다. `MEMENTO_INPUT_ERROR_FORMAT=protocol`이면 JSON-RPC 오류 `-32003`과 `error.data.violations`로 응답한다.
 
 ## 모니터링
 
@@ -78,7 +76,7 @@ curl -H "Authorization: Bearer <MEMENTO_ACCESS_KEY>" http://localhost:57332/metr
 
 ## 조회 실패 시 동작
 
-`ApiKeyStore.getSymbolicHardGate()` 조회가 실패하면 예외를 그대로 올리고, 해당 remember에 정책 위반이 있으면 `hardGateLookupFailed` 규칙과 함께 `-32003`으로 저장을 거부한다(fail-closed). 위반이 없는 저장은 조회 자체를 하지 않으므로 영향이 없다.
+`ApiKeyStore.getSymbolicHardGate()` 조회가 실패하면 예외를 그대로 올리고, 해당 remember에 정책 위반이 있으면 `hardGateLookupFailed` 규칙으로 저장을 거부한다(fail-closed). 위반이 없는 저장은 조회 자체를 하지 않으므로 영향이 없다.
 
 ## 캐시 무효화
 

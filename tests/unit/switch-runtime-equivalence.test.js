@@ -56,6 +56,8 @@ const RUNTIME = {
   MEMENTO_DEDUP_SCOPE:                      "cfg.dedupScope()",
   MEMENTO_FORGET_CASCADE:                   "cfg.forgetCascadeEnabled() ? 'on' : 'off'",
   MEMENTO_MISSING_WORKSPACE:                "cfg.missingWorkspacePolicy()",
+  MEMENTO_INPUT_ERROR_FORMAT:               "cfg.inputErrorFormat()",
+  MEMENTO_CONTENT_OVERFLOW:                 "cfg.contentOverflowPolicy()",
   MEMENTO_GC_THROUGHPUT:                    "cfg.gcThroughputEnabled() ? 'on' : 'off'",
   MEMENTO_RETENTION_MODE:                   "cfg.retentionModeSetting().mode",
   MEMENTO_RETENTION_PROTECT_PART_OF:        "cfg.retentionProtectPartOfEnabled()",

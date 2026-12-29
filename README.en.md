@@ -333,7 +333,7 @@ The main tools are `context` for restoring core memory at session start, `recall
 
 | Benchmark | Result |
 |-|-|
-| LongMemEval-S (500 questions) | accuracy 84.0% (official GPT-4o judge), all evidence turns in the top 10: 91.2% |
+| LongMemEval-S (500 questions) | accuracy 84.0% (official GPT-4o judge), top 10 holds every evidence session: 91.4%, at least one evidence turn: 91.2% |
 | LoCoMo (1,986 questions) | accuracy 86.3%, official F1 0.633 (k=50) |
 | MemBench (469 questions) | accuracy 85.9% |
 | BEAM 1M (700 questions) | 0.418; best in the BEAM paper: 0.336 |

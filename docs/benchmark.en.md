@@ -19,7 +19,7 @@ Results of AnchorMind on four public long-term memory benchmarks: LongMemEval-S,
 | Item | Value |
 |-|-|
 | Dataset | LongMemEval_S, 500 questions (6 types and abstention) |
-| Ingest | each turn pair verbatim, cut at 300 characters, as one fragment; about 620 fragments per question |
+| Ingest | each turn pair verbatim as an episode fragment, split when longer than 1,000 characters; about 620 fragments per question |
 | Embedding | bge-m3 (1024 dimensions) |
 | Retrieval | recall API, top 10, segment search on, `MEMENTO_RANK_BEFORE_BUDGET=off` |
 | Answering model | deepseek-flash |
@@ -34,19 +34,22 @@ Accuracy is counted over all 500 questions.
 | Accuracy (Claude) | 0.780 |
 | Task-averaged accuracy (GPT-4o) | 0.868 |
 | An answer session in the top 5 (recall_any@5) | 0.984 |
-| All evidence turns in the top 10 | 0.912 |
+| Every evidence session in the top 10 | 0.914 (457 / 500) |
+| At least one evidence turn in the top 10 | 0.912 |
 | Recall latency (median / p95) | 0.5 s / 1.1 s |
 
 The official judge and MiniMax give the same verdict on 492 of 500 questions (kappa 0.940).
 
-| Question type | Questions | All evidence in top 10 | Accuracy (GPT-4o) |
+Among the 470 questions that have an answer, 89.1% of the 431 with all evidence retrieved and 33.3% of the 39 with evidence missing were answered correctly. The first figure shows how well the answering model uses the evidence; the gap between the two shows how much retrieval affects accuracy.
+
+| Question type | Questions | Every evidence session in top 10 | Accuracy (GPT-4o) |
 |-|-|-|-|
 | single-session-assistant | 56 | 1.000 | 1.000 |
-| single-session-user | 70 | 0.886 | 0.971 |
-| knowledge-update | 78 | 0.885 | 0.885 |
-| single-session-preference | 30 | 0.733 | 0.833 |
-| temporal-reasoning | 133 | 0.940 | 0.812 |
-| multi-session | 133 | 0.917 | 0.707 |
+| single-session-user | 70 | 0.986 | 0.971 |
+| knowledge-update | 78 | 0.974 | 0.885 |
+| single-session-preference | 30 | 1.000 | 0.833 |
+| temporal-reasoning | 133 | 0.827 | 0.812 |
+| multi-session | 133 | 0.872 | 0.707 |
 
 ### Segment search
 
@@ -55,7 +58,9 @@ Segment search embeds each part of a long fragment separately, so an evidence se
 | Metric | Off | On |
 |-|-|-|
 | Accuracy (GPT-4o) | 0.784 | 0.842 |
-| All evidence in top 5 | 408 / 499 | 439 / 499 |
+| At least one evidence turn in top 5 | 408 / 499 | 439 / 499 |
+| Every evidence session in top 5 | 369 / 499 | 408 / 499 |
+| Every evidence session in top 10 | 435 / 499 | 457 / 499 |
 | Recall latency (median / p95) | 0.63 s / 2.7 s | 0.5 s / 1.1 s |
 
 39 questions are answered correctly only with it on and 10 only with it off (sign test p = 3.8e-5).
@@ -86,6 +91,22 @@ A benchmark of four-option questions answered from memory. Each step of the dial
 | Comparison | 50 | 0.94 |
 | Multi hop | 69 | 0.87 |
 | Aggregation | 50 | 0.60 |
+
+## Recall ranks of the default install
+
+Measured with the embedding model a fresh install uses (`Xenova/multilingual-e5-small`, reranker off). Queries are worded differently from the stored text, and storage times are spread over a year so that recent records get no advantage.
+
+| Data | Questions | Rank 1 | Top 5 | Top 10 |
+|-|-|-|-|-|
+| Korean goldset | 100 | 87.0% | 96.0% | 99.0% |
+| Held-out data not used for tuning (dialogue records, English and identifier queries) | 27 | 63.0% | 85.2% | 85.2% |
+
+With `Xenova/bge-m3` the Korean goldset gives 95.0%, 100% and 100%. To measure again:
+
+```bash
+node bin/memento.js benchmark
+node bin/memento.js benchmark --goldset tests/fixtures/recall-goldset-heldout.jsonl
+```
 
 ## BEAM
 

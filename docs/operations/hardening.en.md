@@ -36,7 +36,7 @@ The settings below whose default is `warn` only log a warning and let the reques
 
 | Variable | Default | When switched to reject |
 |----------|---------|------------------------|
-| `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`) | `warn` | Calls whose arguments do not match the `tools/list` schema are rejected with -32602. |
+| `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`) | `enforce` | Calls whose arguments do not match the `tools/list` schema are not run; the response says how to fix them. |
 | `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`) | `warn` | A session ID in the query string gets 400; recovering an ID that was not issued by the server (UUID) gets 404. |
 | `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `warn` | API-key requests using internal agentIds (`system`, `admin`) are rejected with -32001. The master key is still allowed. |
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | Setting an anchor from a key without the `anchor` permission is rejected. |

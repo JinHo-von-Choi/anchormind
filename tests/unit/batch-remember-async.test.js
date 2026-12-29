@@ -66,7 +66,7 @@ function makeMockClient() {
       if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
       if (typeof sql === "string" && sql.startsWith("SET LOCAL")) return { rows: [] };
       if (typeof sql === "string" && sql.includes("INSERT INTO")) {
-        const COLS = sql.includes("trust_tier") ? 27 : 24;
+        const COLS = sql.includes("trust_tier") ? 28 : 25;
         const rows = [];
         for (let i = 0; i < params.length; i += COLS) rows.push({ id: params[i] });
         return { rows };

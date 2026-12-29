@@ -28,6 +28,8 @@ const { SearchParamAdaptor, _resetForTesting } = await import(
   "../../lib/memory/signals/SearchParamAdaptor.js"
 );
 
+const { EMBEDDING_MODEL } = await import("../../lib/config.js");
+
 describe("SearchParamAdaptor", () => {
   beforeEach(() => {
     mockQuery.mock.resetCalls();
@@ -91,7 +93,9 @@ describe("SearchParamAdaptor", () => {
     assert.match(sql, /INSERT.*ON CONFLICT.*DO UPDATE/is);
     // key_id: null -> '-1' (TEXT) 변환 (migration-030: key_id INTEGER → TEXT)
     assert.strictEqual(params[0], "-1");
-    assert.deepStrictEqual(params, ["-1", "text", 10, 0.35, 3]);
+    /** 유사도 대역이 다른 모델의 학습값과 섞이지 않게 모델 이름을 함께 쓴다 */
+    assert.deepStrictEqual(params, ["-1", "text", 10, 0.35, 3, EMBEDDING_MODEL]);
+    assert.match(sql, /ON CONFLICT \(key_id, query_type, hour_bucket, embedding_model\)/);
   });
 
   test("recordOutcome: DB 오류 시 예외 전파 없음", async () => {

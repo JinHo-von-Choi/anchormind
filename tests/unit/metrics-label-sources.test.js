@@ -51,7 +51,10 @@ const LABEL_PARAMS = new Map([
   ["recordLexicalChannelSkipped",   [0]],
   ["recordLexicalTokenizeSkipped",  [0]],
   ["recordInjectionTokens",         [0]],
-  ["recordShadowDiff",              [0]]
+  ["recordShadowDiff",              [0]],
+  ["recordInputRejected",           [0, 1]],
+  ["recordInputCorrected",          [0, 1]],
+  ["recordInputRecovered",          [0, 1]]
 ]);
 
 /** 기록 함수 안에서 protocolVersionLabel로 값을 닫는 함수 */
@@ -96,6 +99,13 @@ const REVIEWED = new Map([
   ["lib/jsonrpc.js|recordRbacDenied|name",                                      "TOOL_REGISTRY.get(name) 통과 후에만 도달한다"],
   ["lib/jsonrpc.js|recordRbacDenied|`requires_${required}`",                      "checkPermission이 돌려주는 권한 이름"],
   ["lib/jsonrpc.js|recordToolExecution|name",                                     "TOOL_REGISTRY.get(name) 통과 후에만 도달한다"],
+  ["lib/jsonrpc.js|recordToolExecution|!failed",                                  "불리언"],
+  ["lib/jsonrpc.js|recordInputCorrected|name",                                    "TOOL_REGISTRY.get(name) 통과 후에만 도달한다"],
+  ["lib/jsonrpc.js|recordInputCorrected|rule",                                    "arg-corrections의 고정 규칙 이름(alias, json_array, scalar_text)"],
+  ["lib/tools/rejection-tracker.js|recordInputRejected|tool",                     "handleToolsCall이 TOOL_REGISTRY.get(name)을 통과한 뒤 넘긴 이름"],
+  ["lib/tools/rejection-tracker.js|recordInputRejected|rule",                     "서버 코드가 붙인 위반 규칙 이름과 정책 규칙 이름. 호출자가 보낸 인자 이름은 싣지 않는다"],
+  ["lib/tools/rejection-tracker.js|recordInputRecovered|tool",                    "recordInputRejected와 같다"],
+  ["lib/tools/rejection-tracker.js|recordInputRecovered|rule",                    "recordInputRejected와 같다"],
   ["lib/jsonrpc.js|recordError|method",                                           "METHOD_MAP 키의 처리기가 던진 경우에만 도달한다"],
   ["lib/jsonrpc.js|recordError|errorCode",                                        "서버 코드가 붙인 오류 코드"],
   ["lib/native-tokenizers.js|inc|tokenizer",                                     "호출부가 지정한 cl100k 또는 garu"],

@@ -256,17 +256,17 @@ describe("일괄 저장 기록 문장", () => {
     fragment: { id: "f", content: CONTENT, topic: "ops", type: "fact", keywords: [], content_hash: "h", ...extra }
   });
 
-  it("출처 값이 있으면 세 열을 덧붙이고 행마다 27개 값을 묶는다", async () => {
+  it("출처 값이 있으면 세 열을 덧붙이고 행마다 28개 값을 묶는다", async () => {
     const client = fakeClient();
     const chunk  = [row({ origin: "user_stated", observed_client: "c/batch_remember", trust_tier: 2 }), row({}, 1)];
     await processor._insertChunk(client, chunk, [{}, {}], { agentId: "default", keyId: null, conflictSql: "" });
     const { sql, params } = client.statements[0];
     assert.match(sql, /embedding, origin, observed_client, trust_tier\)/);
-    assert.equal(params.length, 54);
-    assert.deepEqual(params.slice(24, 27), ["user_stated", "c/batch_remember", 2]);
-    assert.deepEqual(params.slice(51, 54), [null, null, null]);
-    assert.match(sql, /\$27::smallint\)/);
-    assert.match(sql, /\$28,/);
+    assert.equal(params.length, 56);
+    assert.deepEqual(params.slice(25, 28), ["user_stated", "c/batch_remember", 2]);
+    assert.deepEqual(params.slice(53, 56), [null, null, null]);
+    assert.match(sql, /\$28::smallint\)/);
+    assert.match(sql, /\$29,/);
   });
 
   it("출처 값이 없으면 열과 값이 늘지 않는다", async () => {
@@ -274,7 +274,7 @@ describe("일괄 저장 기록 문장", () => {
     await processor._insertChunk(client, [row(), row({}, 1)], [{}, {}], { agentId: "default", keyId: null, conflictSql: "" });
     const { sql, params } = client.statements[0];
     assert.doesNotMatch(sql, /origin|trust_tier/);
-    assert.equal(params.length, 48);
+    assert.equal(params.length, 50);
   });
 
   it("관문 단계에 서버 관측 문맥을 넘긴다", async () => {

@@ -61,7 +61,7 @@ beforeEach(() => { thrown = null; });
 describe("도구 응답의 오류 문구", () => {
   it("remember에서 난 DB 오류의 원문은 응답에 실리지 않는다", async () => {
     thrown = pgError();
-    const { isError, payload } = await callText("remember", { content: "c", topic: "t", type: "fact" });
+    const { isError, payload } = await callText("remember", { content: "c", topic: "t", type: "fact", workspace: "w" });
     assert.equal(isError, true);
     assert.equal(payload.error, "Internal error");
     assert.equal(payload.code, undefined);
@@ -76,7 +76,7 @@ describe("도구 응답의 오류 문구", () => {
 
   it("처리기가 의도해 던진 업무 오류 문구는 그대로 전달한다", async () => {
     thrown = new Error("content length 5000 exceeds max 4000");
-    const { payload } = await callText("remember", { content: "c", topic: "t", type: "fact" });
+    const { payload } = await callText("remember", { content: "c", topic: "t", type: "fact", workspace: "w" });
     assert.equal(payload.error, "content length 5000 exceeds max 4000");
   });
 });

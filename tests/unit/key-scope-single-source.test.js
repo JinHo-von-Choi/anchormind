@@ -38,6 +38,7 @@ const ALLOWED = {
   "admin/jobs/job-rows.js": 1, // 그룹 상한을 확인하려고 키가 속한 그룹을 읽는 멤버십 질의
   "admin/workspace-overview.js": 1, // 관리 화면이 고른 키의 재통합 이력 수
   "keys/workspace-alias.js": 1, // 별칭 표의 그 키에 원래 이름의 유효 파편이 남았는지 본다. 마스터 키는 NULL이라 같은 값 비교를 쓴다
+  "tools/workspace-missing.js": 1, // 경로의 마지막 폴더와 같은 이름의 workspace가 그 키에 있는지 본다. 마스터 키는 NULL이라 같은 값 비교를 쓴다
   "admin/RetentionPolicyStore.js": 11, // 보존 정책 표(key_retention_policies)를 그 키 한 개로 읽고 고치고 workspace 병합 때 옮기는 관리 질의, 범위 설정 화면과 미리보기가 그 키의 파편 수를 세는 집계. 기억 격리 조건이 아니다
   "memory/consolidate/RetentionGuard.js": 2, // 보존 정책 표에서 파편 행(또는 요청 키)과 같은 키의 manual 행을 찾는다. 요청 키를 바인딩하는 기억 격리 조건이 아니다
   "admin/WorkspaceAliasStore.js": 4, // 별칭 표를 그 키로 읽고 고치는 질의 3곳, 별칭 후보를 한 키로 세는 질의

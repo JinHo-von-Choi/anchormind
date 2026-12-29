@@ -85,7 +85,8 @@ describe("toolErrorMessage 제약 위반 안내", () => {
     assert.deepEqual(bad, {
       success: false,
       error  : "Invalid arguments for link: relationType: must be one of related|caused_by|resolved_by|part_of|contradicts",
-      code   : "INVALID_ARGUMENT"
+      code   : "INVALID_ARGUMENT",
+      problems: [{ param: "relationType", rule: "enum", allowed: ["related", "caused_by", "resolved_by", "part_of", "contradicts"] }]
     });
     assert.deepEqual(toolErrorResponse(new TypeError("x"), "link"), { success: false, error: "Internal error" });
   });
@@ -93,8 +94,8 @@ describe("toolErrorMessage 제약 위반 안내", () => {
 
 describe("handleToolsCall 제약 위반 응답", () => {
   const cases = [
-    ["remember",      { content: "본문", topic: "t", type: "fact" },                  "fragments",      "fragments_type_check",                 /type: must be one of fact\|/],
-    ["remember",      { content: "본문", topic: "t", type: "fact" },                  "fragments",      "fragments_resolution_status_check",    /resolutionStatus: must be one of open\|resolved\|abandoned/],
+    ["remember",      { content: "본문", topic: "t", type: "fact", workspace: "w" },  "fragments",      "fragments_type_check",                 /type: must be one of fact\|/],
+    ["remember",      { content: "본문", topic: "t", type: "fact", workspace: "w" },  "fragments",      "fragments_resolution_status_check",    /resolutionStatus: must be one of open\|resolved\|abandoned/],
     ["amend",         { id: "frag-0000000000000000", type: "fact" },                 "fragments",      "fragments_type_check",                 /type: must be one of fact\|/],
     ["link",          { fromId: "frag-a", toId: "frag-b", relationType: "related" },  "fragment_links", "fragment_links_relation_type_check",   /relationType: must be one of related\|/],
     ["tool_feedback", { tool_name: "recall", relevant: true, sufficient: true },      "tool_feedback",  "tool_feedback_trigger_type_check",     /trigger_type: must be one of sampled\|voluntary/]
@@ -115,7 +116,7 @@ describe("handleToolsCall 제약 위반 응답", () => {
 
   it("제약 위반이 아닌 DB 오류는 고정 문구를 유지한다", async () => {
     thrown = Object.assign(new pg.DatabaseError("duplicate key", 0, "error"), { code: "23505", constraint: "uq_frag" });
-    const { payload } = await call("remember", { content: "본문", topic: "t", type: "fact" });
+    const { payload } = await call("remember", { content: "본문", topic: "t", type: "fact", workspace: "w" });
     assert.equal(payload.error, "Internal error");
     assert.equal(payload.code, undefined);
   });

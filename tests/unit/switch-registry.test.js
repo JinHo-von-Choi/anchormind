@@ -65,7 +65,7 @@ describe("describeSwitches 미설정", () => {
   });
 
   it("열거의 기본값은 그 문서 값이다", () => {
-    assert.equal(byName(states, "MEMENTO_TOOL_ARGS_VALIDATION").value, "warn");
+    assert.equal(byName(states, "MEMENTO_TOOL_ARGS_VALIDATION").value, "enforce");
     assert.equal(byName(states, "MEMENTO_CORS_MODE").value,            "allowlist");
   });
 
@@ -96,10 +96,10 @@ describe("describeSwitches 유효 값", () => {
   });
 
   it("열거는 허용 값을 그대로 쓰고 꺼짐 값이면 꺼짐이다", () => {
-    const strict = byName(describeSwitches({ MEMENTO_TOOL_ARGS_VALIDATION: "enforce" }), "MEMENTO_TOOL_ARGS_VALIDATION");
-    assert.equal(strict.value,      "enforce");
-    assert.equal(strict.state,      "on");
-    assert.equal(strict.nonDefault, true);
+    const warn = byName(describeSwitches({ MEMENTO_TOOL_ARGS_VALIDATION: "warn" }), "MEMENTO_TOOL_ARGS_VALIDATION");
+    assert.equal(warn.value,      "warn");
+    assert.equal(warn.state,      "on");
+    assert.equal(warn.nonDefault, true);
     const off = byName(describeSwitches({ MEMENTO_TOOL_ARGS_VALIDATION: "off" }), "MEMENTO_TOOL_ARGS_VALIDATION");
     assert.equal(off.state, "off");
   });
@@ -159,7 +159,7 @@ describe("describeSwitches 잘못된 값", () => {
     assert.equal(s.invalid,    true);
     assert.equal(s.problem,    "not_in_enum");
     assert.equal(s.value,      "enforce");
-    assert.equal(s.nonDefault, true);
+    assert.equal(s.nonDefault, false);
     const cors = byName(describeSwitches({ MEMENTO_CORS_MODE: "Reflect" }), "MEMENTO_CORS_MODE");
     assert.equal(cors.value, "allowlist");
   });
@@ -171,7 +171,7 @@ describe("describeSwitches 잘못된 값", () => {
     assert.equal(blank.state,   "on");
     const empty = byName(describeSwitches({ MEMENTO_TOOL_ARGS_VALIDATION: "" }), "MEMENTO_TOOL_ARGS_VALIDATION");
     assert.equal(empty.invalid, false);
-    assert.equal(empty.value,   "warn");
+    assert.equal(empty.value,   "enforce");
   });
 
   it("닫힌 열거의 문서 밖 값은 잘못된 값이고, 문서 값 off는 끈다", () => {
@@ -252,9 +252,9 @@ describe("summarizeSwitches", () => {
 
 describe("switchSummaryLine", () => {
   it("개수와 기본과 다른 스위치의 이름과 켜짐 꺼짐 또는 열거 값만 담는다", () => {
-    const line = switchSummaryLine({ MEMENTO_WORKSPACE_GATE: "true", MEMENTO_TOOL_ARGS_VALIDATION: "enforce" });
+    const line = switchSummaryLine({ MEMENTO_WORKSPACE_GATE: "true", MEMENTO_TOOL_ARGS_VALIDATION: "warn" });
     assert.ok(line.includes("MEMENTO_WORKSPACE_GATE=on"));
-    assert.ok(line.includes("MEMENTO_TOOL_ARGS_VALIDATION=enforce"));
+    assert.ok(line.includes("MEMENTO_TOOL_ARGS_VALIDATION=warn"));
     assert.ok(!line.includes("=true"));
     assert.ok(!line.includes("\n"));
   });

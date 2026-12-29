@@ -32,15 +32,15 @@ describe("검색 증거 → 최종 점수 → 예산 선택", () => {
     }
   });
 
-  it("lexical-only tier가 양수 효용을 훼손하지 않고 남은 예산만 쓴다", () => {
+  it("어휘 단독 후보는 점수가 높아도 다른 채널 후보 뒤에서 남은 예산만 쓴다", () => {
     const pool = [
-      { id: "a", content: "a", estimated_tokens: 40, utility: 0.9 },
-      { id: "b", content: "b", estimated_tokens: 40, utility: 0.8 },
-      { id: "c", content: "c", estimated_tokens: 80, utility: 1.0, lexicalOnly: true }
+      { id: "a", content: "a", estimated_tokens: 40, score: 0.9 },
+      { id: "b", content: "b", estimated_tokens: 40, score: 0.8 },
+      { id: "c", content: "c", estimated_tokens: 80, score: 1.0, lexicalOnly: true }
     ];
     const selected = selectForRecall(pool, {
       budget: 80,
-      utilityOf: fragment => fragment.utility,
+      scoreOf: fragment => fragment.score,
       tierOf: fragment => fragment.lexicalOnly ? 1 : 0
     });
     assert.deepEqual([...selected.selectedIds].sort(), ["a", "b"]);

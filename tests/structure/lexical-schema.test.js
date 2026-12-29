@@ -4,12 +4,12 @@
  * 작성자: 최진호
  * 작성일: 2026-10-03
  *
- * content_tokens 열은 마이그레이션이 열만 더하고, 검색용 GIN 색인은 운영 색인 절차
- * (scripts/ops/online-index.mjs)가 만든다. 다음을 본다.
+ * content_tokens 열은 마이그레이션 053이 더하고, 검색용 GIN 색인은 마이그레이션 100이 만든다. 자료가 많은 설치는
+ * 운영 색인 절차(scripts/ops/online-index.mjs)로 먼저 만들고, 그러면 100은 아무것도 하지 않는다. 다음을 본다.
  *   1. 마이그레이션 053은 nullable tsvector 열 하나만 더하고 색인 문장이 없다.
  *   2. 마이그레이션 lint 규칙을 통과한다.
  *   3. 작업 목록에 content_tokens의 GIN 색인이 작업 항목으로 등록되어 있다.
- *   4. 어느 마이그레이션 파일도 content_tokens 색인을 만들지 않는다.
+ *   4. 마이그레이션이 만드는 색인의 이름과 정의가 작업 목록과 같다.
  */
 
 import { describe, it } from "node:test";
@@ -68,13 +68,11 @@ describe("content_tokens 색인 작업 목록", () => {
     assert.match(entry.definition, /^ON\s+agent_memory\.fragments\s+USING\s+gin\s*\(\s*content_tokens\s*\)$/i);
   });
 
-  it("어느 마이그레이션 파일도 content_tokens 색인을 만들지 않는다", () => {
-    const [entry] = lexicalIndexEntries();
-    const files   = fs.readdirSync(MIGRATION_DIR).filter(name => /^migration-\d{3}-.*\.sql$/.test(name));
-    for (const name of files) {
-      const body = stripSqlComments(readMigration(name));
-      assert.deepEqual(extractIndexStatements(body).filter(s => s.name === entry.name), [], name);
-      assert.doesNotMatch(body, /CREATE\s+(UNIQUE\s+)?INDEX[^;]*\bcontent_tokens\b/i, name);
-    }
+  it("마이그레이션이 만드는 색인은 하나이고 이름과 정의가 작업 목록과 같다", () => {
+    const [entry]    = lexicalIndexEntries();
+    const statements = fs.readdirSync(MIGRATION_DIR).filter(name => /^migration-\d{3}-.*\.sql$/.test(name))
+      .flatMap(name => stripSqlComments(readMigration(name)).match(/CREATE\s+(?:UNIQUE\s+)?INDEX[^;]*\bcontent_tokens\b[^;]*/gi) ?? []);
+    const normalize  = sql => sql.replace(/\s+/g, " ").replace(/\(\s*|\s*\)/g, m => m.trim()).trim().toLowerCase();
+    assert.deepEqual(statements.map(normalize), [normalize(`CREATE INDEX IF NOT EXISTS ${entry.name} ${entry.definition}`)]);
   });
 });

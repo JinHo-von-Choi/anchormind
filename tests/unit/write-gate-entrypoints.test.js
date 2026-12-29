@@ -28,7 +28,7 @@ mock.module("../../lib/memory/processors/SessionActivityTracker.js", {
   namedExports: {
     SessionActivityTracker: {
       getActivity   : async () => ({
-        toolCalls   : { recall: 4 },
+        toolCalls   : { recall: 3, forget: 1 },
         fragments   : [],
         startedAt   : "2026-10-03T00:00:00.000Z",
         lastActivity: "2026-10-03T00:10:00.000Z"
@@ -167,9 +167,12 @@ describe("MCP amend", () => {
     });
   }
 
-  it("본문을 유형별 저장 상한으로 자른다", async () => {
+  it("저장 상한을 넘는 본문은 고치지 않고 거부하고, overflow=truncate면 잘라 저장한다", async () => {
     const { rememberer, updated } = makeRememberer({ existing: { ...EXISTING } });
-    await rememberer.amend({ id: EXISTING.id, content: "가".repeat(500) });
+    await assert.rejects(() => rememberer.amend({ id: EXISTING.id, content: "가".repeat(500) }),
+      (err) => err.problems[0].rule === "content_too_long" && err.problems[0].limit === 300 && err.problems[0].actual === 500);
+    assert.equal(updated.length, 0);
+    await rememberer.amend({ id: EXISTING.id, content: "가".repeat(500), overflow: "truncate" });
     assert.equal(updated[0].content, `${"가".repeat(300)}...`);
   });
 
@@ -283,13 +286,13 @@ class RecordingGate extends WriteGate {
   }
 }
 
-/** 다중 행 INSERT의 본문 열(행마다 24열, 출처 열이 붙으면 27열 중 둘째)을 모으는 일괄 저장 풀 */
+/** 다중 행 INSERT의 본문 열(행마다 25열, 출처 열이 붙으면 28열 중 둘째)을 모으는 일괄 저장 풀 */
 function makeBatchPool(contents) {
   return {
     connect: async () => ({
       query: async (sql, params) => {
         if (typeof sql !== "string" || !sql.includes("INSERT INTO")) return { rows: [] };
-        const COLS = sql.includes("trust_tier") ? 27 : 24;
+        const COLS = sql.includes("trust_tier") ? 28 : 25;
         const rows = [];
         for (let i = 0; i < params.length; i += COLS) {
           contents.push(params[i + 1]);

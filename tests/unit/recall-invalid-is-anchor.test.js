@@ -43,7 +43,8 @@ describe("recall isAnchor 검증 문구", () => {
     const payload = JSON.parse(r.content[0].text);
 
     assert.equal(payload.success, false);
-    assert.match(payload.error, /isAnchor must be null, a boolean/);
+    assert.match(payload.error, /isAnchor: expected boolean/);
+    assert.equal(payload.code, "INVALID_ARGUMENT");
     assert.notEqual(payload.error, "Internal error");
   });
 
@@ -51,6 +52,7 @@ describe("recall isAnchor 검증 문구", () => {
     const r       = await handleToolsCall({ name: "recall", arguments: { keywords: ["k"], isAnchor: 1 } }, MASTER);
     const payload = JSON.parse(r.content[0].text);
 
-    assert.match(payload.error, /isAnchor must be null, a boolean/);
+    assert.match(payload.error, /isAnchor: expected boolean/);
+    assert.equal(payload.code, "INVALID_ARGUMENT");
   });
 });

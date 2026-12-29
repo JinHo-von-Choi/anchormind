@@ -37,8 +37,8 @@ describe("recommendedSettingsGap", () => {
     }), []);
   });
 
-  it("빈 환경에서는 항목 이름만 돌려주고 값은 싣지 않는다", () => {
-    assert.deepEqual(recommendedSettingsGap({}), ["MEMENTO_TOOL_ARGS_VALIDATION=enforce"]);
+  it("빈 환경에서는 기본값이 이미 권장값이라 빈 목록이다", () => {
+    assert.deepEqual(recommendedSettingsGap({}), []);
   });
 
   it("기본값을 약하게 되돌린 보안 스위치를 알린다", () => {
@@ -54,7 +54,8 @@ describe("recommendedSettingsGap", () => {
   });
 
   it("기본이 거부인 스위치를 느슨한 값으로 적으면 항목에 든다", () => {
-    const gap = recommendedSettingsGap({ MEMENTO_OAUTH_REDIRECT_CHECK: "warn", MEMENTO_SSE_QUERY_KEY: "allow" });
+    const gap = recommendedSettingsGap({ MEMENTO_OAUTH_REDIRECT_CHECK: "warn", MEMENTO_SSE_QUERY_KEY: "allow", MEMENTO_TOOL_ARGS_VALIDATION: "warn" });
+    assert.ok(gap.includes("MEMENTO_TOOL_ARGS_VALIDATION=enforce"));
     assert.ok(gap.includes("MEMENTO_OAUTH_REDIRECT_CHECK=enforce"));
     assert.ok(gap.includes("MEMENTO_SSE_QUERY_KEY=deny"));
   });

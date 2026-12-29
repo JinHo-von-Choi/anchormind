@@ -42,7 +42,9 @@
 | warn, enforce (그 밖의 값은 enforce) | MEMENTO_OAUTH_REDIRECT_CHECK |
 | off, warn, enforce (그 밖의 값은 warn) | MEMENTO_WORKSPACE_READ_AUTHZ, MEMENTO_SESSION_CREDENTIAL_CHECK |
 | off, warn, enforce (그 밖의 값은 warn) | MEMENTO_DIRECTIVE_ORIGIN_GATE |
-| warn, reject, allow (그 밖의 값은 warn) | MEMENTO_MISSING_WORKSPACE |
+| warn, reject, allow (그 밖의 값은 reject) | MEMENTO_MISSING_WORKSPACE |
+| tool, protocol (그 밖의 값은 tool) | MEMENTO_INPUT_ERROR_FORMAT |
+| reject, truncate (그 밖의 값은 reject) | MEMENTO_CONTENT_OVERFLOW |
 | warn, reject, off (그 밖의 값은 warn) | MEMENTO_SESSION_WORKSPACE |
 | auto, off (그 밖의 값은 auto) | MEMENTO_RECALL_OTHER_WORKSPACES |
 | reflect, observe, allowlist (그 밖의 값은 observe) | MEMENTO_CORS_MODE |
@@ -164,11 +166,11 @@
 | MEMENTO_REFLECT_SLOW_LOG_MS | 5000 | reflect 처리 시간이 이 값(ms) 이상이거나 실패하면 단계별 소요 시간(sessionGroups, persist, taskFeedback, autoLink, queueEmbeddings, episodes, evict)을 info 로그 한 줄로 남긴다. 0이면 끈다 |
 | COMPRESS_AGE_DAYS | 30 | 기억 압축 대상 비활성 일수 |
 | COMPRESS_MIN_GROUP | 3 | 압축 그룹 최소 크기. 이 수 미만이면 압축하지 않는다 |
-| MEMENTO_RERANKER_ENABLED | false | in-process 교차 인코더 리랭커 활성화. 기본은 비활성이다. 기본 모델이 영어 전용이라 한국어 코퍼스에서는 끄는 쪽이 낫다. 절제 실험 기준 Recall@1 74%에서 85%, MRR 0.827에서 0.890, p50 561ms에서 126ms로 개선된다. `RERANKER_URL`로 지정한 외부 리랭커는 이 스위치와 무관하게 동작한다 |
-| RERANKER_MODEL | minilm | in-process 리랭커가 활성일 때 쓰는 ONNX 모델. `minilm` (기본값, ~80MB, 영어 전용) 또는 `bge-m3` (~280MB, 다국어). bge-m3는 비영어 판정이 훨씬 낫지만 CPU에서 30건 재정렬에 수 초가 걸리므로 GPU 기반 외부 서비스 뒤에서만 쓴다 |
+| MEMENTO_RERANKER_ENABLED | false | in-process 교차 인코더 리랭커 활성화. CPU에서 recall 한 번에 0.4~0.6초를 더 쓰므로 기본은 비활성이다. `RERANKER_MODEL=multilingual-small`과 함께 켜면 한국어 골드셋에서 정답이 1위인 비율이 87%에서 98%로 오른다. `RERANKER_URL`로 지정한 외부 리랭커는 이 스위치와 무관하게 동작한다 |
+| RERANKER_MODEL | minilm | in-process 리랭커가 활성일 때 쓰는 ONNX 모델. `minilm`(기본값, ~80MB, 영어 전용), `multilingual-small`(~270MB, 다국어), `bge-m3`(~280MB, 다국어). 한국어나 여러 언어를 쓰면 `multilingual-small`을 고른다. bge-m3는 CPU에서 30건 재정렬에 수 초가 걸리므로 GPU 기반 외부 서비스 뒤에서만 쓴다 |
 | RERANKER_EXTERNAL_FALLBACK | skip | external 리랭커 3회 연속 실패 시 정책. `skip`(기본): in-process 전환 없이 `RERANKER_EXTERNAL_COOLDOWN_MS` 동안 external 호출 자체를 생략하고 원점수(RRF 순서)를 그대로 반환. `inprocess`: ONNX in-process 모드로 전환(opt-in, 이전 동작) |
-| RERANKER_WINDOW | 30 | 리랭커가 다시 줄 세우는 RRF 상위 후보 수(1~100). 재정렬 시간은 이 값에 비례한다(CPU에서 bge-reranker-v2-m3 30건 약 5초). 줄이면 지연은 줄고 뒤쪽 후보 회수가 약해진다 |
-| RERANKER_TOP_K | 15 | 재정렬 뒤 남기는 파편 수(1~100) |
+| RERANKER_WINDOW | 30 | 최종 점수 순위에서 리랭커가 다시 줄 세우는 상위 후보 수(1~100). 내장 `multilingual-small`은 기본 10이다. 재정렬 시간은 이 값에 비례한다. 창 밖의 후보는 원래 순서로 뒤에 남는다 |
+| RERANKER_TOP_K | 15 | 재정렬 점수로 앞에 세우는 파편 수(1~100). 나머지 후보는 원래 순서로 그 뒤에 남는다 |
 | RERANKER_MIN_SCORE | 0 | 재정렬 점수 하한(0~1). 0은 끔. 0보다 크면 재정렬 뒤 `rerankerScore`(sigmoid 점수 × 최신성 보정 0.9~1.1)가 이 값보다 낮은 후보를 결과에서 빼고 searchPath에 `RerankFilter:N`을 남긴다. 관련 없는 후보 때문에 리더가 추측하는 것을 줄인다. 리랭커가 동작할 때만 적용된다. 호출 시점에 읽는다 |
 | RERANKER_TIMEOUT_MS | 5000 | 외부 리랭커 호출 타임아웃(ms) |
 | NLI_SERVICE_URL | (없음) | 외부 NLI 서비스 URL. 미설정 시 in-process ONNX. 외부 호출이 실패하면 내장 모델로 판정하고, 1분마다 `/health`를 확인해 복구되면 외부로 돌아가며 내장 모델을 내린다. 외부가 계속 안 되어도 내장 추론이 10분 동안 없으면 내장 모델을 내린다 |
@@ -189,9 +191,11 @@
 | MEMENTO_TRUSTED_PROXIES | (없음) | 신뢰하는 리버스 프록시의 주소 대역(쉼표 구분, 예: `127.0.0.1,10.0.0.0/8`). 소켓 상대 주소가 이 목록에 들 때만 `X-Forwarded-For`와 `X-Forwarded-Proto`를 읽는다. `X-Forwarded-For`는 오른쪽부터 신뢰 프록시 주소를 건너뛰고 처음 나오는 주소를 클라이언트 주소로 쓴다. 프록시를 거치지 않고 서버 포트에 직접 닿은 요청은 헤더와 관계없이 소켓 주소로 판정한다. 설정하면 `TRUST_PROXY_HOPS`를 쓰지 않는다. 대역 표기가 아닌 항목이 하나라도 있으면 목록 전체를 쓰지 않고 기동 검사 목록에 올린다 |
 | TRUST_PROXY_HOPS | (없음) | 신뢰하는 리버스 프록시 hop 수. `MEMENTO_TRUSTED_PROXIES`가 없을 때만 쓴다. `X-Forwarded-For` 체인의 오른쪽에서 이 수번째 항목을 클라이언트 주소로 채택하고, `0`이면 헤더를 무시하고 소켓 주소를 쓴다. hop 수 방식은 직접 접속을 구별하지 못하므로, 서버 포트에 직접 닿은 클라이언트는 헤더로 주소를 고를 수 있다. 그래서 1 이상이면 첫 `X-Forwarded-For`에서 `[Proxy]` 경고를 한 번 남기고 `/stats`의 `healthFlags`에 `trust_proxy_hops_only`를 더한다. 미설정이면 헤더를 읽지 않고 소켓 주소를 쓴다. 이 상태에서 `X-Forwarded-For`를 받으면 프록시 뒤 설치로 보고 경고를 한 번 남기며 `healthFlags`에 `trust_proxy_hops_unset`을 더한다. 기동 시 운영 권장 설정 중 빠진 이름은 `[Startup] Recommended settings not applied:` 한 줄로 나열한다 |
 | MEMENTO_PUBLIC_URL | (없음) | 외부에서 서버를 부르는 origin 목록, 쉼표 구분(예: `https://memory.example.com,https://mcp.example.org`). OAuth 메타데이터의 `issuer`, `resource`와 401 응답의 `resource_metadata`는 요청 `Host`와 같은 항목, 없으면 첫 항목으로 만든다. 경로, 쿼리, 사용자 정보가 붙은 항목은 쓰지 않고 기동 검사 목록에 올린다. 비어 있으면 루프백 Host(`localhost`, `127.0.0.1`, `[::1]`) 요청만 요청 스킴과 Host로 만들고, 그 밖의 Host에는 메타데이터 엔드포인트가 500을 돌려준다. 위조한 Host가 OAuth 주소가 되지 않게 하려는 것이다. 루프백 밖에서 리슨하면서 이 값이 없으면 기동 경고를 낸다 |
-| MEMENTO_TOOL_ARGS_VALIDATION | warn | tools/call 인자를 도구의 inputSchema와 대조하는 모드. `off`: 점검 생략, `warn`: 위반을 `[ToolArgs]` 경고 로그(호출자 표기 `key=`, `sid=` 앞 8자, `ua=` 앞 64자 포함)로만 남기고 통과, `enforce`: 위반 시 JSON-RPC `-32602`로 거부. 빈 문자열은 미설정과 같이 `warn`이지만 공백만 있는 값은 잘못된 값이며 `enforce`로 적용된다(`MEMENTO_CONFIG_STRICT=true`이면 기동 시 종료 코드 78). 호출 시점에 읽으므로 재시작 없이 바뀐다 |
-| MEMENTO_MISSING_WORKSPACE | warn | remember, batch_remember, reflect가 인자에도 API 키의 `default_workspace`에도 workspace 없이 올 때의 처리. 이런 파편은 전역으로 저장되어 모든 workspace의 recall에 나온다. `warn`: 저장하고 응답 `_meta.warnings`에 `workspace_missing`을 싣는다, `reject`: JSON-RPC `-32602`로 거부, `allow`: 그대로 저장. `scope=session` remember와 모든 항목에 workspace가 있는 batch_remember는 해당하지 않는다. 호출 시점에 읽는다 |
-| MEMENTO_SESSION_WORKSPACE | warn | 호출에 workspace 인자가 없을 때 쓰는 세션 workspace의 처리. 세션 값은 `initialize`의 `X-Memento-Workspace` 헤더, 클라이언트가 알린 첫 루트 폴더(roots), 세션에서 처음 성공한 호출의 workspace 순으로 정하고 `context(workspace=...)`로 바꾼다. 인자, 세션, 키의 `default_workspace` 순으로 쓴다. `warn`: 인자가 세션과 다르면 그대로 처리하고 `_meta.warnings`에 `workspace_switched`를 싣는다, `reject`: JSON-RPC `-32602`로 거부, `off`: 세션 workspace를 정하지도 쓰지도 않는다. 호출 시점에 읽는다 |
+| MEMENTO_TOOL_ARGS_VALIDATION | enforce | tools/call 인자를 도구의 inputSchema와 대조하는 모드. `off`: 점검 생략, `warn`: 위반을 `[ToolArgs]` 경고 로그(호출자 표기 `key=`, `sid=` 앞 8자, `ua=` 앞 64자 포함)로만 남기고 통과, `enforce`: 고치는 법과 함께 거부한다(응답 형식은 `MEMENTO_INPUT_ERROR_FORMAT`). 빈 문자열은 미설정과 같고, 공백만 있는 값은 잘못된 값이며 `enforce`로 적용된다(`MEMENTO_CONFIG_STRICT=true`이면 기동 시 종료 코드 78). 호출 시점에 읽으므로 재시작 없이 바뀐다 |
+| MEMENTO_INPUT_ERROR_FORMAT | tool | 받아들이지 않은 입력을 알리는 형식. `tool`: `isError: true`인 도구 결과 본문에 `code`, `problems`, `fix`, `example`, `retryable`을 싣는다, `protocol`: JSON-RPC 오류(`-32602`, 정책 거부는 `-32003`)로 응답한다. 없는 도구, 인증과 권한 오류는 이 값과 관계없이 JSON-RPC 오류다. 호출 시점에 읽는다 |
+| MEMENTO_CONTENT_OVERFLOW | reject | remember, amend, batch_remember, reflect의 본문이 저장 상한(300자, episode 1000자)을 넘을 때의 처리. `reject`: 저장하지 않고 고치는 법을 돌려준다(batch_remember와 reflect는 넘친 항목만 돌려주고 나머지는 저장), `truncate`: 상한까지 잘라 저장하고 `content_truncated`로 알린다. 호출 인자 `overflow`가 이 값보다 먼저다. 호출 시점에 읽는다 |
+| MEMENTO_MISSING_WORKSPACE | reject | remember, batch_remember, reflect가 인자에도 세션에도 API 키의 `default_workspace`에도 workspace 없이 올 때의 처리. 이런 파편은 전역으로 저장되어 모든 workspace의 recall에 나온다. `reject`: 고치는 법과 함께 거부한다, `warn`: 저장하고 응답 `_meta.warnings`에 `workspace_missing`을 싣는다, `allow`: 그대로 저장. workspace에 빈 문자열을 넣은 호출은 전역으로 저장하겠다고 밝힌 것이라 거부하지 않는다. `scope=session` remember와 모든 항목에 workspace가 있는 batch_remember는 해당하지 않는다. 호출 시점에 읽는다 |
+| MEMENTO_SESSION_WORKSPACE | warn | 호출에 workspace 인자가 없을 때 쓰는 세션 workspace의 처리. 세션 값은 `initialize`의 `X-Memento-Workspace` 헤더, 클라이언트가 알린 첫 루트 폴더(roots), 세션에서 처음 성공한 호출의 workspace 순으로 정하고 `context(workspace=...)`로 바꾼다. 인자, 세션, 키의 `default_workspace` 순으로 쓴다. `warn`: 인자가 세션과 다르면 그대로 처리하고 `_meta.warnings`에 `workspace_switched`를 싣는다, `reject`: 실행하지 않고 고치는 법을 돌려준다, `off`: 세션 workspace를 정하지도 쓰지도 않는다. 호출 시점에 읽는다 |
 | MEMENTO_WORKSPACE_REJECT_PATTERNS | (없음) | 프로젝트로 보지 않을 workspace 패턴(쉼표 구분). 홈 폴더, 시스템 폴더, 임시 폴더는 기본으로 들어 있다. `*`는 `/`를 뺀 글자, `**`는 모든 글자이고, `!`로 시작하면 기본 목록에서 빼는 패턴이다. 맞는 이름으로는 세션 workspace를 정하지 않고, 저장하면 `_meta.warnings`에 `workspace_not_project`를 싣는다. 호출 시점에 읽는다 |
 | MEMENTO_RECALL_OTHER_WORKSPACES | auto | `auto`면 recall의 근거 상태가 `no_evidence`나 `partial`일 때 읽을 수 있는 다른 workspace에서 한 번 더 찾아 응답의 `other_workspaces`에 workspace 이름과 함께 최대 5건을 싣는다. 본 결과에는 섞지 않는다. `off`면 recall 인자 `workspaces`나 `searchOtherWorkspaces=true`로 요청할 때만 찾는다. 호출 시점에 읽는다 |
 | MEMENTO_TRASH_RETENTION_DAYS | 30 | 휴지통에 넣은 파편을 완전히 지우기까지의 일수(1~3650의 정수, 그 밖은 기본값). 휴지통에 넣을 때 정한 날짜에 지우므로 바꾼 값은 그 뒤에 넣는 파편부터 적용된다. 보류함의 파편은 자동으로 지우지 않는다 |
@@ -201,7 +205,7 @@
 | MEMENTO_REMEMBER_ATOMIC | true | 기본 `true`는 키가 있는 remember()의 quota check + INSERT를 단일 트랜잭션으로 묶는다. BEGIN → api_keys FOR UPDATE(quota 재검증) → INSERT → COMMIT 순서라 동시 요청으로 할당량을 넘지 못한다. `false`만 끄며, 끄면 선제 quota check만 수행한다 |
 | MEMENTO_REMEMBER_DUPLICATE_GUARD | false | `true`면 remember 중복 적중 시 기존 파편에 후처리, TTL 조정, 재색인을 하지 않고 `existing`, `duplicate`(same_scope, other_workspace, closed, unknown)로 알린다. 동일한 저장 두 건이 경합하면 먼저 들어간 행이 삽입의 충돌 경로에서 importance가 더 큰 값으로 올라가고 접근 시각이 갱신될 수 있다. 같은 범위(같은 workspace 또는 전역 파편) 적중은 이 값과 무관하게 응답에 `duplicate_of`(기존 파편 id)를 싣는다. `other_workspace`는 키 범위 판정(`MEMENTO_DEDUP_SCOPE=key` 또는 키 범위 색인이 남은 상태)에서만 나온다 |
 | MEMENTO_CASE_BACKPROP_ENABLED | false | true 시 CaseRewardBackprop 활성화. 검증 이벤트(`verification_passed` +0.15, `verification_failed` -0.10)마다 그 이벤트에 연결된 `supports`, `produced_by` 근거 파편의 importance에 delta x 근거 confidence를 더한다. 같은 사례의 다른 이벤트 근거와 `contradicts` 근거는 바꾸지 않고, confidence 0.5 이하(검증 전 추론 파편이 낸 근거) 근거는 `quality_verified`를 받지 않는다. 비활성 시 호출 자체가 no-op(DB·메트릭 영향 0) |
-| MEMENTO_LEXICAL_CHANNEL | on | 본문 어휘 채널 스위치. `on`이면 본문을 쓰는 저장 경로(remember, batch_remember, 본문을 바꾸는 amend, reflect, 가져오기, 분할)가 본문의 형태소 토큰(MorphemeTokenizer의 한글 형태소, 영문 어간, 한자, 가나 토큰을 소문자로 정리하고 어미 조각을 뺀 것과 3자리 이상 숫자)을 공백으로 이어 `fragments.content_tokens`(마이그레이션 053, `to_tsvector('simple', ...)`)에 같은 문장으로 기록한다. 토큰화는 본문 앞 2000자만 하고, 공백 없이 200자를 넘게 이어진 한글, 한자, 가나 연속이 있는 본문은 토큰화하지 않고 NULL로 둔다(`memento_lexical_tokenize_skipped_total{reason="long_run"}`). 열 확인 질의가 실패하면 토큰 없이 저장한다(`reason="probe_error"`). batch_remember는 트랜잭션을 열기 전에 토큰화한다. 검색 쪽은 recall이 연 검색에서만 동작한다(충돌 탐지, 자동 링크 같은 저장 경로의 내부 검색은 부르지 않는다). 질의를 같은 방법으로 토큰화해 최대 32개 토큰의 OR tsquery(토큰마다 작은따옴표로 감싸고 작은따옴표와 역슬래시는 두 번 쓴다)를 만들고, 키, workspace, agent 범위와 검색 필터(type, topic, caseId, resolutionStatus, phase, affect, isAnchor, timeRange, superseded 포함 여부) 안에서 `content_tokens`가 일치하는 행을 2,000건까지 읽은 뒤 그 안에서 `ts_rank_cd` 순 상위 200건을 RRF의 `lexical` 계층(가중 `lexicalWeightFactor`)으로 더한다. 읽는 2,000건은 순서 없이 처음 찾은 행이므로 일치 행이 그보다 많으면 순위가 그 표본 안에서 정해진다. 전역 문서 빈도 통계는 쓰지 않으므로 다른 키의 자료가 순위에 영향을 주지 않는다. 질의 하나는 `MEMENTO_LEXICAL_TIMEOUT_MS`를 넘으면 취소되고 그 요청에서만 채널이 빠진다(`memento_lexical_channel_skipped_total{reason}`). 다른 계층도 찾은 후보에는 RRF 입력으로만 기여한다. 어휘 채널에서만 찾은 후보는 다른 채널 후보 뒤에 놓이고, 그 안에서는 어휘 점수가 recall 최종 점수의 유사도 자리에 들어간다. 임베딩이 꺼진 설치의 text 질의는 모든 후보가 어휘 단독이므로 어휘 점수와 중요도, 최근성으로 순위가 정해지고, 연결 파편도 같은 계층에 놓인다. `content_tokens`가 NULL인 행(채우기 전의 기존 행)은 채널에서 빠지며 `scripts/backfill-content-tokens.mjs`로 채운다. 채널은 `content_tokens`의 유효한 GIN 색인(이름이 아니라 정의로 찾는다. 기본 이름 `idx_fragments_content_tokens`, `scripts/ops/online-index.mjs`가 만든다)이 있을 때만 참여하고, 열이 없거나 색인이 없거나 무효이면 참여하지 않는다(각 경고 한 번, 상태는 60초마다 다시 읽는다). 열이 있으면 저장 경로는 색인과 무관하게 토큰을 쓴다. garu-ko는 한 음절 형태소를 내지 않으므로 한 음절로만 나뉘는 낱말(예: 이어하기, 백필)은 토큰이 없어 이 채널로 찾지 못한다. 채움 비율은 `memento_lexical_tokens_coverage_ratio`와 `memento_lexical_tokens_missing`(라벨 없음)으로 본다. `off`이면 채널과 기록을 모두 끈다. `off` 동안 저장하거나 본문을 바꾼 행은 NULL이거나 이전 본문의 토큰으로 남으므로 다시 켤 때 백필을 `--restart`로 실행한다. 호출 시점에 읽는다 어휘 채널에서만 찾은 후보(다른 채널이 찾지 않은 후보)는 키워드 일치 항목을 비롯한 다른 채널 후보 뒤에서 순위와 토큰 예산을 받으므로 다른 채널의 상위 결과를 밀어내지 않고 남은 자리만 채운다. |
+| MEMENTO_LEXICAL_CHANNEL | on | 본문 어휘 채널 스위치. `on`이면 본문을 쓰는 저장 경로(remember, batch_remember, 본문을 바꾸는 amend, reflect, 가져오기, 분할)가 본문의 형태소 토큰(MorphemeTokenizer의 한글 형태소, 영문 어간, 한자, 가나 토큰을 소문자로 정리하고 어미 조각을 뺀 것과 3자리 이상 숫자)을 공백으로 이어 `fragments.content_tokens`(마이그레이션 053, `to_tsvector('simple', ...)`)에 같은 문장으로 기록한다. 토큰화는 본문 앞 2000자만 하고, 공백 없이 200자를 넘게 이어진 한글, 한자, 가나 연속이 있는 본문은 토큰화하지 않고 NULL로 둔다(`memento_lexical_tokenize_skipped_total{reason="long_run"}`). 열 확인 질의가 실패하면 토큰 없이 저장한다(`reason="probe_error"`). batch_remember는 트랜잭션을 열기 전에 토큰화한다. 검색 쪽은 recall이 연 검색에서만 동작한다(충돌 탐지, 자동 링크 같은 저장 경로의 내부 검색은 부르지 않는다). 질의를 같은 방법으로 토큰화해 최대 32개 토큰의 OR tsquery(토큰마다 작은따옴표로 감싸고 작은따옴표와 역슬래시는 두 번 쓴다)를 만들고, 키, workspace, agent 범위와 검색 필터(type, topic, caseId, resolutionStatus, phase, affect, isAnchor, timeRange, superseded 포함 여부) 안에서 `content_tokens`가 일치하는 행을 2,000건까지 읽은 뒤 그 안에서 `ts_rank_cd` 순 상위 200건을 RRF의 `lexical` 계층(가중 `lexicalWeightFactor`)으로 더한다. 읽는 2,000건은 순서 없이 처음 찾은 행이므로 일치 행이 그보다 많으면 순위가 그 표본 안에서 정해진다. 전역 문서 빈도 통계는 쓰지 않으므로 다른 키의 자료가 순위에 영향을 주지 않는다. 질의 하나는 `MEMENTO_LEXICAL_TIMEOUT_MS`를 넘으면 취소되고 그 요청에서만 채널이 빠진다(`memento_lexical_channel_skipped_total{reason}`). 다른 계층도 찾은 후보에는 RRF 입력으로만 기여한다. 어휘 채널에서만 찾은 후보는 다른 채널 후보 뒤에 놓이고, 그 안에서는 어휘 점수가 recall 최종 점수의 유사도 자리에 들어간다. 임베딩이 꺼진 설치의 text 질의는 모든 후보가 어휘 단독이므로 어휘 점수와 중요도, 최근성으로 순위가 정해지고, 연결 파편도 같은 계층에 놓인다. `content_tokens`가 NULL인 행(채우기 전의 기존 행)은 채널에서 빠지며 `scripts/backfill-content-tokens.mjs`로 채운다. 채널은 `content_tokens`의 유효한 GIN 색인(이름이 아니라 정의로 찾는다. 기본 이름 `idx_fragments_content_tokens`, migration-100이 만든다)이 있을 때만 참여하고, 열이 없거나 색인이 없거나 무효이면 참여하지 않는다(각 경고 한 번, 상태는 60초마다 다시 읽는다). 열이 있으면 저장 경로는 색인과 무관하게 토큰을 쓴다. garu-ko는 한 음절 형태소를 내지 않으므로 한 음절로만 나뉘는 낱말(예: 이어하기, 백필)은 토큰이 없어 이 채널로 찾지 못한다. 채움 비율은 `memento_lexical_tokens_coverage_ratio`와 `memento_lexical_tokens_missing`(라벨 없음)으로 본다. `off`이면 채널과 기록을 모두 끈다. `off` 동안 저장하거나 본문을 바꾼 행은 NULL이거나 이전 본문의 토큰으로 남으므로 다시 켤 때 백필을 `--restart`로 실행한다. 호출 시점에 읽는다 어휘 채널에서만 찾은 후보(다른 채널이 찾지 않은 후보)는 키워드 일치 항목을 비롯한 다른 채널 후보 뒤에서 순위와 토큰 예산을 받으므로 다른 채널의 상위 결과를 밀어내지 않고 남은 자리만 채운다. |
 | MEMENTO_LEXICAL_TIMEOUT_MS | 120 | 본문 어휘 질의 하나의 시간 상한(ms, 질의 트랜잭션의 `statement_timeout`). 넘으면 그 요청에서 어휘 채널을 빼고 `memento_lexical_channel_skipped_total{reason="timeout"}`에 센다. 10 이상 10000 이하의 정수만 받고 그 밖은 기본값이다. 호출 시점에 읽는다 |
 | MEMENTO_TOKEN_COUNTER | js | `js` 또는 `native`. `native`는 cl100k_base의 토큰 수 계산에 Node-API 모듈을 사용한다. 모듈을 쓸 수 없으면 `js`로 복귀한다. 기동 시 읽는다 |
 | MEMENTO_GARU_BACKEND | wasm | `wasm` 또는 `native`. `native`는 한글 구간의 Garu 토큰화에 Node-API 모듈을 사용한다. 모듈 또는 모델을 쓸 수 없으면 `wasm`으로 복귀한다. 기동 시 읽는다 |
@@ -240,7 +244,7 @@
 | MEMENTO_SEGMENT_MIN_ACTIVITY | 3 | 세그먼트 회전 시 직전 세그먼트에 대한 AutoReflect 발동에 필요한 세그먼트당 최소 활동(파편+도구 호출) 수 |
 | MEMENTO_WORKSPACE_GATE | false | `true` 시 `fragmentHasWorkspace` 위반(workspace가 명시값·키 default 어느 쪽으로도 해석되지 않음)을 hard gate 대상에 포함한다. 기본은 경고만 남기고 저장을 차단하지 않는다. `MEMENTO_SYMBOLIC_POLICY_RULES` 활성화 및 `api_keys.symbolic_hard_gate=true`인 키에서만 실제 차단으로 이어진다 |
 | MEMENTO_WRITE_GATE | on | 의미 쓰기 관문 스위치. `on`이면 remember, amend, batch_remember, reflect 파생 쓰기, AutoReflect, admin 가져오기, CLI 가져오기, CLI remember 로컬 모드, 통합 분할 자식이 모두 같은 관문(정규화, 민감 정보 마스킹, 유형별 길이 상한, PolicyRules, workspace 허가, 앵커 권한)을 트랜잭션 밖에서 거친다. 위반은 `validation_warnings` 경고로 남고 `api_keys.symbolic_hard_gate=true` 키에서만 거부한다. `off`이면 진입점별 기본 단계만 적용한다(remember는 전체, amend는 수신 상한과 키워드 정규화, batch_remember와 reflect와 CLI remember는 정규화, 마스킹, 절삭, 가져오기와 통합 분할 자식은 없음). `off`도 가져오기와 CLI remember 로컬 모드의 기록 경로는 바꾸지 않는다(FragmentWriter 중복 판정, 유형별 importance 상한, 본문 전체 sha256 content_hash는 스위치와 무관하게 적용된다). 호출 시점에 읽는다 |
-| MEMENTO_SENSITIVE_SCAN | mask | 쓰기 값의 비밀과 개인정보 탐지 방식. 대상은 content, topic, contextSummary, goal, outcome(갱신은 context_summary)과 keywords 배열이며 keywords는 소문자로 정규화하기 전의 값을 검사한다. `mask`이면 규칙 표(sk-ant-, sk-proj-, 일반 sk-, GitHub ghp_ gho_ github_pat_, AWS AKIA ASIA, Slack xox 토큰, JWT, PEM 개인 키 블록, mmcp_ 키, Bearer 토큰, 주민등록번호, 카드 번호, 이메일, 비밀번호 필드, 휴대전화 번호)에 일치한 값을 표식으로 바꿔 저장한다. 이메일과 휴대전화 번호는 가리기만 하고, 그 밖의 탐지는 규칙 이름과 필드 이름만 `validation_warnings`(`sensitive.<규칙>`)에 남긴다. 일치한 문자열은 기록하지 않으며 저장된 파편의 `validation_warnings` 열에도 규칙 이름만 저장된다. `sensitive.*` 경고는 알림이고 서버가 이미 가렸으므로 재시도하지 않는다. `api_keys.symbolic_hard_gate=true` 키는 고신뢰 규칙(이메일과 휴대전화 번호를 뺀 모든 규칙: 비밀번호 필드, API 키 패턴, 토큰, 개인 키, 주민등록번호, 카드 번호)의 탐지에서 쓰기를 거부한다(`-32003`). hard gate 키를 쓰는 배포는 업그레이드 전에 클라이언트가 `-32003`의 `sensitive.*` 위반을 처리하는지 확인하고, 가리기만 원하는 키는 `symbolic_hard_gate`를 끈다. 주민등록번호는 검증 자릿수가 맞는 값을 탐지하고, 검증 자릿수 요건의 예외로 하이픈 형식에서 성별 자리가 3 또는 4이며 생년월일이 2020-10-01부터 오늘까지인 값도 탐지한다(이 시점부터 발급된 번호는 임의 숫자라 검증 자릿수가 없다). 카드 번호는 발급사 앞자리와 Luhn을 통과한 13~19자리이고, 구분자 없는 연속 숫자는 앞뒤 24자 안에 카드 단어(card, 카드, visa, mastercard, amex, cvc, cvv, 신용)가 있어야 하며 13자리 바코드(880 시작 또는 EAN-13 검증 자릿수 일치)는 제외한다. PEM 개인 키는 머리말 뒤에 base64 40자 이상의 본문이 있을 때만 가리고(줄바꿈이 공백이나 이스케이프된 `\n`으로 바뀐 한 줄 키 포함), 닫는 표지가 없으면 머리말과 이어지는 base64 줄까지만 가린다. `reject`이면 모든 키(마스터 키 포함)가 같은 고신뢰 탐지에서 거부한다(dryRun은 거부하지 않고 규칙 이름만 돌려준다). `off`이면 새 규칙과 content 밖 필드 검사를 끄고 레거시 규칙(API 키, 이메일, 비밀번호 필드, 휴대전화 번호)만 content에 적용하며, 관문과 세션 범위 remember, reflect 항목, 분할 생성 경로가 모두 같다. `MEMENTO_WRITE_GATE=off`이면 이 값과 관계없이 `off`로 동작한다. 로그 마스킹은 같은 규칙 표의 로그용 항목을 쓴다. 호출 시점에 읽는다 |
+| MEMENTO_SENSITIVE_SCAN | mask | 쓰기 값의 비밀과 개인정보 탐지 방식. 대상은 content, topic, contextSummary, goal, outcome(갱신은 context_summary)과 keywords 배열이며 keywords는 소문자로 정규화하기 전의 값을 검사한다. `mask`이면 규칙 표(sk-ant-, sk-proj-, 일반 sk-, GitHub ghp_ gho_ github_pat_, AWS AKIA ASIA, Slack xox 토큰, JWT, PEM 개인 키 블록, mmcp_ 키, Bearer 토큰, 주민등록번호, 카드 번호, 이메일, 비밀번호 필드, 휴대전화 번호)에 일치한 값을 표식으로 바꿔 저장한다. 이메일과 휴대전화 번호는 가리기만 하고, 그 밖의 탐지는 규칙 이름과 필드 이름만 `validation_warnings`(`sensitive.<규칙>`)에 남긴다. 일치한 문자열은 기록하지 않으며 저장된 파편의 `validation_warnings` 열에도 규칙 이름만 저장된다. `sensitive.*` 경고는 알림이고 서버가 이미 가렸으므로 재시도하지 않는다. `api_keys.symbolic_hard_gate=true` 키는 고신뢰 규칙(이메일과 휴대전화 번호를 뺀 모든 규칙: 비밀번호 필드, API 키 패턴, 토큰, 개인 키, 주민등록번호, 카드 번호)의 탐지에서 쓰기를 거부한다. 가리기만 원하는 키는 `symbolic_hard_gate`를 끈다. 주민등록번호는 검증 자릿수가 맞는 값을 탐지하고, 검증 자릿수 요건의 예외로 하이픈 형식에서 성별 자리가 3 또는 4이며 생년월일이 2020-10-01부터 오늘까지인 값도 탐지한다(이 시점부터 발급된 번호는 임의 숫자라 검증 자릿수가 없다). 카드 번호는 발급사 앞자리와 Luhn을 통과한 13~19자리이고, 구분자 없는 연속 숫자는 앞뒤 24자 안에 카드 단어(card, 카드, visa, mastercard, amex, cvc, cvv, 신용)가 있어야 하며 13자리 바코드(880 시작 또는 EAN-13 검증 자릿수 일치)는 제외한다. PEM 개인 키는 머리말 뒤에 base64 40자 이상의 본문이 있을 때만 가리고(줄바꿈이 공백이나 이스케이프된 `\n`으로 바뀐 한 줄 키 포함), 닫는 표지가 없으면 머리말과 이어지는 base64 줄까지만 가린다. `reject`이면 모든 키(마스터 키 포함)가 같은 고신뢰 탐지에서 거부한다(dryRun은 거부하지 않고 규칙 이름만 돌려준다). `off`이면 새 규칙과 content 밖 필드 검사를 끄고 레거시 규칙(API 키, 이메일, 비밀번호 필드, 휴대전화 번호)만 content에 적용하며, 관문과 세션 범위 remember, reflect 항목, 분할 생성 경로가 모두 같다. `MEMENTO_WRITE_GATE=off`이면 이 값과 관계없이 `off`로 동작한다. 로그 마스킹은 같은 규칙 표의 로그용 항목을 쓴다. 호출 시점에 읽는다 |
 | MEMENTO_PROVENANCE | on | 파편 출처와 신뢰 등급 스위치. `on`이면 의미 쓰기 관문이 생성 파편에 `origin`(클라이언트가 주장한 출처: `user_stated`, `agent_inferred`, `tool_output`, `external_content`, `consolidation`, `import`), `observed_client`(서버가 관측한 initialize `clientInfo.name`을 ASCII 영숫자, 공백, `. _ : + -`로 줄인 64자 이하 토큰과 쓰기 진입점 이름, 예: `claude-code/remember`), `trust_tier`(0 격리, 1 낮음, 2 보통, 3 높음)를 싣는다. 클라이언트 주장은 remember와 batch_remember 항목의 `origin` 인자로만 받고, 가져오기는 `import`, 통합 분할과 AutoReflect는 `consolidation`으로 서버가 정한다. 등급은 주장 출처의 등급(user_stated 3, external_content 1, 그 밖 2, 주장 없음 2)과 키 상한 중 작은 값이다. 키 상한은 키 권한 목록에 `trusted_origin`이 있거나 마스터 키이면 3, 그 밖은 2다. `assertionStatus`(verified 포함)는 등급에 쓰지 않고 amend는 등급을 바꾸지 않는다. 등급 1 이하 파편은 context의 ANCHOR와 CORE 주입에서 빠진다. recall 응답 파편에는 `origin`, `trust_tier`가, 답 꾸러미 여는 줄에는 `origin=`이, context 주입 줄 주석에는 출처 값이 붙는다(값이 있을 때만). core는 등급을 확인하지 못한 파편(조회 실패, 조회 결과에 없는 id)도 빼고 `_meta.coreSelection`과 `memento_context_core_trust_excluded_total{reason}`에 남긴다. 통합 분할 자식은 부모 등급을, 모순 감사 파편은 두 원본 중 낮은 등급(확인하지 못하면 1)을 키 상한으로 받는다. AutoReflect와 reflect 파생 파편의 상속은 하지 않는다. `trust_tier`가 NULL인 기존 행은 2로 해석하며 일괄 백필하지 않는다. 열은 migration-057이 더한다. `off`이면 세 열을 쓰지도 읽지도 않아 응답과 주입이 켜기 전과 같다. 호출 시점에 읽는다 |
 | MEMENTO_SESSION_LESSONS | off | 세션 사이 정리. `on`이면 정리 주기의 `session_lessons` 단계가 최근 24시간 안에 검증 결과(`verification_passed`, `verification_failed`), 마일스톤, 종결 사건이 있는 사례를 주기당 최대 5개 골라 사건 기록(사례당 최대 20줄, 가려진 요약)을 LLM 체인에 보내고 교훈을 제안받는다. 외부 전송은 `EgressPolicy`(stage `session_lessons`)를 따른다. 제안은 사례당 최대 3개이며 procedure 파편(origin `consolidation`, `assertion_status=inferred`, source `session_lessons:<case_id>`)으로 저장되고 언제나 검토 대기(`consolidation_proposal`)다. 등급 상한은 근거 파편 등급 중 가장 낮은 값이다. 근거 사건의 파편은 `fragment_lineage`(relation=lesson)로, 생성은 주기 변경 기록으로 남아 그 주기를 되돌리면 지워진다. 같은 사례는 다시 제안하지 않는다. `MEMENTO_REVIEW_QUEUE=off`이면 저장하지 않고 건너뛴다. 호출 시점에 읽는다 |
 | MEMENTO_EMA_DECAY | on | 정리 주기의 `ema_decay` 단계. `importance_decay` 앞에서 60일 넘게 접근이 없는 비앵커 파편의 `ema_activation`을 0으로, 30~60일 구간은 미접근 구간마다 한 번 절반으로 내린다. 바꾼 값은 주기 변경 기록(`ema_decayed`)에 이전 값과 함께 남아 주기 되돌리기가 복원한다. `ema_activation`은 노출로 오르는 값이라 오래 안 쓰인 파편이 context 최종 선택(`importance×0.6 + EMA×0.4`)과 recall 순위에서 높은 자리를 지키지 않게 한다. importance 감쇠 반감기가 EMA를 읽으므로 그 파편들의 감쇠가 기본 속도로 돌아온다. 호출 시점에 읽는다 |
@@ -253,7 +257,7 @@
 | MEMENTO_CONTEXT_SHADOW_RATE | 0.1 | context 비교 계산을 하는 요청 비율. 표본 요청에서 최종 선택을 EMA 없이 다시 골랐을 때의 차이(`ema_off`)와 온도 정렬 방식별 차이(`use_signal`, `no_boost`)를 `memento_context_shadow_diff`에 남긴다. 주입 결과는 바꾸지 않는다. 0이면 계산하지 않는다. 기동 시 읽는다 |
 | MEMENTO_DIRECTIVE_ORIGIN_GATE | warn | 행동 규칙 출처 제한. origin이 `tool_output`, `agent_inferred`, `consolidation`, `import`인 preference와 procedure가 대상이다. `warn`(기본): context CORE와 Learning에 그대로 넣고 `memento_context_core_trust_excluded_total{reason="directive_origin_warn"}`로 뺐을 수를 센다. `enforce`: 그 파편을 빼고(`reason="directive_origin"`), 같은 출처의 preference, procedure 새 쓰기 중 예외 없이 따르라는 문장("항상", "반드시", "절대", always, never, must 등)을 검토 대기(`low_authority_directive`)로 둔다. 검토 승인됐거나 `quality_verified`인 파편은 제한하지 않는다. 앵커는 앵커 권한 판정(`MEMENTO_ANCHOR_PERMISSION`)을 따르므로 대상이 아니다. `off`: 판정하지 않는다. 호출 시점에 읽는다 |
 | MEMENTO_REVIEW_QUEUE | on | 비차단 검토 대기열 스위치. `on`이면 의미 쓰기 관문이 remember, batch_remember, reflect, amend의 쓰기 중 검토 규칙에 걸린 것을 거부하지 않고 `review_state='pending'`, `review_reason`(사유 목록)으로 저장한다. 규칙은 응답 전에 판정되는 동기 규칙만이다: 본문, 맥락 요약, 목표, 결과, 토픽의 에이전트 지시 덮어쓰기 문구(이전 지시 무시, 시스템 프롬프트 재정의, 대화 형식 표지 같은 좁은 규칙. 일반 절차문은 대상 아님, `instruction_override`), 신뢰 등급 1 이하의 앵커와 preference와 procedure(`low_trust_directive`, 생성만), 앵커 권한 경고 기간에 일반 파편으로 낮춰 저장된 무권한 앵커 요청(`anchor_unauthorized`). 사유는 응답의 `validation_warnings`에 `review.<사유>`로도 실리며 hard gate 거부 대상이 아니다. 검토 대기 파편은 쓴 키의 recall에 `pending_review: true`, `low_trust: true` 표지와 함께 보이고, 다른 키(키 그룹 포함)와 마스터 키의 recall, id 조회, 대체 체인, 연결 확장, topic 제안, ANCHOR와 CORE와 작업 기억 주입, 앵커 자동 승격, 모순 해소에서는 빠진다. 거절 파편도 같은 규칙이라 `includeSuperseded` 조회에서도 쓴 키에게만 보인다(`review_rejected: true`). 키 권한 목록의 `review_off` 표지는 그 키의 표지를 끄고, `review_all`은 그 키의 모든 쓰기를 검토 대기로 둔다(`mode_all`). 표지가 없는 키와 마스터 키는 flagged 방식이다. 비밀과 개인정보는 검토 대상이 아니며 민감 정보 단계에서 먼저 가려지거나 거부되므로 검토 대기 파편에 원문이 남지 않는다. 관리 API `/review`에서 승인(`approved`)하거나 거절(`rejected`, `valid_to` 설정)하며 결정은 `memory_review_decisions`와 감사 기록에 남는다. 승인은 보류한 앵커 요청을 결정 시점 판정(키 권한 목록에 `anchor` 또는 `admin`, 마스터 키는 허용)을 통과할 때만 적용하고, 무권한 앵커 요청(`anchor_unauthorized`)은 관리자가 `applyAnchor: true`를 명시할 때만 적용한다. 30일 동안 결정되지 않은 파편은 자동 거절된다. 열과 표는 migration-057, 058이 더한다. `off`는 새 쓰기에 표지를 다는 일만 멈춘다. 이미 검토 대기나 거절인 파편의 가시성 술어(review_state가 NULL인 행은 모두 통과)와 30일 자동 거절, 대기 파편의 앵커 보류는 그대로다. 완전한 되돌림은 코드 되돌림이며, 이전 판은 `review_off`, `review_all` 표지가 있는 키의 권한 편집을 거부하므로 되돌리기 전에 표지를 지운다. 호출 시점에 읽는다 |
-| MEMENTO_ANCHOR_PERMISSION | warn | 앵커 권한 집행 방식. remember(`isAnchor=true`), batch_remember 항목(`isAnchor=true`), amend(앵커가 아닌 파편을 `isAnchor=true`로 바꾸는 경우)의 앵커 지정은 master 키와 `api_keys.permissions`에 `anchor`(또는 `admin`)가 있는 키만 할 수 있고, 키의 살아 있는 앵커 수가 `MEMENTO_ANCHOR_LIMIT_PER_KEY`에 이르면 더 지정할 수 없다. `warn`이면 그런 요청은 일반 파편으로 저장되고(amend는 is_anchor만 바꾸지 않고 나머지 변경은 반영한다) `validation_warnings`에 `anchorPermissionRequired`, `anchorLimitExceeded`, `anchorLookupFailed` 중 하나가 남으며 `memento_anchor_decision_total{outcome="downgraded"}`가 오른다. 이 경고는 hard gate 키에서도 거부 사유가 아니다. `enforce`이면 같은 요청을 거부한다(remember는 JSON-RPC `-32003`, `error.data.violations`에 같은 규칙 이름. amend는 `policy_violation: <규칙>` 도구 오류 응답. batch_remember는 그 항목만 실패로 돌려준다). 앵커 표시를 내리는 amend는 판정하지 않는다. 지정과 해제 판정은 감사 로그에 `anchor` 줄(진입점, 판정, 사유, 행위자 키)로 남는다. context의 `[ANCHOR MEMORY]` 줄에는 키 이름 대신 비식별 주체 표지(`[k:` + 키 id sha256 앞 4자 `]`, master 앵커는 `[master]`)를 붙이고 응답의 앵커 파편에 같은 값을 `principal`로 싣는다. `off`이면 write 권한만으로 앵커를 지정하고 상한, 경고, 감사 줄, 표지를 적용하지 않는다. `MEMENTO_WRITE_GATE=off`이면 쓰기 판정은 하지 않는다(표지는 이 값을 따른다). 가져오기(소유자 경로)와 서버 내부 경로(자동 앵커 승격, 분할)는 판정하지 않는다. 호출 시점에 읽는다 |
+| MEMENTO_ANCHOR_PERMISSION | warn | 앵커 권한 집행 방식. remember(`isAnchor=true`), batch_remember 항목(`isAnchor=true`), amend(앵커가 아닌 파편을 `isAnchor=true`로 바꾸는 경우)의 앵커 지정은 master 키와 `api_keys.permissions`에 `anchor`(또는 `admin`)가 있는 키만 할 수 있고, 키의 살아 있는 앵커 수가 `MEMENTO_ANCHOR_LIMIT_PER_KEY`에 이르면 더 지정할 수 없다. `warn`이면 그런 요청은 일반 파편으로 저장되고(amend는 is_anchor만 바꾸지 않고 나머지 변경은 반영한다) `validation_warnings`에 `anchorPermissionRequired`, `anchorLimitExceeded`, `anchorLookupFailed` 중 하나가 남으며 `memento_anchor_decision_total{outcome="downgraded"}`가 오른다. 이 경고는 hard gate 키에서도 거부 사유가 아니다. `enforce`이면 같은 요청을 거부하고 `violations`에 같은 규칙 이름을 싣는다(batch_remember는 그 항목만 거부한다). 앵커 표시를 내리는 amend는 판정하지 않는다. 지정과 해제 판정은 감사 로그에 `anchor` 줄(진입점, 판정, 사유, 행위자 키)로 남는다. context의 `[ANCHOR MEMORY]` 줄에는 키 이름 대신 비식별 주체 표지(`[k:` + 키 id sha256 앞 4자 `]`, master 앵커는 `[master]`)를 붙이고 응답의 앵커 파편에 같은 값을 `principal`로 싣는다. `off`이면 write 권한만으로 앵커를 지정하고 상한, 경고, 감사 줄, 표지를 적용하지 않는다. `MEMENTO_WRITE_GATE=off`이면 쓰기 판정은 하지 않는다(표지는 이 값을 따른다). 가져오기(소유자 경로)와 서버 내부 경로(자동 앵커 승격, 분할)는 판정하지 않는다. 호출 시점에 읽는다 |
 | MEMENTO_ANCHOR_LIMIT_PER_KEY | 1000 | 키별 살아 있는(`valid_to IS NULL`) 앵커 수 상한. 키의 앵커 수가 이 값에 이르면 그 키의 새 앵커 지정은 `MEMENTO_ANCHOR_PERMISSION`에 따라 일반 파편으로 저장되거나 거부된다. 쓰기 트랜잭션 안에서 키의 `api_keys` 행 잠금 아래 다시 세므로 동시 요청에서도 넘지 않는다. 자동 앵커 승격은 이 상한을 보지 않는다. master 앵커(key_id 없음)와 master 키의 지정에는 적용하지 않는다. 기본값은 출고 시점의 어느 키도 넘지 않도록 정한 값이다. 모든 키에 같은 값을 쓴다. 1 이상의 정수만 받고 그 밖은 기본값이다. 호출 시점에 읽는다 |
 | MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET | 1000 | context가 한 번에 주입하는 앵커 본문의 토큰 예산. 앵커는 tokenBudget 절삭에서 빠지고 매 호출 주입되므로 따로 본다. context 응답 `budget.anchor`에 사용량(`used`), 예산(`limit`), 초과 여부(`exceeded`), 순위가 낮은 앵커부터 고른 내릴 후보(`demote_candidates`, 최대 5개)를 싣는다. remember와 amend의 앵커 지정이 같은 키, 같은 workspace의 주입 상위 앵커(`MEMENTO_CONTEXT_ANCHOR_LIMIT`개)에 들어가 합이 예산을 넘으면 `MEMENTO_ANCHOR_TOKEN_BUDGET_MODE`에 따라 처리한다. 0이면 판정하지 않는다. 호출 시점에 읽는다 |
 | MEMENTO_ANCHOR_TOKEN_BUDGET_MODE | warn | 앵커 지정이 `MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET`을 넘길 때의 처리. `warn`은 앵커로 저장하고 `validation_warnings`에 `anchorContextBudgetExceeded`(사용량, 예산, 내릴 후보 id)를 싣는다. `reject`는 앵커 지정을 거두고 일반 파편으로 저장하며 같은 경고를 싣는다. `off`는 판정하지 않는다. 판정은 쓰기 트랜잭션 밖의 추정이라 동시 지정에서 예산을 조금 넘을 수 있다. hard gate 거부 사유가 아니다. `MEMENTO_ANCHOR_PERMISSION=off`이면 판정하지 않는다. 호출 시점에 읽는다 |
@@ -290,7 +294,7 @@
 | MEMENTO_SYMBOLIC_PROACTIVE_GATE | false | 6 | ProactiveRecall polarity gate |
 | MEMENTO_SYMBOLIC_RULE_VERSION | v1 | - | 규칙 패키지 버전 식별자 (fragment_claims.rule_version 컬럼) |
 
-`api_keys.symbolic_hard_gate` 컬럼 (migration-033)으로 키 단위 hard gate 전환 가능. 기본 false. true로 설정 시 PolicyRules violations 또는 고신뢰 `sensitive.*` 탐지(`MEMENTO_SENSITIVE_SCAN`) 발생 시 저장이 거부되고 JSON-RPC **프로토콜 레벨** 에러 `-32003`으로 응답한다 (MCP 도구 에러 아님, `error.data.violations: string[]` 포함). 마스터 키(keyId=NULL) 제외. 캐시 TTL 30초. 값은 admin console 키 상세의 ACCESS POLICY 또는 `PATCH /v1/internal/model/nothing/keys/:id/policy`로 바꾸며, 변경은 이 프로세스의 캐시를 비우며, 진행 중이던 조회가 이전 값을 쓸 수 있어 늦어도 약 30초 안에 적용된다.
+`api_keys.symbolic_hard_gate` 컬럼 (migration-033)으로 키 단위 hard gate 전환 가능. 기본 false. true로 설정 시 PolicyRules violations 또는 고신뢰 `sensitive.*` 탐지(`MEMENTO_SENSITIVE_SCAN`) 발생 시 저장이 거부되고 `code`가 `SYMBOLIC_POLICY_VIOLATION`인 거부 응답을 돌려준다(형식은 `MEMENTO_INPUT_ERROR_FORMAT`). 마스터 키(keyId=NULL) 제외. 캐시 TTL 30초. 값은 admin console 키 상세의 ACCESS POLICY 또는 `PATCH /v1/internal/model/nothing/keys/:id/policy`로 바꾸며, 변경은 이 프로세스의 캐시를 비우며, 진행 중이던 조회가 이전 값을 쓸 수 있어 늦어도 약 30초 안에 적용된다.
 
 #### 앵커 권한 이관
 
@@ -455,7 +459,6 @@ OAuth 토큰 TTL은 세션 TTL과 연동된다.
 ALLOWED_ORIGINS=https://memento.example.com
 MEMENTO_CORS_MODE=allowlist
 MEMENTO_FRAME_OPTIONS=deny
-MEMENTO_TOOL_ARGS_VALIDATION=enforce
 ```
 
 - `ALLOWED_ORIGINS`에는 서비스 자신의 origin만 둔다. 설정하면 목록 밖 Origin을 가진 요청은 403으로 끝나므로, 브라우저에서 쓰는 관리 화면의 origin이 목록에 있어야 한다. 목록을 두지 않고 `MEMENTO_CORS_MODE=allowlist`만 쓰면 기본 신뢰 도메인 밖 Origin의 응답에는 `Access-Control-Allow-Origin`이 붙지 않는다(요청 자체는 처리된다).
@@ -771,15 +774,15 @@ DATABASE_URL=$DATABASE_URL node scripts/backfill-embeddings.js
 ```js
 export const MEMORY_CONFIG = {
   ranking: {
-    importanceWeight        : 0.4,   // 시간-의미 복합 랭킹에서 중요도 가중치
-    recencyWeight           : 0.3,   // 시간 근접도 가중치 (anchorTime 기준 지수 감쇠)
-    semanticWeight          : 0.3,   // 시맨틱 유사도 가중치
+    importanceWeight        : 0.3,   // 시간-의미 복합 랭킹에서 중요도 가중치
+    recencyWeight           : 0.1,   // 시간 근접도 가중치 (anchorTime 기준 지수 감쇠)
+    semanticWeight          : 0.6,   // 시맨틱 유사도 가중치 (질의마다 0~1로 편 값)
     activationThreshold     : 0,     // 항상 복합 랭킹 적용
     recencyHalfLifeDays     : 30,    // 시간 근접도 반감기 (일)
     // MemoryRecaller 최종 정렬용 lexical 보정 — hard override 아님, 제한된 가산항.
     // lexWeight는 파편별 rerankerScore 유무로 결정한다.
     lexicalWeightReranked   : 0.12,  // rerankerScore 보유 파편의 lexical 미세 보정
-    lexicalWeightFallback   : 0.18,  // rerankerScore 미보유 파편의 lexical 보강 (semanticWeight 0.30보다 명확히 낮게)
+    lexicalWeightFallback   : 0.36,  // rerankerScore 미보유 파편의 lexical 보강 (semanticWeight 0.60보다 명확히 낮게)
     lexicalLinkedMultiplier : 0.5,   // includeLinks 파편의 lexical 가중치 감쇠
     lexicalSaturation       : 8,     // lexicalMatchScore log 정규화 분모
     unrerankedBaseDiscount  : 0.85,  // rerankerScore 미보유 파편 base에 적용하는 페널티
@@ -856,8 +859,8 @@ export const MEMORY_CONFIG = {
     minSimilarity  : 0.4,        // L3 pgvector 검색 최소 유사도 (modelCalibration에 맞는 모델이 없을 때)
     limit          : 30,         // L3 반환 최대 건수
     modelCalibration: [          // 임베딩 모델별 하한. match는 EMBEDDING_MODEL에 든 문자열(대소문자 무시)
-      { match: "bge-m3", minSimilarity: 0.48, floor: 0.48, profileDelta: false, rankBand: [0.50, 0.85],
-        ranking: { importanceWeight: 0.3, recencyWeight: 0.1, semanticWeight: 0.6 } }
+      { match: "bge-m3", minSimilarity: 0.48, floor: 0.48, profileDelta: false, rankBand: [0.50, 0.85] },
+      { match: "multilingual-e5-small", minSimilarity: 0.4, rankBand: [0.81, 0.90], pairFloor: 0.92 }
     ],
     keywordFallback: true,       // text 없는 keywords-only 쿼리에서 L3 시맨틱 보조 실행 (env MEMENTO_KEYWORD_SEMANTIC_FALLBACK=false로 비활성)
     keywordFallbackTimeoutMs: 1500 // keywords 보조 L3 실행 상한 (env MEMENTO_KEYWORD_FALLBACK_TIMEOUT_MS)
@@ -995,7 +998,14 @@ recall은 자체 힌트 경로를 이미 갖고 있어 `rates`에서 제외된�
 
 ### 임베딩 모델별 시맨틱 하한 (semanticSearch.modelCalibration)
 
-L3 검색과 SearchParamAdaptor는 `EMBEDDING_MODEL`에 맞는 `modelCalibration` 항목의 값을 쓴다. 맞는 항목이 없으면 `semanticSearch.minSimilarity`, 학습 하한 0.10, 의도별 보정 적용이다.
+코사인 값이 몰리는 대역은 임베딩 모델과 글의 종류에 따라 다르다. multilingual-e5-small은 서로 무관한 글도 0.8을 넘고, bge-m3는 무관한 글이 0.3 부근이다. 그래서 서버는 키마다 파편 100개를 무작위로 골라 두고(한 시간마다 새로 고른다) 거기서 두 기준을 구한다.
+
+| 기준 | 구하는 방법 | 쓰는 곳 |
+|-|-|-|
+| 질의별 순위 구간 | 질의와 표본의 유사도에서 중앙값 m과 상위 1% 값 p99를 구해 `[m, m + 2 × (p99 − m)]`을 0~1로 편다 | 검색 단계와 최종 정렬의 유사도 항 |
+| 파편 쌍의 하한 | 표본끼리의 유사도 상위 1% 값과 정해 둔 기준 가운데 큰 값 | 충돌 경고, 자동 링크, 모순 판정, 유사 파편 병합 |
+
+임베딩된 파편이 30개가 안 되는 키는 표본으로 기준을 잡을 수 없어 `modelCalibration`의 `rankBand`와 `pairFloor`를 쓴다. L3 검색의 하한과 SearchParamAdaptor도 `EMBEDDING_MODEL`에 맞는 항목의 값을 쓴다. 맞는 항목이 없으면 `semanticSearch.minSimilarity`, 학습 하한 0.10, 의도별 보정을 적용한다.
 
 | 키 | 설명 |
 |-|-|
@@ -1003,21 +1013,22 @@ L3 검색과 SearchParamAdaptor는 `EMBEDDING_MODEL`에 맞는 `modelCalibration
 | `minSimilarity` | 학습값이 없을 때의 하한 |
 | `floor` | SearchParamAdaptor 학습값의 최저값. 이보다 낮게 학습된 행은 읽을 때 이 값으로 올린다 |
 | `profileDelta` | 질의 의도별 `minSimilarityDelta` 적용 여부 |
-| `rankBand` | `[lo, hi]`. 순위 점수(검색 단계와 최종 정렬)에 넣기 전에 유사도를 0~1로 편다. lo 이하는 0, hi 이상은 1이다. 응답의 `similarity`와 `threshold` 필터는 원값을 쓴다 |
-| `ranking` | 이 모델에서 쓸 `importanceWeight`, `recencyWeight`, `semanticWeight`(기본 `ranking`과 합쳐 합계 1.0, 기동 검사), `recencyHalfLifeDays`. `exactKeywordBoost`와 `lexicalWeightFallback`(질의 의도별 값 포함)은 `semanticWeight`가 바뀐 비율만큼 함께 바뀐다. 지정하면 similarity 없이 들어온 후보(키워드, 그래프 이웃, 연결 파편)도 같은 요청의 질의 벡터와의 코사인으로 순위를 매긴다. 이 코사인은 응답에 싣지 않는다 |
+| `rankBand` | `[lo, hi]`. 표본이 없을 때 유사도를 0~1로 펴는 구간. lo 이하는 0, hi 이상은 1이다. 응답의 `similarity`와 `threshold` 필터는 원값을 쓴다 |
+| `pairFloor` | 표본이 없을 때 쓰는 파편 쌍의 하한. 충돌 경고는 표본이 있어도 이 값보다 낮은 유사도에는 붙지 않는다 |
+| `ranking` | 이 모델에서만 다른 순위 가중치를 쓸 때 둔다. `importanceWeight`, `recencyWeight`, `semanticWeight`(기본 `ranking`과 합쳐 합계 1.0, 기동 검사), `recencyHalfLifeDays`. `exactKeywordBoost`와 `lexicalWeightFallback`(질의 의도별 값 포함)은 `semanticWeight`가 바뀐 비율만큼 함께 바뀐다 |
 
-bge-m3의 하한 0.48은 골드셋 100문항의 정답 쌍 유사도(최소 0.49, 10번째 백분위 0.59, 중앙값 0.70)와 운영 파편 14.4만 건의 무관 파편 분포로 정했다. 0.40에서는 하한을 넘는 파편이 질의마다 7천~1만 건이었고, 0.48에서는 정답 100건이 모두 남고 하한을 넘는 파편이 질의마다 130~1,300건이다.
+similarity 없이 들어온 후보(키워드, 그래프 이웃, 연결 파편)도 같은 요청의 질의 벡터와의 코사인으로 순위를 매긴다. 이 코사인은 응답에 싣지 않는다.
 
-bge-m3는 관련 결과의 유사도가 0.65~0.80에 몰려 있어, 원값 그대로는 유사도 차이가 순위 점수(`importance 0.4 + recency 0.3 + similarity 0.3`)를 거의 움직이지 못했다. 또 최근성 0.3(반감기 30일)이 지난주 파편에 0.25점을 더 주어, 유사도 0.60인 최근 파편이 유사도 0.75인 몇 달 전 파편보다 앞섰다. bge-m3 항목은 `rankBand [0.50, 0.85]`로 유사도를 펴고 가중치를 `0.3 / 0.1 / 0.6`으로 둔다.
+bge-m3의 하한 0.48은 골드셋 100문항의 정답 쌍 유사도(최소 0.49, 10번째 백분위 0.59, 중앙값 0.70)와 파편 14.4만 건의 무관 파편 분포로 정했다. 0.40에서는 하한을 넘는 파편이 질의마다 7천~1만 건이었고, 0.48에서는 정답 100건이 모두 남고 하한을 넘는 파편이 질의마다 130~1,300건이다.
 
-| 골드셋 R@1 | 하한 0.40, 원값, 0.4/0.3/0.3 | 현재 값 |
+순위 가중치 `0.3 / 0.1 / 0.6`(중요도, 최근성, 유사도)은 저장 시각을 1년에 흩은 골드셋으로 정했다. 최근성을 0.3으로 두면 지난주 파편이 몇 달 전 파편보다 0.25점을 더 받아 유사도 차이를 덮는다.
+
+| 골드셋 정답이 1위인 비율 (`--age-spread 365`) | 유사도 원값, 0.4/0.3/0.3 | 현재 값 |
 |-|-|-|
-| 격리 | 80% | 97% |
-| 코퍼스 | 83% | 97% |
-| 격리, `--age-spread 365` | 47%(하한과 펴기는 현재 값) | 95% |
-| 코퍼스, `--age-spread 365` | 70%(하한과 펴기는 현재 값) | 94% |
+| multilingual-e5-small | 6% | 87% |
+| bge-m3 | 47% | 95% |
 
-`--age-spread`는 골드셋의 `mentionTime`을 1년에 흩는다. 흩지 않으면 골드셋이 항상 가장 최근 파편이라 최근성 가중치의 영향이 드러나지 않는다.
+파편이 28건뿐인 키에서도 `rankBand`를 두면 1위 비율이 79%에서 93%로 오른다.
 
 `ranking`의 `importanceWeight` / `recencyWeight` / `semanticWeight`는 합계 1.0을 기동 게이트가 강제하므로 프로파일 조정 대상이 아니다.
 
@@ -1098,7 +1109,7 @@ bge-m3는 관련 결과의 유사도가 0.65~0.80에 몰려 있어, 원값 그�
 
 ### SearchParamAdaptor (자동 검색 파라미터 학습)
 
-SearchParamAdaptor는 별도 환경변수 없이 자동으로 동작한다. 임베딩 모델별 하한(`semanticSearch.modelCalibration`, 맞는 항목이 없으면 `semanticSearch.minSimilarity`)을 기본값으로 사용하며, 50회 이상 검색 후 key_id x query_type x hour 조합별로 학습된 값으로 대체된다.
+SearchParamAdaptor는 별도 환경변수 없이 자동으로 동작한다. 임베딩 모델별 하한(`semanticSearch.modelCalibration`, 맞는 항목이 없으면 `semanticSearch.minSimilarity`)을 기본값으로 사용하며, 50회 이상 검색 후 key_id x query_type x hour x 임베딩 모델 조합별로 학습된 값으로 대체된다.
 
 | 하드코딩 상수 | 값 | 설명 |
 |-------------|-----|------|
@@ -1107,7 +1118,7 @@ SearchParamAdaptor는 별도 환경변수 없이 자동으로 동작한다. 임�
 | CLAMP_MAX | 0.60 | minSimilarity 상한 |
 | step | 0.01 | 조정 보폭 (대칭) |
 
-학습 데이터는 `agent_memory.search_param_thresholds` 테이블에 저장된다 (migration-029).
+학습 데이터는 `agent_memory.search_param_thresholds` 테이블에 저장된다(migration-029, 모델 구분은 migration-099). 임베딩 모델을 바꾸면 새 모델의 값을 처음부터 배운다.
 
 `topic` 정확일치 필터로 0건이 된 검색은 학습 표본에서 제외된다. topic은 전 계층에서 정확일치로 평가되므로 오기 한 글자에도 모든 계층이 동시에 0건이 되고, 이를 학습에 넣으면 minSimilarity 하향 압력만 남는다. `search_events` 기록은 그대로 유지되며 제외 대상은 SearchParamAdaptor 학습뿐이다. 이 경우 recall은 근접 topic 후보를 조회해 `_meta.hints`에 `topic_mismatch`를 실어 재검색을 유도한다(`TopicResolver`).
 
@@ -1495,7 +1506,7 @@ EMBEDDING_DIMENSIONS=768
 | 050 | migration-050-dedup-scope-workspace.sql | 키와 workspace 단위 content_hash 유일 색인 `uq_frag_hash_ws_per_key`, `uq_frag_hash_ws_master` 추가. 운영 DB는 `scripts/ops/online-index.mjs`로 먼저 만들고, 키 범위 색인은 운영 단계로 지운다([operations/online-migration.md](operations/online-migration.md#중복-판정-범위-전환)) |
 | 051 | migration-051-search-events-budget.sql | `search_events.candidate_count`, `budget_kept`(recall 예산 선택의 후보 수와 선택 수, nullable). 예산 선택을 거치지 않은 검색은 NULL |
 | 052 | migration-052-outbox-events.sql | `outbox_events` 표(트랜잭션 outbox: topic, aggregate_id, payload, available_at, attempts, processed_at, last_error, dead_at, claim_token)와 대기, 완료, dead-letter 부분 색인 |
-| 053 | migration-053-content-tokens.sql | `fragments.content_tokens tsvector`(nullable, 본문 어휘 채널). 열만 더한다. GIN 색인 `idx_fragments_content_tokens`는 `scripts/ops/online-index.mjs`로 만들고 기존 행은 `scripts/backfill-content-tokens.mjs`로 채운다(`MEMENTO_LEXICAL_CHANNEL`) |
+| 053 | migration-053-content-tokens.sql | `fragments.content_tokens tsvector`(nullable, 본문 어휘 채널). 열만 더한다. GIN 색인 `idx_fragments_content_tokens`는 migration-100이 만든다(행이 많은 DB는 `scripts/ops/online-index.mjs`로 먼저 만든다). 기존 행은 `scripts/backfill-content-tokens.mjs`로 채운다(`MEMENTO_LEXICAL_CHANNEL`) |
 | 054 | migration-054-case-events-source-fragment.sql | `case_events(source_fragment_id)` 부분 색인 `idx_ce_source_fragment_id`(forget 삭제 연쇄와 고아 요약 정리의 조회). 운영 DB는 `scripts/ops/online-index.mjs`로 먼저 만든다([operations/online-migration.md](operations/online-migration.md)) |
 | 055 | migration-055-api-keys-egress-policy.sql | `api_keys.egress_policy JSONB`(LLM 외부 전송 정책, NULL은 정책 없음). `PATCH /v1/internal/model/nothing/keys/:id/policy`의 `egress_policy`로 편집. 판정은 「외부 전송 정책」 |
 | 056 | migration-056-admin-audit-events.sql | `admin_audit_events` 표(감사 해시 체인: seq, source_event, occurred_at, recorded_at, action, outcome, 행위자, 대상, workspace, detail, prev_hash, row_hash)와 기간, 행위, 행위자, 대상 색인 |

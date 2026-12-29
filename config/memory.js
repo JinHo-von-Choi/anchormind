@@ -19,23 +19,25 @@ const contextAnchorLimit = envInt("MEMENTO_CONTEXT_ANCHOR_LIMIT", 20, 1, 30);
 const defaultWorkspaceAnchorReserve = Math.min(10, Math.floor(contextAnchorLimit / 2));
 
 export const MEMORY_CONFIG = {
-  /** 복합 랭킹 가중치 (합계 1.0) */
+  /** 복합 랭킹 가중치 (합계 1.0). 유사도는 질의마다 0~1로 편 값이다(SimilaritySample).
+   *  골드셋 100문항을 1년에 흩어 저장하면(benchmark --age-spread 365) 0.4/0.3/0.3은 최근성이 유사도 차이를 덮어 정답이 1위인
+   *  비율이 multilingual-e5-small에서 6%, bge-m3에서 47%였다. 최근성을 아예 빼면 같은 내용의 옛 기록과 새 기록을 가르지 못한다. */
   ranking: {
-    importanceWeight    : 0.4,
-    recencyWeight       : 0.3,
-    semanticWeight      : 0.3,
+    importanceWeight    : 0.3,
+    recencyWeight       : 0.1,
+    semanticWeight      : 0.6,
     activationThreshold : 0,
     recencyHalfLifeDays : 30,
     /** recall 최종 정렬 lexical 보정 — hard override 아님, 제한된 가산항.
      *  lexWeight는 파편별 rerankerScore 유무로 결정한다(집합 단위 판정 아님). */
     lexicalWeightReranked    : 0.12, // rerankerScore 보유 파편의 lexical 미세 보정
-    lexicalWeightFallback    : 0.18, // rerankerScore 미보유 파편의 lexical 보강 (semanticWeight 0.30보다 명확히 낮게)
+    lexicalWeightFallback    : 0.36, // rerankerScore 미보유 파편의 lexical 보강 (semanticWeight 0.60보다 명확히 낮게)
     lexicalLinkedMultiplier  : 0.5,  // includeLinks 파편의 lexical 가중치 감쇠
     lexicalSaturation        : 8,    // lexicalMatchScore log 정규화 분모
     unrerankedBaseDiscount   : 0.85, // rerankerScore 미보유 파편 base에 적용하는 페널티 (reranking 미검증 신호)
     /** keywords-only 정확 일치 가산. semantic 최대 기여(semanticWeight)보다 크게 잡아
      *  유사도 분포가 극단적인 임베딩 환경에서도 정확 히트의 우위를 보장한다. */
-    exactKeywordBoost: 0.35,
+    exactKeywordBoost: 0.70,
     /** 다른 키가 쓴 그룹 공유 파편의 순위 점수 배율(출처 기반 신뢰). 같은 근거라면 내 키 파편이 앞선다. */
     sharedFragmentFactor: 0.9,
     /** 절단 슬롯 보장: exact 히트는 budget의 exactSlotShare까지, L3kw supplement는
@@ -90,9 +92,9 @@ export const MEMORY_CONFIG = {
       lexicalWeightFactor      : 1.4,
       minSimilarityDelta       : 0.0,
       morphemeFallbackThreshold: 5,
-      exactKeywordBoost        : 0.45,
+      exactKeywordBoost        : 0.90,
       lexicalWeightReranked    : 0.18,
-      lexicalWeightFallback    : 0.26,
+      lexicalWeightFallback    : 0.52,
     },
     /** 개념·원인·절차 질의: 벡터 경로를 키우고 임계값을 낮춰 후보 진입을 넓힌다.
      *  text-embedding-3-small 실측에서 한국어 패러프레이즈 쌍 코사인이 0.26 부근이라
@@ -103,9 +105,9 @@ export const MEMORY_CONFIG = {
       lexicalWeightFactor      : 0.8,
       minSimilarityDelta       : -0.20,
       morphemeFallbackThreshold: 12,
-      exactKeywordBoost        : 0.25,
+      exactKeywordBoost        : 0.50,
       lexicalWeightReranked    : 0.08,
-      lexicalWeightFallback    : 0.12,
+      lexicalWeightFallback    : 0.24,
     },
     /** 혼재·판정 불가 질의: 임계값만 소폭 완화하고 나머지는 기본값을 유지한다. */
     HYBRID: {
@@ -277,23 +279,23 @@ export const MEMORY_CONFIG = {
     /** 임베딩 모델별 하한. 모델마다 코사인 값이 몰리는 대역이 달라 하한 하나를 모든 모델에 쓸 수 없다.
      *  match는 EMBEDDING_MODEL에 들어 있는 문자열(대소문자 무시)이고, 맞는 항목이 없으면 위 minSimilarity를 쓴다.
      *  floor는 학습 하한(SearchParamAdaptor)이 내려갈 수 있는 최저값, profileDelta는 질의 의도별 하한 보정 적용 여부,
-     *  rankBand [lo, hi]는 순위 점수에 넣기 전에 유사도를 0~1로 펴는 구간(lo 이하 0, hi 이상 1, SemanticThresholds.rankingSimilarity),
-     *  ranking은 이 모델에서 쓸 순위 가중치다(합계 1.0. exactKeywordBoost와 lexicalWeightFallback은 semanticWeight 비율만큼
-     *  함께 바뀐다). ranking이 있으면 similarity 없이 들어온 후보(키워드, 그래프, 연결 파편)도 질의 벡터와의 코사인으로
-     *  순위를 매긴다(RankSimilarity).
+     *  rankBand [lo, hi]는 유사도를 순위 점수에 넣기 전에 0~1로 펴는 구간(lo 이하 0, hi 이상 1)이다. 구간은 질의마다 저장된
+     *  파편 표본으로 구하므로(SimilaritySample) 이 값은 임베딩된 파편이 30개가 안 되는 키에서만 쓴다. 파편끼리 비교하는
+     *  하한인 pairFloor도 같다.
+     *  ranking을 두면 이 모델에서만 다른 순위 가중치를 쓴다(합계 1.0. exactKeywordBoost와 lexicalWeightFallback은
+     *  semanticWeight 비율만큼 함께 바뀐다).
      *
      *  bge-m3: 골드셋 100문항의 정답 쌍 유사도는 최소 0.49, 10번째 백분위 0.59, 중앙값 0.70이다. 운영 파편 14.4만 건에서
      *  무관 파편은 중앙값 0.31, 상위 1% 0.46이라 0.40 하한을 넘는 파편이 질의마다 7천~1만 건이다. 0.48이면 정답 100건이
      *  남고 하한을 넘는 파편은 질의마다 130~1,300건이다(0.50은 정답 1건이 빠진다). 의도별 보정(CONCEPT_INTENT -0.20 등)은
      *  text-embedding-3-small 측정값이고 bge-m3에서는 개념 질의 정답 쌍도 최소 0.52라 적용하지 않는다.
-     *  관련 결과가 0.65~0.80에 몰려 원값 그대로는 유사도 차이가 순위를 거의 움직이지 못했고, 기본 가중치 0.4/0.3/0.3에서는
-     *  최근성 0.3(반감기 30일)이 지난주 파편에 0.25점을 더 주어 유사도 차이를 덮었다. 골드셋 R@1(하한 0.40·원값·기본 가중치
-     *  → 현재 값): 격리 80%→97%, 코퍼스 83%→97%. 골드셋 mentionTime을 1년에 흩은 측정(--age-spread 365)에서 기본 가중치는
-     *  격리 47%, 코퍼스 70%이고(하한과 펴기는 현재 값) 현재 가중치는 격리 95%, 코퍼스 94%다. 0.25/0.05/0.7은 격리 95%로 거의 같지만 최근성을 사실상 꺼서 같은 내용의 옛 기록과
-     *  새 기록을 가르지 못한다. */
+     *
+     *  multilingual-e5-small(기본 모델): 무관한 글끼리도 유사도가 0.8을 넘어 하한으로는 거를 수 없다. rankBand는 골드셋과
+     *  대화 기록에서 질의마다 구한 구간의 중앙값(0.80~0.82, 0.89~0.91)이다. pairFloor는 충돌 경고와 자동 링크가 쓰는
+     *  하한으로, 같은 주제의 서로 다른 사실은 최고 0.89, 포트나 시각만 다른 사실은 최저 0.95였다. */
     modelCalibration: Object.freeze([
-      Object.freeze({ match: "bge-m3", minSimilarity: 0.48, floor: 0.48, profileDelta: false, rankBand: Object.freeze([0.50, 0.85]),
-        ranking: Object.freeze({ importanceWeight: 0.3, recencyWeight: 0.1, semanticWeight: 0.6 }) })
+      Object.freeze({ match: "bge-m3", minSimilarity: 0.48, floor: 0.48, profileDelta: false, rankBand: Object.freeze([0.50, 0.85]) }),
+      Object.freeze({ match: "multilingual-e5-small", minSimilarity: 0.4, rankBand: Object.freeze([0.81, 0.90]), pairFloor: 0.92 })
     ]),
     /** text 없는 keywords-only 쿼리에서 L3 시맨틱 보조 실행 여부.
      *  L1/L2는 저장 keywords 배열만 보므로 content 매칭은 이 경로가 유일하다. */

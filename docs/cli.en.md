@@ -314,7 +314,7 @@ Options:
 Local mode (no `--remote`) passes the same semantic write gate as the server remember and writes through FragmentWriter.
 
 - Email addresses, password fields, mobile phone numbers, API keys and tokens, private keys, resident registration numbers and card numbers are masked (`MEMENTO_SENSITIVE_SCAN`).
-- Content longer than 300 characters (1000 for episode) is truncated when stored.
+- Content longer than 300 characters (1000 for episode) is not stored and the output says how to fix it. `--overflow truncate` cuts and stores it.
 - Supplied keywords are lowercased and merged with keywords extracted from the content.
 - When the same content already exists in the duplicate detection scope (`MEMENTO_DEDUP_SCOPE`, by default the same workspace or a global fragment), no new row is created and the existing fragment id is printed.
 - importance is stored with the same per-type cap as server writes (the output shows the requested value).
@@ -838,7 +838,9 @@ node bin/memento.js benchmark --save-baseline scripts/baseline-recall.json
 node bin/memento.js benchmark --baseline scripts/baseline-recall.json
 ```
 
-Options: `--goldset <path>` (default `tests/fixtures/recall-goldset.jsonl`), `--baseline <path>`, `--save-baseline <path>`, `--limit <n>`, `--repeat <n>`, `--synthetic`, `--page-size <n>`, `--key-scope isolated|corpus`, `--agent-id <id>` (default `benchmark-harness`), `--workspace <name>` (default `__benchmark__`), `--age-spread <days>`, `--isolation-probe`, `--no-seed`, `--no-cleanup`, `--format table|json`.
+Options: `--goldset <path>` (default `tests/fixtures/recall-goldset.jsonl`), `--baseline <path>`, `--save-baseline <path>`, `--limit <n>`, `--repeat <n>`, `--synthetic`, `--page-size <n>`, `--key-scope isolated|corpus`, `--agent-id <id>` (default `benchmark-harness`), `--workspace <name>` (default `__benchmark__`), `--token-budget <n>` (default 4000), `--age-spread <days>` (default 365), `--isolation-probe`, `--no-seed`, `--no-cleanup`, `--format table|json`.
+
+The recall tool itself defaults to a budget of 1,000 tokens, so pass `--token-budget 1000` to see what an agent actually receives. Instead of `store`, an entry may point at its answers with `expected`, a list of other entry ids. An empty `expected` means no answer is stored: the question is left out of the rank metrics, and `metrics.unanswerable` counts how often `evidence.status` still came back as `supported`. `metrics.miss_stages` splits missed queries into not a candidate (`candidate`), outranked (`ranking`) and cut by the token budget (`budget`). `tests/fixtures/recall-goldset-heldout.jsonl` is evaluation data that is not used for tuning, and `scripts/build-locomo-goldset.js` turns LoCoMo conversations into a goldset of the same format.
 
 Goldset entries may carry `mention_days_ago`, `distractor` and `time_range`. `mention_days_ago` seeds the entry that many days in the past, `distractor: true` seeds it without a query, and `time_range` is passed as the recall `timeRange`. The temporal goldset `tests/fixtures/recall-goldset-temporal.jsonl` has 8 queries and 8 distractors.
 

@@ -482,9 +482,36 @@ A `ping` request on an authenticated session returns the empty object `{}` as it
 
 ### Tool argument validation and error responses
 
-`tools/call` arguments are compared with the tool's `inputSchema`. The check covers top-level fields and array items for type, `enum`, range, `maxLength`, `maxItems`, `pattern`, `oneOf`, required fields and fields absent from the schema. `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`, default `warn`) sets the behavior. `warn` only logs a warning and proceeds; `enforce` rejects a violation with JSON-RPC `-32602` and an `Invalid arguments for <tool>: <reason>` message. With `MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN=true`, fields absent from the schema are not violations.
+`tools/call` arguments are compared with the tool's `inputSchema`. The check covers top-level fields and array items for type, `enum`, range, `maxLength`, `maxItems`, `pattern`, `oneOf`, required fields and fields absent from the schema. `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`, default `enforce`) sets the behavior. `enforce` does not run a call that does not match and returns how to fix it; `warn` only logs a warning and proceeds. With `MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN=true`, fields absent from the schema are not violations.
 
-Internal exceptions raised while a tool runs (DB driver, runtime errors) leave the server as `Internal error`; the original text stays in the server log and audit records. When an enum argument of `remember`, `batch_remember` (item `type`), `amend`, `link` or `tool_feedback` does not fit the storage constraint, the response is `{ "success": false, "error": "Invalid arguments for <tool>: <param>: must be one of a|b|c", "code": "INVALID_ARGUMENT" }`. Tools whose definition does not declare the parameter return `Internal error`. Argument errors from constraint violations carry the string code `INVALID_ARGUMENT` in the tool result (`isError`), while schema validation in `enforce` mode uses JSON-RPC `-32602`. With `MEMENTO_PROVENANCE=on` (the default), an `origin` of `remember` or of a `batch_remember` item outside the accepted values (user_stated, agent_inferred, tool_output, external_content, consolidation, import) is rejected by the write gate with `-32602` regardless of `MEMENTO_TOOL_ARGS_VALIDATION` (in a batch only that item fails).
+A rejected call comes back as a tool result with `isError: true`. `fix` is written in Korean. The body looks like this.
+
+```json
+{
+  "success": false,
+  "code": "INVALID_ARGUMENT",
+  "error": "content length 398 exceeds the stored limit 300",
+  "problems": [{ "param": "content", "rule": "content_too_long", "limit": 300, "actual": 398 }],
+  "fix": "본문은 300자까지 저장합니다(보낸 본문 398자). 다음 가운데 하나로 다시 보내세요.\n- 98자 이상 줄이기\n- 사실별로 나눠 batch_remember로 보내기\n- 작업 경과라면 type=\"episode\"로 보내기(1000자까지)",
+  "example": { "tool": "remember", "arguments": { "content": "...", "topic": "...", "type": "fact" } },
+  "retryable": true
+}
+```
+
+| Field | Description |
+|-|-|
+| `code` | `INVALID_ARGUMENT` (argument format, length, missing workspace) or `SYMBOLIC_POLICY_VIOLATION` (policy rules, sensitive data, anchor permission) |
+| `problems` | Which argument broke which rule. All violations are listed |
+| `violations` | Policy rejections only: names of the violated policy rules |
+| `fix` | How to fix the call |
+| `example` | A call that can be sent as is |
+| `retryable` | Whether a corrected call can be sent. It turns `false` when the same arguments are rejected a third time in the same session |
+
+`batch_remember` and `reflect` reject only the items with a problem and store the rest; a rejected item carries the same fields. Clients that handle JSON-RPC errors themselves can set `MEMENTO_INPUT_ERROR_FORMAT=protocol` to receive `-32602` (`-32003` for policy rejections). Unknown tools, authentication and permission errors are always JSON-RPC errors.
+
+Arguments with only one possible meaning are corrected and accepted, and `_meta.corrected_args` (`from`, `to`, `rule`) lists the corrections: aliases (`types` with one value for `type` on `recall`), names that differ only in case or underscores, arrays sent as JSON strings, and booleans or numbers sent as strings such as `"true"` or `"5"`. When an alias and the real argument carry different values, the call is rejected instead.
+
+Internal exceptions raised while a tool runs (DB driver, runtime errors) leave the server as `Internal error`; the original text stays in the server log and audit records. With `MEMENTO_PROVENANCE=on` (the default), an `origin` outside the accepted values is rejected regardless of `MEMENTO_TOOL_ARGS_VALIDATION` (in a batch only that item is rejected).
 
 The internal agent IDs (`system`, `admin`) are governed by `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`, default `warn`). `warn` only logs a warning (including the first 8 characters of the key) when an API-key request uses one; `enforce` rejects it with FORBIDDEN (`-32001`). The master key is allowed in both modes.
 
@@ -789,7 +816,7 @@ Each returned fragment includes a `key_id` field. When called with a master key,
 | Field | Description |
 |-------|-------------|
 | `_meta.searchEventId` | FK value to pass as `search_event_id` when calling tool_feedback. The search event ID persisted by `commitSearchSideEffects`. |
-| `_meta.hints` | Array of search signal hints (`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, etc.). `topic_mismatch` fires when the requested topic yields zero fragments while similar topics exist in key scope, and recommends re-running recall with a suggested topic. `contradiction_pending` fires when returned fragments have unresolved contradicts links and recommends cleanup via amend. When a global-only lookup has no workspace, session workspace or key default and returns nothing, the `no_results` suggestion recommends retrying with the intended workspace. |
+| `_meta.hints` | Array of search signal hints (`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, etc.). `topic_mismatch` fires when the requested topic yields zero fragments while similar topics exist in key scope, and recommends re-running recall with a suggested topic. When dropping the topic would find fragments, `found_outside_topic` comes first and up to 3 of them are returned in `_meta.outside_topic` (`fragments` stays empty). `contradiction_pending` fires when returned fragments have unresolved contradicts links and recommends cleanup via amend. When a global-only lookup has no workspace, session workspace or key default and returns nothing, the `no_results` suggestion recommends retrying with the intended workspace. |
 | `_meta.suggestion` | RecallSuggestionEngine hint object (null when no issue detected) |
 | `_meta.serverTime` | Server time of the response, mitigating LLM clients' training-time fixation. Included consistently in all recall/context responses. `iso` (UTC ISO 8601), `epoch_ms` (Unix ms), `display_kst` (Asia/Seoul formatted), `timezone`. |
 
@@ -852,7 +879,8 @@ Evidence meta (`_meta.evidence`), on recall responses that are not caseMode:
 | Field | Description |
 |-|-|
 | `intent`, `intent_source` | Question intent and where it came from (`explicit`, `auto`) |
-| `status` | `no_evidence` (no result), `conflicting` (a still valid conflicting side among the top 10), `partial` (less than 0.5 of the key query terms appear in the result content or keywords), `supported`. Terms use the content lexical channel tokenizer without question and function words. Only the top 30 results are scanned |
+| `status` | `no_evidence` (no result), `conflicting` (a still valid conflicting side among the top 10), `partial` (less than 0.5 of the key query terms appear in the content or keywords of the top 5, or no fragment in the top 5 was found by both the word search and the semantic search), `supported`. Terms use the content lexical channel tokenizer without question and function words |
+| `weak_match` | `true` only when the status is `partial` because no top-5 fragment was found by both searches. The answer is probably not stored, so check the content before using it |
 | `coverage`, `uncovered_terms` | Covered ratio and the query terms missing from the result content and keywords. With `partial` search again with these terms; with `no_evidence` answer that it is not in memory |
 | `bundle` | Only for `aggregate`, `temporal`, `state`. `rows` (world time ascending: `id`, `time`, `time_basis` (`event`, `mention`, `stored`), and when present `precision`, `mentioned`, `state`, `conflicts_with`, plus the first 160 characters as `preview`), `distinct_count` (identical content counted once, ignoring a leading date and whitespace), `duplicate_ids`, `coverage` (`truncated` when the page or budget left more candidates) |
 | `digests` | Only with `MEMENTO_DIGEST=on` (default) and an existing digest. For intents other than `lookup`, the `topic_timeline` of the requested topic (else the top 3 result topics); for preference questions (prefer, favorite, recommend, 선호, 추천, ...) or `type: "preference"`, the `preference_profile`. Items carry `kind`, `subject`, `item_count`, `updated_at`, `content`. Only digests of the same key, workspace and agent are read, and a digest whose sources are no longer all valid is left out |
@@ -944,9 +972,10 @@ Fragment-based memory storage. Store exactly one atomic fact in 1-2 sentences. I
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| content | string | Y | Content to remember (1-3 sentences, 300 characters; 1000 for episode). Anything beyond that is discarded, `...` is appended, and the response reports it in `content_truncated`. The raw input (the content field) is capped at 4000 characters for every type; exceeding it is rejected with `-32602`. |
+| content | string | Y | Content to remember (1-3 sentences, 300 characters; 1000 for episode). Longer content is not stored; the response says how to fix it. With `overflow` set to `truncate` it is cut at the limit and stored. |
+| overflow | string | - | What to do with content over the stored limit. `reject` (default) rejects it; `truncate` cuts and stores it and reports `content_truncated`. Use `truncate` in hooks and scripts that cannot read the response and correct the call. `MEMENTO_CONTENT_OVERFLOW` changes the default |
 | topic | string | Y | Topic (e.g., database, email, deployment, security) |
-| type | string | Y | Fragment type. fact, decision, error, preference, procedure, relation, episode. Content beyond 300 characters (1000 for episode) is discarded. |
+| type | string | Y | Fragment type. fact, decision, error, preference, procedure, relation, episode. The content limit is 1000 characters for episode and 300 for the rest. |
 | keywords | string[] | - | Search keywords. Even when supplied, keywords extracted from the content are merged after them (deduplicated, max 10) with supplied keywords first. Without input only extraction is used |
 | importance | number | - | Importance 0-1 (type-specific default if not provided) |
 | source | string | - | Source (session ID, tool name, etc.) |
@@ -967,7 +996,7 @@ Fragment-based memory storage. Store exactly one atomic fact in 1-2 sentences. I
 | assertionStatus | string | - | Fragment confidence level (observed, inferred, verified, rejected). Default: observed |
 | affect | string | - | Emotional state tag at the time of storing this memory. Default: neutral. Valid values: neutral, frustration, confidence, surprise, doubt, satisfaction |
 | idempotencyKey | string | - | Retry-safe identifier (max 128 characters). Repeated calls with the same value within the same key_id scope return the existing fragment id without creating a new fragment. For client retry and network deduplication. |
-| origin | string | - | Claimed source of the memory: user_stated, agent_inferred, tool_output, external_content, consolidation, import. The server sets `trust_tier` (0 to 3) from this value, the initialize `clientInfo.name` and the key cap. The tier is the smaller of the origin tier (user_stated 3, external_content 1, others 2) and the key cap (3 with the `trusted_origin` permission or the master key, otherwise 2); tier 1 or lower is left out of the ANCHOR and CORE injection of context. `consolidation` and `import` can also be claimed and, like the other origins, get the smaller of the origin tier (2) and the key cap. Values outside the list return `-32602`. Omitted means no origin (tier 2). Ignored with `MEMENTO_PROVENANCE=off` |
+| origin | string | - | Claimed source of the memory: user_stated, agent_inferred, tool_output, external_content, consolidation, import. The server sets `trust_tier` (0 to 3) from this value, the initialize `clientInfo.name` and the key cap. The tier is the smaller of the origin tier (user_stated 3, external_content 1, others 2) and the key cap (3 with the `trusted_origin` permission or the master key, otherwise 2); tier 1 or lower is left out of the ANCHOR and CORE injection of context. `consolidation` and `import` can also be claimed and, like the other origins, get the smaller of the origin tier (2) and the key cap. Values outside the list are rejected. Omitted means no origin (tier 2). Ignored with `MEMENTO_PROVENANCE=off` |
 | mentionTime | string | - | When the content was said or observed (ISO 8601, max 64 characters). Give the original time when storing a past conversation. Without it the storage time is used. Time proximity ranking and the order of contradiction resolution use this value (else `created_at`). An unparsable value is dropped with `mentionTimeInvalid` in `validation_warnings` |
 | eventTime | string | - | When the event the content refers to happened. `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, an ISO time, or a date expression (`yesterday`, `3 days ago`, `지난주`). Date expressions are read relative to `mentionTime` (else now). Without it, `MEMENTO_EVENT_TIME_EXTRACT=on` (default) extracts it from date expressions in the content. An unparsable value is dropped with `eventTimeInvalid` |
 | eventTimeEnd | string | - | End of a ranged event (ISO 8601, exclusive). Dropped with `eventTimeEndInvalid` unless later than `eventTime` |
@@ -1029,15 +1058,17 @@ With violations (soft gate, stored):
 
 `validation_warnings`: Array of PolicyRules soft gating violation rule names (string[]). The field is omitted when there are no violations. When `MEMENTO_SYMBOLIC_POLICY_RULES=false` (default), always omitted. Both the atomic path (`MEMENTO_REMEMBER_ATOMIC=true`) and the non-atomic path pass the same semantic write gate (`WriteGate.check`), so the format is identical on both paths. When enabled, failed predicates accumulate from the following 5:
 
-`content_truncated`: present only when the content was cut at the stored limit (300 characters, 1000 for episode). It is `{ original_length, stored_length }`: `original_length` is the length after masking just before the cut, `stored_length` includes the trailing `...`. The same case adds `contentTruncated` to `validation_warnings`, regardless of `MEMENTO_SYMBOLIC_POLICY_RULES`, and it is never a `symbolic_hard_gate` blocker. `batch_remember` returns per-item `results[].content_truncated` and a top-level `truncated_count` (only when at least one item was cut). `amend` does not truncate content.
+`importance_capped`: present only when the requested importance was lowered. It is `{ requested, stored, reason }`, where `reason` is `type_limit` (per-type cap: 0.6 for error and procedure, 0.7 for fact, decision, relation and episode, 0.9 for preference) or `short_content` (0.2 for content under 20 characters). Anchors have no cap. The stored value rises again with use, so do not call again.
+
+`content_truncated`: present only when content stored with `overflow=truncate` was cut at the stored limit (300 characters, 1000 for episode). It is `{ original_length, stored_length }`: `original_length` is the length after masking just before the cut, `stored_length` includes the trailing `...`. The same case adds `contentTruncated` to `validation_warnings`, regardless of `MEMENTO_SYMBOLIC_POLICY_RULES`, and it is never a `symbolic_hard_gate` blocker. `batch_remember` returns per-item `results[].content_truncated` and a top-level `truncated_count` (only when at least one item was cut). `amend` follows the same rule.
 
 `quota`: present only when the fragments left after the write are at or below limit × `MEMENTO_QUOTA_WARN_RATIO` (default 0.1). It is `{ used, limit, remaining, scope, groupId? }`, where `scope` is `key` (key limit) or `group` (group limit); the limit with fewer fragments left is shown. The same case adds `quotaNearLimit` to `validation_warnings`. The write has already succeeded, so do not store it again. Keys without a limit, the master key, and responses that return an existing duplicate fragment never carry it. `batch_remember` and `reflect` put the same two fields at the top level.
 
 - `decisionHasRationale` — decision type lacks 2+ linked_to references or rationale keywords
 - `errorHasResolutionPath` — error type lacks cause/fix keywords or resolution_status
-- `procedureHasStepMarkers` — procedure type lacks numbered/step markers
-- `caseIdHasResolutionStatus` — fragment with a case_id has no resolution_status set
-- `fragmentHasWorkspace` — workspace could not be resolved from an explicit value or the key default (severity: low)
+- `procedureHasStepMarkers` — procedure type has neither step markers (numbers, bullets, `→`) nor a cause and its fix
+- `caseIdHasResolutionStatus` — the caller passed a caseId without resolutionStatus. It does not apply to a case_id the server assigned
+- `fragmentHasWorkspace` — no workspace from the argument, the session or the key default. A call that stores globally with an empty string is not a violation (severity: low)
 
 Warnings are soft gates and do not block storage. When `api_keys.symbolic_hard_gate=true`, fragments triggering warnings are rejected. `fragmentHasWorkspace` is only included in the hard-gate-eligible set when `MEMENTO_WORKSPACE_GATE=true`; by default (`false`) it never blocks storage even on hard-gate-enabled keys.
 
@@ -1079,23 +1110,10 @@ Sampling follows `feedback.sampling` in `config/memory.js`: per-tool rates are r
 
 ### Error codes
 
-- `-32003` (SYMBOLIC_POLICY_VIOLATION): PolicyRules violations or high-confidence `sensitive.*` detections on a key with the symbolic hard gate enabled, or high-confidence `sensitive.*` detections under `MEMENTO_SENSITIVE_SCAN=reject` (master key included), or an anchor designation under `MEMENTO_ANCHOR_PERMISSION=enforce` by a key without the anchor permission or at the anchor limit (`anchorPermissionRequired`, `anchorLimitExceeded`, `anchorLookupFailed`). Storage is rejected. Retry `sensitive.*` after removing the secret or identification number. This is a JSON-RPC **protocol-level** error, not an MCP tool error (isError: true).
-- `-32602`: `content` exceeds 4000 characters. It is returned as a tool result `{ "success": false, "error": "content length N exceeds max 4000", "code": -32602 }`, not as a JSON-RPC error.
+- `SYMBOLIC_POLICY_VIOLATION`: PolicyRules violations or high-confidence `sensitive.*` detections on a key with the symbolic hard gate enabled, or high-confidence `sensitive.*` detections under `MEMENTO_SENSITIVE_SCAN=reject` (master key included), or an anchor designation under `MEMENTO_ANCHOR_PERMISSION=enforce` by a key without the anchor permission or at the anchor limit (`anchorPermissionRequired`, `anchorLimitExceeded`, `anchorLookupFailed`). Nothing is stored. Retry `sensitive.*` after removing the secret or identification number.
+- `INVALID_ARGUMENT`: a missing required argument, a value outside the accepted list, content over the stored limit, content under 10 characters or containing only a URL, or a missing workspace.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 5,
-  "error": {
-    "code": -32003,
-    "message": "policy_violation: decisionHasRationale",
-    "data": {
-      "violations": ["decisionHasRationale"],
-      "fragmentType": "decision"
-    }
-  }
-}
-```
+Both rejections use the format of the argument check described at the top of this document.
 
 ---
 
@@ -1107,7 +1125,7 @@ Store multiple fragments at once (for bulk memory input). Batch INSERTs up to 20
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| fragments | object[] | Y | Array of fragments to store (max 200). Each item includes content (string, required, max 4000 characters; an item exceeding it is rejected with `-32602`), topic (string, required), type (string, required), importance (number), keywords (string[]), workspace (string), idempotencyKey (string, max 128 chars), origin (string, same values and rules as the remember `origin`; a value outside the list fails only that item), mentionTime, eventTime, eventTimeEnd (string, same rules as remember; parse warnings appear in that item's `validation_warnings`). |
+| fragments | object[] | Y | Array of fragments to store (max 200). Each item includes content (string, required, 300 characters, 1000 for episode; only an item over the limit is rejected), topic (string, required), type (string, required), importance (number), keywords (string[]), workspace (string), idempotencyKey (string, max 128 chars), origin (string, same values and rules as the remember `origin`; a value outside the list fails only that item), mentionTime, eventTime, eventTimeEnd (string, same rules as remember; parse warnings appear in that item's `validation_warnings`). |
 | workspace | string | - | Batch default workspace. Used for individual fragments without a workspace. Falls back to the session workspace, then the key's default_workspace. |
 | agentId | string | - | Agent ID (for agent scoping) |
 | stream | boolean | - | Deprecated: no longer emits SSE progress events. batch_remember returns a standard single JSON response. This parameter is retained for backward compatibility but has no effect on behavior. |
@@ -1139,7 +1157,7 @@ Each fragment is checked before INSERT against the conditions below. A failing f
 | `fragment_limit_exceeded` | API key fragment quota exceeded |
 | `policy_violation: <rule>, ...` | Semantic write gate policy violation on a key with `api_keys.symbolic_hard_gate=true` |
 
-Each item passes the same semantic write gate as remember (normalization, sensitive data masking, per-type truncation, PolicyRules, workspace permission) outside the transaction. Violations kept as warnings are reported in `results[i].validation_warnings` (string[] of rule names) of the successful item; the field is omitted when there is none.
+Each item passes the same semantic write gate as remember (normalization, sensitive data masking, per-type length limit, PolicyRules, workspace permission) outside the transaction. Violations kept as warnings are reported in `results[i].validation_warnings` (string[] of rule names) of the successful item; the field is omitted when there is none.
 
 ---
 
@@ -1296,7 +1314,7 @@ Update the content or metadata of an existing fragment. Selectively modifies whi
 |------|------|----------|-------------|
 | id | string | Y | Target fragment ID to update |
 | mentionTime, eventTime, eventTimeEnd | string | - | Change the world time. Same rules as remember, but nothing is extracted from the content; only the given values are parsed. Date expressions in `eventTime` are read against `mentionTime` of the same call (else now), and `eventTimeEnd` is accepted only together with `eventTime`. Unparsable values are dropped with their rule names in `validation_warnings` |
-| content | string | - | New content. The same 4000-character limit as remember applies; exceeding it is rejected with `-32602`. Like remember, sensitive data is masked and content longer than 300 characters (1000 for episode) is truncated when stored. The remember self-containment rules apply |
+| content | string | - | New content. Like remember, sensitive data is masked and content longer than 300 characters (1000 for episode) is rejected (`overflow=truncate` cuts and stores it). The remember self-containment rules apply |
 | topic | string | - | New topic |
 | keywords | string[] | - | New keyword list |
 | type | string | - | New type (fact, decision, error, preference, procedure, relation) |
@@ -1311,7 +1329,7 @@ Update the content or metadata of an existing fragment. Selectively modifies whi
 | dryRun | boolean | - | When true, returns the expected fragment state after applying the patch without making actual changes. |
 | idempotencyKey | string | - | Retry-safe identifier (max 128 characters). Repeating a call with the same value in the same key_id scope returns the first response without recording history again |
 
-The changed fields pass the same semantic write gate as remember. PolicyRules violations introduced by this change are reported in the response `validation_warnings` (string[] of rule names); violations the fragment already had are not reported again. On a key with `api_keys.symbolic_hard_gate=true`, a new violation rejects the update. Unlike remember, this rejection is not raised as a JSON-RPC `-32003` error; it comes back as the tool response `{ "success": false, "error": "policy_violation: <rule>, ..." }` (the amend handler's audit path turns the error into a tool response). A dryRun response carries the gated expected state in `simulated.would_be_fragment` and the violations in `simulated.validation_warnings`.
+The changed fields pass the same semantic write gate as remember. PolicyRules violations introduced by this change are reported in the response `validation_warnings` (string[] of rule names); violations the fragment already had are not reported again. On a key with `api_keys.symbolic_hard_gate=true`, a new violation rejects the update with `SYMBOLIC_POLICY_VIOLATION`. A dryRun response carries the gated expected state in `simulated.would_be_fragment` and the violations in `simulated.validation_warnings`.
 
 ---
 
@@ -1407,11 +1425,13 @@ Loads Anchor, Core, Learning, and Working Memory plus session_reflect separately
 | includePeerAgents | boolean | - | Master only. When true, includes memories of every agent inside the key/workspace boundary. API keys receive a permission error. Default false. |
 | workspace | string | - | Returns the selected workspace + global (NULL), falls back to the session workspace and then the key default, and returns global-only when none exists. |
 | allWorkspaces | boolean | - | Master-only cross-workspace context read, including anchor/core/learning/working memory. |
-| structured | boolean | - | When true, returns hierarchical tree structure; when false/omitted, returns existing flat list (default: false) |
+| structured | boolean | - | When true, returns the fragments under `core` (by type), `working`, `anchors` and `learning`; when false or omitted, returns the `fragments` list and `injectionText` (default: false) |
 | view | string | - | `index` selects and injects a list holding only the first sentence (60 characters) of each fragment (marked `index: true`). The token budget is counted on those lines, so the same tokenBudget fits more fragments. Open a fragment's content by recalling its id. Fragments seen only as a list are not marked as seen (excludeSeen). Default `full` |
 | includeKeyName | boolean | - | When true, each fragment carries key_id and key_name (the access key label). Only information within the same key group scope is exposed, and it does not apply to the structured=true tree response. Default false. |
 
-The response `budget` object contains `requested`, the exact content-token count in `used`, and `exceededByGuaranteed` when guaranteed slots exceed the target. The existing `totalTokens` equals `budget.used`.
+The response `budget` object contains `requested`, the token count in `used`, and `exceededByGuaranteed` when guaranteed slots exceed the target. In a flat response `used` counts content tokens and equals `totalTokens`. In a structured response it also counts the fields and rank lines, so the actual response size fits the same `tokenBudget`.
+
+A structured response carries each fragment's content once. `rankedInjection.items` holds only `rank`, `id` and `score` (`anchor: true` for anchors); find the content under `core`, `working`, `anchors` or `learning` by id. Empty fields, default values (`assertion_status=observed`, `affect=neutral`) and internal columns are left out.
 
 `budget.anchor` is the token use of the anchors injected in this response alone. Anchors skip `tokenBudget` trimming and are injected on every call, so they are counted separately.
 
@@ -1457,6 +1477,7 @@ Usefulness feedback on tool usage results. Evaluates whether the target tool's r
 | session_id | string | - | Session ID |
 | trigger_type | string | - | Trigger type. sampled=hook sampling or a reply to a write tool's `feedback_sampled` hint, voluntary=AI voluntary (default voluntary) |
 | irrelevance_reason | string | - | Why the result was judged irrelevant. `not_stored` (never stored), `search_miss` (stored but not retrieved), `scope_leak` (leaked in from another scope), `topic_mismatch` (wrong subject), `not_needed` (the task needed no memory, whatever the results were), `other`. `not_needed` does not lower the judged fragments' scores or link weights and is left out of relevance rates. A `relevant=false` call without a reason gets an `irrelevance_reason_missing` hint in `_meta.hints`. Meaningful only when `relevant=false`; other calls and values outside the enum are discarded and stored as NULL. The distribution is aggregated as `irrelevance_breakdown` in `memory_stats`. |
+| insufficiency_reason | string | - | Why a relevant result was not sufficient: `missing_detail` (the needed detail is absent), `outdated` (no longer true), `truncated` (content was cut), `too_few` (only part of it came back), `other`. Stored only with `relevant=true` and `sufficient=false`. Feedback without a reason is still stored, and `_meta.hints` lists the reasons to choose from |
 | search_event_id | integer | - | _meta.searchEventId returned by the most recent recall. Used for search quality analysis. |
 | searchEventId | integer | - | Alias of `search_event_id`. `search_event_id` wins when both are given |
 | fragment_ids | string[] | - | Fragment ID list for feedback targets. When provided, activation scores of the specified fragments are adjusted based on the feedback. |
@@ -1770,10 +1791,13 @@ curl -si -X POST https://anchormind.example.com/mcp \
 | `MEMENTO_REMEMBER_ATOMIC` | `false` | When `true`, the remember path switches to `_rememberAtomic`. Quota re-validation and INSERT are handled atomically within a single BEGIN/COMMIT transaction using `SELECT api_keys FOR UPDATE`. The semantic write gate runs identically before the transaction on both paths, so the `validation_warnings` format is unchanged. |
 | `MEMENTO_WRITE_GATE` | `on` | Semantic write gate switch. With `on`, remember, amend, batch_remember, reflect-derived writes, AutoReflect, imports and the CLI remember local mode pass the same gate. With `off`, each entry point applies only its base steps (remember: all, amend: input size limit and keyword normalization, batch_remember, reflect and CLI remember: normalization, masking and truncation, imports: none). |
 | `MEMENTO_ANCHOR_PERMISSION` | `warn` | Anchor designation permission enforcement (`off`, `warn`, `enforce`). It covers `isAnchor` of remember, batch_remember items and amend. Only the master key and keys with the `anchor` (or `admin`) permission designate anchors, and a key's live anchor count is capped by `MEMENTO_ANCHOR_LIMIT_PER_KEY` (default 1000). `warn` stores other requests as regular fragments with `anchorPermissionRequired` and similar names in `validation_warnings`; `enforce` rejects them. Context anchor lines carry a non-identifying principal label (`[k:xxxx]`, `[master]`). |
-| `MEMENTO_SENSITIVE_SCAN` | `mask` | Detection mode for secrets and personal data in written values (`mask`, `reject`, `off`). `mask` replaces matches with markers before storage; detections other than email addresses and phone numbers keep only `sensitive.<rule>` names in `validation_warnings` (informational, no retry needed). Hard gate keys reject high-confidence detections (password fields, API key patterns, tokens, private keys, resident registration numbers, card numbers) with `-32003`, and `reject` rejects for every key. `off` applies only the legacy rules to content. |
+| `MEMENTO_SENSITIVE_SCAN` | `mask` | Detection mode for secrets and personal data in written values (`mask`, `reject`, `off`). `mask` replaces matches with markers before storage; detections other than email addresses and phone numbers keep only `sensitive.<rule>` names in `validation_warnings` (informational, no retry needed). Hard gate keys reject high-confidence detections (password fields, API key patterns, tokens, private keys, resident registration numbers, card numbers), and `reject` rejects for every key. `off` applies only the legacy rules to content. |
 | `MEMENTO_CASE_BACKPROP_ENABLED` | `false` | When `true`, each verification event created by `amend(assertionStatus="verified"\|"rejected")` on a fragment with a caseId adjusts the importance of that event's evidence fragments by +0.15 or -0.10 times the evidence confidence. Other evidence of the case is left alone. Exported as the `CASE_BACKPROP_ENABLED` constant in `lib/config.js`. |
 | `MEMENTO_SYMBOLIC_POLICY_RULES` | `false` | When `true`, the policy step of the semantic write gate evaluates PolicyRules soft gates and accumulates failed rule names into `validation_warnings`. |
-| `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | Check mode of tool call arguments against `inputSchema` (`off`, `warn`, `enforce`). |
+| `MEMENTO_TOOL_ARGS_VALIDATION` | `enforce` | Check mode of tool call arguments against `inputSchema` (`off`, `warn`, `enforce`). |
+| `MEMENTO_INPUT_ERROR_FORMAT` | `tool` | Report rejections as a tool result (`tool`) or a JSON-RPC error (`protocol`). |
+| `MEMENTO_CONTENT_OVERFLOW` | `reject` | Reject (`reject`) or cut (`truncate`) content over the stored limit. |
+| `MEMENTO_MISSING_WORKSPACE` | `reject` | Reject (`reject`), warn about (`warn`) or allow (`allow`) writes without a known workspace. |
 | `MEMENTO_REMEMBER_DUPLICATE_GUARD` | `false` | When `true`, a `remember` that receives the same body as an existing fragment in the same key scope reports the state through `existing` and `duplicate` without post-processing the existing fragment. |
 | `MEMENTO_FEEDBACK_SAMPLING` | `true` | Attaches the `feedback_sampled` hint to successful remember/amend/forget responses with a fixed probability. When `false`, no hint is attached and response shapes are unchanged. |
 

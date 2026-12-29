@@ -12,7 +12,8 @@ import assert           from "node:assert/strict";
 
 import { FragmentGC, permanentDemoteSql }                from "../../lib/memory/consolidate/FragmentGC.js";
 import { FragmentSearch }                                from "../../lib/memory/read/FragmentSearch.js";
-import { sanitizeInsertImportance, FragmentWriter }      from "../../lib/memory/write/FragmentWriter.js";
+import { FragmentWriter }                                from "../../lib/memory/write/FragmentWriter.js";
+import { sanitizeInsertImportance }                      from "../../lib/memory/write/importanceCap.js";
 import { FragmentStore }                                 from "../../lib/memory/write/FragmentStore.js";
 import { computeEmaRankBoost, computeUtilityScore }      from "../../lib/memory/consolidate/decay.js";
 

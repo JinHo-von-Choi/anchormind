@@ -69,11 +69,11 @@ function makeMockStore() {
  */
 function makeMockClient(opts = {}) {
   /**
-   * 기본 insertFn: multi-row INSERT params 구조(24컬럼 × N행, 출처 열이 붙으면 27컬럼)에서
+   * 기본 insertFn: multi-row INSERT params 구조(25컬럼 × N행, 출처 열이 붙으면 28컬럼)에서
    * 첫 번째 파라미터($1)가 각 행의 id이므로 열 수를 stride로 추출하여 rows 반환.
    */
   const insertFn  = opts.insertFn  || ((sql, params) => {
-    const COLS = sql.includes("trust_tier") ? 27 : 24;
+    const COLS = sql.includes("trust_tier") ? 28 : 25;
     const rows = [];
     for (let i = 0; i < params.length; i += COLS) {
       rows.push({ id: params[i] });
@@ -180,9 +180,19 @@ describe("BatchRememberProcessor", () => {
     }
   });
 
-  it("300자를 넘는 항목은 항목별 절삭 정보와 truncated_count를 돌려준다", async () => {
-    const long   = validItem(1, { content: `${"긴 본문 ".repeat(200)}끝` });
+  it("300자를 넘는 항목만 거부하고 나머지는 저장한다", async () => {
+    const long   = validItem(1, { content: "긴 본문 ".repeat(200) });
     const result = await processor.process({ fragments: [validItem(0), long] });
+
+    assert.equal(result.inserted, 1);
+    assert.equal(result.results[0].success, true);
+    assert.equal(result.results[1].success, false);
+    assert.equal(result.results[1].problems[0].rule, "content_too_long");
+  });
+
+  it("overflow=truncate면 300자를 넘는 항목의 절삭 정보와 truncated_count를 돌려준다", async () => {
+    const long   = validItem(1, { content: `${"긴 본문 ".repeat(200)}끝` });
+    const result = await processor.process({ fragments: [validItem(0), long], overflow: "truncate" });
 
     assert.equal(result.truncated_count, 1);
     assert.equal(result.results[0].content_truncated, undefined);
