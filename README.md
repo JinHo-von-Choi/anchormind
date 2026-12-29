@@ -107,6 +107,7 @@ cd anchormind
 npm install
 
 cp .env.example .env
+node bin/memento.js settings seal-key --write   # 관리자 화면에 저장할 비밀값의 암호화 키를 만들어 .env에 적는다
 ```
 
 `.env`를 열고 두 가지만 바꾼다.

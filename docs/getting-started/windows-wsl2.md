@@ -70,6 +70,7 @@ Windows 호스트의 PostgreSQL을 사용할 수도 있고, WSL 내부 PostgreSQ
 
 ```bash
 npm install
+node bin/memento.js settings seal-key --write   # 관리자 화면에 저장할 비밀값의 암호화 키를 만들어 .env에 적는다
 psql "$DATABASE_URL" -c "CREATE EXTENSION IF NOT EXISTS vector;"
 psql "$DATABASE_URL" -f lib/memory/memory-schema.sql
 npm run migrate

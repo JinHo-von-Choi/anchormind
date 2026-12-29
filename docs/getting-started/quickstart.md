@@ -60,7 +60,10 @@ npm install --onnxruntime-node-install-cuda=skip
 
 ```bash
 cp .env.example .env
+node bin/memento.js settings seal-key --write
 ```
+
+둘째 줄은 관리자 화면에서 저장하는 LLM API 키 같은 비밀값을 암호화할 키를 만들어 `.env`에 적는다. 이 키를 잃어버리면 저장한 비밀값을 다시 입력해야 하므로 `.env`를 따로 보관한다.
 
 `.env`를 열고 두 가지를 설정한다.
 
@@ -76,7 +79,7 @@ EMBEDDING_DIMENSIONS=384
 
 데이터베이스 항목(`POSTGRES_*`, `DATABASE_URL`)은 1번의 `docker run` 값과 이미 맞춰져 있다. 1번에서 값을 바꿨다면 여기서도 같은 값으로 맞춘다.
 
-그 밖의 설정은 서버를 띄운 뒤 관리자 화면의 **설정**에서 바꾼다. 화면에서 LLM API 키 같은 비밀값도 저장하려면 `node bin/memento.js settings seal-key --write`를 한 번 실행해 봉인 키를 만들어 둔다.
+그 밖의 설정은 서버를 띄운 뒤 관리자 화면의 **설정**에서 바꾼다.
 
 > 임베딩을 켜지 않아도 서버는 뜬다. 이때 자연어 질문으로 검색하는 `text` 질의는 본문 어휘 채널(형태소 전문 검색)로 찾으므로, 질문의 낱말이 본문에 있는 파편만 찾는다. 낱말은 달라도 뜻이 비슷한 파편까지 찾으려면 임베딩을 켠다.
 

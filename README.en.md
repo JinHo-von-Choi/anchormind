@@ -107,6 +107,7 @@ cd anchormind
 npm install
 
 cp .env.example .env
+node bin/memento.js settings seal-key --write   # creates the key that encrypts secrets saved in the admin console
 ```
 
 Open `.env` and do two things.

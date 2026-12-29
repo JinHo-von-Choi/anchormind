@@ -58,6 +58,12 @@ CUDA 11 환경에서 설치 오류가 나면:
 npm install --onnxruntime-node-install-cuda=skip
 ```
 
+관리자 화면에 저장할 비밀값(LLM API 키 등)의 암호화 키를 만들어 `.env`에 적는다.
+
+```powershell
+node bin/memento.js settings seal-key --write
+```
+
 ## 4. schema 적용
 
 `vector` extension을 먼저 만든다.
