@@ -99,7 +99,7 @@ Measured with the embedding model a fresh install uses (`Xenova/multilingual-e5-
 | Data | Questions | Rank 1 | Top 5 | Top 10 |
 |-|-|-|-|-|
 | Korean goldset | 100 | 87.0% | 96.0% | 99.0% |
-| Held-out data not used for tuning (dialogue records, English and identifier queries) | 27 | 63.0% | 85.2% | 85.2% |
+| Held-out data not used for tuning (dialogue records, English and identifier queries) | 27 | 63.0% | 81.5% | 85.2% |
 
 With `Xenova/bge-m3` the Korean goldset gives 95.0%, 100% and 100%. To measure again:
 

@@ -349,7 +349,7 @@ A cross-encoder re-scores the front of the final recall ranking (`computeRecallS
 |-|-|-|-|-|
 | Korean goldset, 100 questions | off | 87.0% | 96.0% | 99.0% |
 | | on | 98.0% | 99.0% | 99.0% |
-| Held-out data not used for tuning, 27 questions | off | 63.0% | 85.2% | 85.2% |
+| Held-out data not used for tuning, 27 questions | off | 63.0% | 81.5% | 85.2% |
 | | on | 85.2% | 85.2% | 85.2% |
 
 Median recall time goes from 46-119ms to 456-631ms.

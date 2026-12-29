@@ -12,6 +12,7 @@ import {
   SAMPLE_MIN, bandFromSample, buildSample, pairP99, resetSimilaritySamples, similaritySample
 } from "../../lib/memory/read/SimilaritySample.js";
 import { rankingSimilarity } from "../../lib/memory/read/SemanticThresholds.js";
+import { widenToTop } from "../../lib/memory/read/RankSimilarity.js";
 
 const DIMS = 64;
 
@@ -48,6 +49,13 @@ describe("유사도 기준", () => {
     assert.ok(cosine(query, unrelated) > 0.8, "원값으로는 무관한 글도 0.8을 넘는다");
     assert.ok(rankingSimilarity(cosine(query, related), band) > 0.9);
     assert.ok(rankingSimilarity(cosine(query, unrelated), band) < 0.5);
+  });
+
+  test("관련 파편 여러 건이 구간을 넘는 질의에서도 유사도가 높은 파편이 더 높은 값을 받는다", () => {
+    const found = [{ similarity: 0.62 }, { _rankSimilarity: 0.74 }, { similarity: 0.68 }];
+    const band  = widenToTop([0.38, 0.58], found);
+    const terms = [0.62, 0.68, 0.74].map(cos => rankingSimilarity(cos, band));
+    assert.ok(terms[0] < terms[1] && terms[1] < terms[2], `값 ${terms.join(", ")}`);
   });
 
   test("파편끼리 비교하는 기준이 무관한 쌍의 유사도 위로 올라간다", () => {

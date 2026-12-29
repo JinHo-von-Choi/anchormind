@@ -1484,7 +1484,7 @@ The band where cosine values gather depends on the embedding model and the kind 
 
 | Reference | How it is computed | Used by |
 |-|-|-|
-| Per-query ranking band | Median m and 99th percentile p99 of the similarities between the query and the sample; `[m, m + 2 × (p99 − m)]` is stretched to 0..1 | Similarity term of the search stage and the final sort |
+| Per-query ranking band | Median m and 99th percentile p99 of the similarities between the query and the sample; `[m, m + 2 × (p99 − m)]` is stretched to 0..1. When the best candidate is above the upper end, the end moves up to it | Similarity term of the search stage and the final sort |
 | Pair floor | The larger of the fixed threshold and the 99th percentile of the similarities inside the sample | Conflict warnings, automatic links, contradiction checks, merging of similar fragments |
 
 A key with fewer than 30 embedded fragments has no usable sample, so `rankBand` and `pairFloor` of `modelCalibration` apply instead. The L3 threshold and SearchParamAdaptor also use the entry that matches `EMBEDDING_MODEL`. Without a match they use `semanticSearch.minSimilarity`, a learned floor of 0.10, and the per-intent shifts.
