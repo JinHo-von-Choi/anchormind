@@ -12,6 +12,7 @@ import { afterEach, describe, it } from "node:test";
 import assert                      from "node:assert/strict";
 
 import { applyValues, resetOverlay } from "../../lib/settings/overlay.js";
+import { envForRestart }              from "../../lib/settings/boot-env.js";
 import { isLive }                    from "../../config/settings.js";
 import { describeSwitches }          from "../../config/switches.js";
 
@@ -46,5 +47,15 @@ describe("설정의 우선순위", () => {
     process.env[RESTART] = "127.0.0.1";
     assert.deepEqual(applyValues(new Map([[RESTART, "10.0.0.1"]]), isLive), []);
     assert.equal(process.env[RESTART], "127.0.0.1");
+  });
+});
+
+describe("화면에서 재시작할 때 넘기는 환경 변수", () => {
+  it(".env에서 받은 값은 지금의 .env 값으로 바꾸고, 다른 곳에서 받은 값은 그대로 둔다", () => {
+    const boot = { POSTGRES_USER: "owner", RATE_LIMIT_PER_KEY: "100", PORT: "8080", PATH: "/bin" };
+    const file = { POSTGRES_USER: "owner", RATE_LIMIT_PER_KEY: "100", PORT: "3000" };
+
+    assert.deepEqual(envForRestart(boot, file, { POSTGRES_USER: "app", PORT: "4000" }), { POSTGRES_USER: "app", PORT: "8080", PATH: "/bin" });
+    assert.deepEqual(envForRestart(boot, file, null), boot);
   });
 });

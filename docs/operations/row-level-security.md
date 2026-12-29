@@ -72,6 +72,12 @@ anchormind db separate-role --write     # 계정을 만들고 .env를 고친다
 
 `.env`를 바꾼 뒤 서버를 다시 시작한다. 여러 서버가 같은 DB를 쓰면 서버마다 `.env`를 바꾼다.
 
+표 전체를 다루는 명령은 소유자 계정으로 실행한다. 새 계정으로 실행하면 백업은 정책 오류로 끝나고, `scripts/`의 백필과 정리 명령은 `default` 에이전트의 행만 처리한다.
+
+- 백업(`scripts/ops/backup.sh`): `PGUSER`와 비밀번호를 소유자 계정으로 준다.
+- `scripts/`의 백필과 정리 명령: 명령 앞에 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`을 소유자 계정의 값으로 준다.
+- 마이그레이션(`npm run migrate`): `MEMENTO_DB_OWNER_URL`을 스스로 읽으므로 그대로 실행한다.
+
 ### 2. 키 범위 전달 확인
 
 정책 자체는 `tests/db-concurrency/rls-key-list.test.js`가 FORCE와 소유자가 아닌 역할(NOBYPASSRLS)로 확인한다. 이 시험은 키 목록 안의 키 파편만 보이는지, 목록이 비면 키 축을 보지 않는지 본다. system 주체가 전체를 보는지, 목록 밖 키의 행을 쓸 수 없는지도 본다. 키 격리 절의 키 목록이 `queryWithAgentVector`와 `queryScoped`를 거쳐 `app.current_key_ids`로 넘어가는지도 확인한다.

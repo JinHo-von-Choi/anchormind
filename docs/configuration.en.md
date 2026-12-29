@@ -27,7 +27,7 @@ CLI commands and maintenance scripts read settings in the same order. With sever
 
 ### Values that stay on the server
 
-Values needed before the server can start, such as the database and Redis connection, `MEMENTO_ACCESS_KEY`, `MEMENTO_ADMIN_SEAL_KEY`, `PORT` and `LOG_DIR`, stay in `.env` or the service definition. The console only shows whether they are set.
+Values needed before the server can start, such as the database and Redis connection, `MEMENTO_ACCESS_KEY`, `MEMENTO_ADMIN_SEAL_KEY`, `PORT` and `LOG_DIR`, stay in `.env` or the service definition. The console only shows whether they are set. After editing `.env`, restarting from the console applies the changes.
 
 Saving secrets such as LLM and embedding API keys in the console requires a seal key. `anchormind settings seal-key --write` creates one and writes it to `.env`. Saved secrets are encrypted and never shown again.
 

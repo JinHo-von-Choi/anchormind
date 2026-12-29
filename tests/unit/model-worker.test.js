@@ -49,3 +49,11 @@ test("release는 한가한 스레드를 내리고, 다음 요청이 다시 띄�
   assert.equal(w.state, "ready");
   await w.stop();
 });
+
+test("적재 중에 stop을 부르면 적재가 끝난 뒤에 스레드를 끝낸다", async () => {
+  const w     = make("echo");
+  const ready = w.ready();
+  await w.stop();
+  assert.notEqual(await ready, null);
+  assert.equal(w.state, "stopped");
+});

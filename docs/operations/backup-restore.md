@@ -58,7 +58,7 @@ docker exec -e PGPASSWORD <컨테이너> pg_dump -U <사용자> -Fc --schema=age
 
 ## 접속과 권한
 
-접속 값은 표준 PG 환경변수(`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE`, `PGPASSWORD`) 또는 인자(`--host`, `--port`, `--user`, `--dbname`)로만 받는다. 비밀번호는 인자로 받지 않는다. `--dbname`과 `PGDATABASE`에 접속 문자열(`://`가 들어간 URI, `password=`가 들어간 conninfo)을 넣으면 비밀번호가 프로세스 목록과 출력에 드러나므로 거부한다(종료 코드 2). 저장소의 환경 파일은 읽지 않는다. 비밀번호는 `~/.pgpass`(권한 600)에 두는 방식을 권장한다.
+접속 값은 표준 PG 환경변수(`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGPASSFILE`, `PGPASSWORD`) 또는 인자(`--host`, `--port`, `--user`, `--dbname`)로만 받는다. 비밀번호는 인자로 받지 않는다. `--dbname`과 `PGDATABASE`에 접속 문자열(`://`가 들어간 URI, `password=`가 들어간 conninfo)을 넣으면 비밀번호가 프로세스 목록과 출력에 드러나므로 거부한다(종료 코드 2). 저장소의 환경 파일은 읽지 않는다. 비밀번호는 `~/.pgpass`(권한 600)에 두는 방식을 권장한다. 계정은 `agent_memory` 표의 소유자여야 한다. `anchormind db separate-role`로 만든 서버 계정으로는 행 수준 보안 때문에 백업이 실패한다.
 
 `agent_memory.fragments`와 `agent_memory.fragment_links`에는 행 수준 보안이 켜져 있다. 백업 계정은 표 소유자이거나 `BYPASSRLS` 속성이 있어야 한다. 그렇지 않으면 `pg_dump`가 오류로 멈추며, 일부 행만 담긴 덤프는 만들어지지 않는다.
 

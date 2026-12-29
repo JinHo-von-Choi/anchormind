@@ -27,7 +27,7 @@ CLI 명령과 작업 스크립트도 같은 순서로 읽는다. 서버가 여�
 
 ### 화면에서 바꾸지 않는 값
 
-DB와 Redis 접속 정보, `MEMENTO_ACCESS_KEY`, `MEMENTO_ADMIN_SEAL_KEY`, `PORT`, `LOG_DIR`처럼 서버가 뜨기 전에 필요한 값은 `.env`나 서비스 설정에 적는다. 화면은 이런 값이 있는지만 보여 준다.
+DB와 Redis 접속 정보, `MEMENTO_ACCESS_KEY`, `MEMENTO_ADMIN_SEAL_KEY`, `PORT`, `LOG_DIR`처럼 서버가 뜨기 전에 필요한 값은 `.env`나 서비스 설정에 적는다. 화면은 이런 값이 있는지만 보여 준다. `.env`를 고친 뒤에는 화면의 재시작으로도 적용된다.
 
 LLM과 임베딩 API 키 같은 비밀값을 화면에서 저장하려면 봉인 키가 있어야 한다. `anchormind settings seal-key --write`가 키를 만들어 `.env`에 적는다. 저장한 비밀값은 암호화되고 화면에 다시 나오지 않는다.
 
