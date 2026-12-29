@@ -13,6 +13,8 @@ import assert                      from "node:assert/strict";
 
 import { applyValues, resetOverlay } from "../../lib/settings/overlay.js";
 import { envForRestart }              from "../../lib/settings/boot-env.js";
+import { auditDetail }               from "../../lib/settings/service.js";
+import { sanitizeAuditDetail }       from "../../lib/logging/audit-event.js";
 import { isLive }                    from "../../config/settings.js";
 import { describeSwitches }          from "../../config/switches.js";
 
@@ -57,5 +59,18 @@ describe("화면에서 재시작할 때 넘기는 환경 변수", () => {
 
     assert.deepEqual(envForRestart(boot, file, { POSTGRES_USER: "app", PORT: "4000" }), { POSTGRES_USER: "app", PORT: "8080", PATH: "/bin" });
     assert.deepEqual(envForRestart(boot, file, null), boot);
+  });
+});
+
+describe("설정 변경의 감사 기록", () => {
+  it("감사 기록이 받는 형태로 이전 값과 새 값을 남기고, 비밀값은 남기지 않는다", () => {
+    const changes = auditDetail([
+      { name: "RATE_LIMIT_PER_KEY", before: null, after: { value: "200" } },
+      { name: "OPENAI_API_KEY", before: null, after: { value: "sk-plain", sealed: false } }
+    ]);
+    assert.deepEqual(sanitizeAuditDetail({ changes }).changes, [
+      "RATE_LIMIT_PER_KEY: (기본값) -> 200",
+      "OPENAI_API_KEY: (기본값) -> (비밀값)"
+    ]);
   });
 });
