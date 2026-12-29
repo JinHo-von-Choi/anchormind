@@ -28,6 +28,7 @@ class MockProvider {
 
 mock.module("../../lib/config.js", {
   namedExports: {
+    LLM_TOKEN_BUDGET_INPUT: null, LLM_TOKEN_BUDGET_OUTPUT: null, LLM_TOKEN_BUDGET_WINDOW_SEC: 60,
     LLM_PRIMARY             : "unavailable",
     LLM_FALLBACKS          : [
       { provider: "opencode-cli", model: "github-copilot/claude-sonnet-4.5", agent: "general", variant: "low" },
@@ -53,6 +54,7 @@ mock.module("../../lib/llm/registry.js", {
 
 mock.module("../../lib/llm/metrics.js", {
   namedExports: {
+    llmTokenUsageTotal             : { inc: () => {} },
     llmProviderCallsTotal          : { inc: () => {} },
     llmProviderLatencyMs           : { observe: () => {} },
     llmFallbackTriggeredTotal      : { inc: () => {} },

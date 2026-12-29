@@ -31,6 +31,7 @@ class MockProvider {
 
 mock.module("../../lib/config.js", {
   namedExports: {
+    LLM_TOKEN_BUDGET_INPUT: null, LLM_TOKEN_BUDGET_OUTPUT: null, LLM_TOKEN_BUDGET_WINDOW_SEC: 60,
     LLM_PRIMARY         : "primary",
     LLM_FALLBACKS      : [
       { provider: "primary", timeoutMs: 70 },

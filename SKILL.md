@@ -387,7 +387,7 @@ CLI provider는 API 키 불필요. 로컬 바이너리(`gemini`/`agy`/`codex`/`c
 - **null crash 방어**: 빈 POST body를 400 Invalid Request로 거부
 - **MorphemeIndex LLM timeout**: 60s. `MEMENTO_MORPHEME_TOKENIZER=llm` 경로 사용 시에만 적용. 기본 경로(`local`)는 로컬 CPU 분석기(MorphemeTokenizer)를 사용하므로 이 값을 참조하지 않는다.
 - **키 상태 재확인**: API 키로 연 세션은 `MEMENTO_SESSION_KEY_RECHECK_MS`(기본 30000ms, `0`이면 끔) 주기로 키 상태를 다시 읽는다. 비활성 또는 삭제된 키의 세션은 닫히고 404 `Session not found`를 받으며, 권한 변경은 열린 세션에 반영된다. 관리 API로 키를 비활성화하거나 삭제하면 그 키의 세션이 즉시 닫힌다.
-- **세션 ID 수신**: `MEMENTO_SESSION_ID_POLICY`(`warn` 기본, `enforce`)가 쿼리스트링 세션 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 다룬다. `warn`은 경고 로그를 남기고 처리하며 `enforce`는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. 세션 ID는 `MCP-Session-Id` 헤더로 보낸다.
+- **세션 ID 수신**: `MEMENTO_SESSION_ID_POLICY`(`warn`, `enforce` 기본)가 쿼리스트링 세션 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 다룬다. `warn`은 경고 로그를 남기고 처리하며 `enforce`는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. 세션 ID는 `MCP-Session-Id` 헤더로 보낸다. 세션 요청마다 `Authorization` 헤더도 함께 보낸다. 빠지면 401이다(`MEMENTO_SESSION_CREDENTIAL_CHECK`).
 - **인증 저장소 조회 실패**: API 키 저장소 조회가 실패해 인증을 판정하지 못한 initialize와 세션 자동 복구는 기본 401로 응답한다. `MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS=503`이면 `Retry-After: 10`과 함께 503으로 응답한다.
 
 ---
@@ -440,10 +440,10 @@ Symbolic Verification Layer는 확률론적 검색 파이프라인 위에 추가
 | `MEMENTO_TOOL_ARGS_VALIDATION` | string | `enforce` | tools/call 인자 inputSchema 점검 모드(`off`, `warn`, `enforce`: 실행하지 않고 고치는 법을 돌려준다). 스키마의 `maxLength`, `maxItems`, `pattern`, `oneOf`, `enum`, 범위를 해석한다. |
 | `MEMENTO_TOOL_ARGS_ALLOW_UNKNOWN` | boolean | `false` | `true`이면 스키마에 없는 인자 이름을 위반으로 보지 않는다. |
 | `MEMENTO_SESSION_KEY_RECHECK_MS` | number | `30000` | API 키 세션의 키 상태 재확인 주기(ms). `0`이면 끈다. |
-| `MEMENTO_SESSION_ID_POLICY` | string | `warn` | 쿼리스트링 세션 ID와 UUID가 아닌 ID의 복구 처리(`warn`, `enforce`). |
-| `MEMENTO_RESERVED_AGENT_IDS` | string | `warn` | 예약 agentId(`system`, `admin`) 처리(`warn`, `enforce`: API 키 요청은 -32001로 거부, master 키 허용). |
+| `MEMENTO_SESSION_ID_POLICY` | string | `enforce` | 쿼리스트링 세션 ID와 UUID가 아닌 ID의 복구 처리(`warn`, `enforce`). |
+| `MEMENTO_RESERVED_AGENT_IDS` | string | `enforce` | 예약 agentId(`system`, `admin`) 처리(`warn`, `enforce`: API 키 요청은 -32001로 거부, master 키 허용). |
 | `MEMENTO_DCR_MAX_PER_HOUR` | number | `100` | `/register`의 시간당 등록 상한(프로세스 단위, `0`은 상한 없음). 키에 묶인 등록은 따로 센다. 초과 시 429와 `Retry-After`(현재 창의 남은 초). |
-| `MEMENTO_ADMIN_AUTH_BACKOFF` | string | `off` | `on`이면 관리 인증 연속 5회 실패 뒤 최대 60초까지 다음 시도를 늦춘다. |
+| `MEMENTO_ADMIN_AUTH_BACKOFF` | string | `on` | `on`이면 관리 인증 연속 5회 실패 뒤 최대 60초까지 다음 시도를 늦춘다. |
 | `MEMENTO_LLM_CLI_TOOL_APPROVAL` | string | `none` | gemini-cli, copilot-cli, opencode-cli의 도구 실행 승인 방식. `none`은 제한된 승인과 빈 임시 디렉터리에서 실행하고, `all`은 gemini `-y`, copilot `--allow-all-tools`를 쓰고 서버 작업 디렉터리에서 실행한다. |
 
 ---

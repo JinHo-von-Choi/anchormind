@@ -115,10 +115,9 @@ describe("suggestTopics", () => {
     );
 
     assert.match(calls[0].sql, /agent_id = \$2/);
-    assert.match(calls[0].sql, /key_id IS NOT DISTINCT FROM \$3/);
-    assert.match(calls[0].sql, /key_id = ANY\(\$4::text\[\]\)/);
-    assert.deepEqual(calls[0].params, ["anchormind-mcp", "default", "key-1", ["key-1", "key-2"], "key-1"]);
-    assert.match(calls[0].sql, /review_state NOT IN \('pending', 'rejected'\) OR key_id IS NOT DISTINCT FROM \$5/);
+    assert.match(calls[0].sql, /key_id = ANY\(\$3::text\[\]\)/);
+    assert.deepEqual(calls[0].params, ["anchormind-mcp", "default", ["key-1", "key-2"], "key-1"]);
+    assert.match(calls[0].sql, /review_state NOT IN \('pending', 'rejected'\) OR key_id IS NOT DISTINCT FROM \$4/);
   });
 
   it("peer topic 제안도 key/workspace 경계를 유지한다", async () => {
@@ -134,8 +133,8 @@ describe("suggestTopics", () => {
     );
 
     assert.match(calls[0].sql, /peer-agent: no agent_id filter/);
-    assert.match(calls[0].sql, /key_id IS NOT DISTINCT FROM \$3/);
-    assert.match(calls[0].sql, /workspace = \$5/);
+    assert.match(calls[0].sql, /key_id = ANY\(\$3::text\[\]\)/);
+    assert.match(calls[0].sql, /workspace = \$4/);
   });
 
   it("입력 topic의 형태소 벡터를 얻지 못하면 어휘 폴백으로 후보를 고른다", async () => {

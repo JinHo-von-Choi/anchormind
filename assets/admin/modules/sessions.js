@@ -206,7 +206,7 @@ function renderSessionInspector(data) {
 
   const idLabel = document.createElement("div");
   idLabel.className = "text-[10px] font-bold text-slate-400 tracking-widest uppercase mb-1 font-label";
-  idLabel.textContent = "SESSION ID";
+  idLabel.textContent = "세션 참조값";
   idCard.appendChild(idLabel);
 
   const idValue = document.createElement("p");

@@ -51,7 +51,7 @@ Every command except `serve` sends server logs to stderr (the CLI sets `MEMENTO_
 
 ### Local-only (remote access not supported)
 
-`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, and `retention` access the DB or process directly and return an error when used with `--remote`.
+`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, `retention`, `settings`, and `db` access the DB or process directly and return an error when used with `--remote`.
 
 ### Remote-capable
 
@@ -92,6 +92,8 @@ Every command except `serve` sends server logs to stderr (the CLI sets `MEMENTO_
 | `workspace <sub>` | Per-key workspace aliases, merges and fragment moves (suggest, aliases, alias, merge, move) | No |
 | `key <sub>` | Move the memory of a key to another key or empty it (transfer, purge) | No |
 | `retention <sub>` | Automatic cleanup on/off and no expiry per key or workspace (status, preview, set) | No |
+| `settings <sub>` | Show and remove settings saved in the admin console, create the seal key (list, reset, seal-key) | No |
+| `db separate-role` | Create a DB role that does not own the tables for the server to use | No |
 
 ---
 
@@ -678,6 +680,36 @@ memento-mcp retention set codex-key --workspace proj --auto-cleanup on --resume-
 - `preview` counts with the same conditions as the cycle. With part_of group protection on (`MEMENTO_RETENTION_PROTECT_PART_OF`), protected fragments are not counted.
 - Without `--confirm` nothing changes, and turning cleanup on or removing no expiry also shows the preview counts.
 - A change records the audit event `admin.key.retention_scope_update` in the outbox. With Redis on, running servers apply it at once; without Redis they apply it within a minute.
+
+---
+
+### settings
+
+Show the settings saved in the admin console from the server. Use it when a saved value keeps you out of the console.
+
+```bash
+anchormind settings list                      # saved settings, values, who changed them and when
+anchormind settings list --json
+anchormind settings reset ALLOWED_ORIGINS     # remove a saved value and go back to .env or the default
+anchormind settings seal-key --write          # create the key that encrypts saved secrets and write it to .env
+```
+
+`list` shows secrets only as `(비밀값)`. `reset` is kept in the change history and tells you when the setting needs a restart. `seal-key` leaves an existing key alone. Start the server with `MEMENTO_SETTINGS_SOURCE=env` to ignore every saved setting.
+
+### db
+
+```bash
+anchormind db separate-role --dry-run         # show the SQL only
+anchormind db separate-role --write           # create the role and update .env
+```
+
+Makes the server connect as a role that does not own the tables, so PostgreSQL row-level security separates API keys a second time. Steps and how to go back are in [row-level-security.md](operations/row-level-security.md).
+
+| Option | Description |
+|-|-|
+| `--role <name>` | Role to create (default `memento_app`) |
+| `--dry-run` | Only show the SQL |
+| `--write` | Update `.env` in the current directory (or `DOTENV_CONFIG_PATH`). Without it the values are printed |
 
 ---
 

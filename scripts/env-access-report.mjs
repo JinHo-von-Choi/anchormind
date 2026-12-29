@@ -11,6 +11,9 @@
  * 그 밖의 파일은 config/env-access.js의 ENV_ACCESS에 파일, 분류, 변수, 사유가 등록돼 있어야 한다.
  * 등록되지 않은 접근, 코드에 없는 등록, 분류가 어긋난 등록은 모두 위반이다.
  *
+ * 코드가 읽는 변수는 설정 대장(config/setting-list.js)에도 있어야 한다. 대장에 없으면 관리자 화면에 나오지 않는다.
+ * 실행 환경이 정하거나 CLI만 쓰는 변수는 config/env-access.js의 NOT_SETTINGS에 적는다.
+ *
  * 사용: node scripts/env-access-report.mjs [--strict]   (npm run env-access [-- --strict])
  * 종료 코드: 0 위반 없음, 1 위반 있음(--strict일 때만)
  *
@@ -23,7 +26,8 @@ import path              from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse }         from "acorn";
 
-import { CENTRAL_MODULES, ENV_ACCESS } from "../config/env-access.js";
+import { CENTRAL_MODULES, ENV_ACCESS, NOT_SETTINGS } from "../config/env-access.js";
+import { settingOf } from "../config/settings.js";
 
 const ROOT       = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCAN_ROOTS = ["lib", "bin", "config", "server.js"];
@@ -96,6 +100,40 @@ export function scanSource(rel, source) {
   };
   walk(ast, null, false);
   return refs;
+}
+
+const ENV_NAME = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/;
+
+/** 환경 변수를 이름으로 읽는 함수(envInt("X"), readSwitch("X") 등)에 넘긴 이름을 모은다. */
+export function scanReaders(rel, source) {
+  const ast  = parse(source, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true });
+  const refs = [];
+  const walk = (node) => {
+    const callee = node.type === "CallExpression" ? node.callee.name ?? node.callee.property?.name ?? "" : "";
+    const [arg]  = node.arguments ?? [];
+    if (/^env|Env|Switch/.test(callee) && typeof arg?.value === "string" && ENV_NAME.test(arg.value)) {
+      refs.push({ file: rel, line: node.loc.start.line, name: arg.value });
+    }
+    for (const child of children(node)) walk(child);
+  };
+  walk(ast);
+  return refs;
+}
+
+/** 저장소 전체에서 이름으로 읽는 환경 변수 */
+export function scanTreeReaders(root = ROOT) {
+  return listSourceFiles(root).flatMap((rel) => scanReaders(rel, fs.readFileSync(path.join(root, rel), "utf8")));
+}
+
+/** 코드가 읽지만 설정 대장에 없는 변수 */
+export function findUnlisted(refs) {
+  const seen = new Map();
+  for (const ref of refs) {
+    if ([WHOLE_ENV, DYNAMIC].includes(ref.name) || settingOf(ref.name) || Object.hasOwn(NOT_SETTINGS, ref.name)) continue;
+    if (!seen.has(ref.name)) seen.set(ref.name, ref);
+  }
+  return [...seen.values()].map((ref) =>
+    `설정 대장에 없는 변수: ${ref.file}:${ref.line} ${ref.name}. config/setting-list.js에 화면 이름과 설명을 적거나, 설정이 아니면 config/env-access.js의 NOT_SETTINGS에 이유와 함께 적는다.`);
 }
 
 /** 파일의 분류. CLI 진입점은 구문 판정과 무관하게 cli다. */
@@ -171,7 +209,7 @@ function printReport(refs) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const refs       = scanTree();
-  const violations = findViolations(refs);
+  const violations = [...findViolations(refs), ...findUnlisted([...refs, ...scanTreeReaders()])];
   printReport(refs);
   if (violations.length > 0) {
     process.stderr.write(`\n위반 ${violations.length}건\n${violations.map((v) => `- ${v}`).join("\n")}\n`);

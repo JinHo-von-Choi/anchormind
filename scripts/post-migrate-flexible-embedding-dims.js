@@ -34,7 +34,8 @@
  *   (pgvector 0.8, 쓰기, 백필, 형태소 등록, 의미 검색 질의 형태로 확인).
  */
 
-import { getPrimaryPool }       from "../lib/tools/db.js";
+import { shutdownPool }         from "../lib/tools/db.js";
+import { withOwnerClient }      from "../lib/tools/db-owner.js";
 import { EMBEDDING_DIMENSIONS, EMBEDDING_STORAGE } from "../lib/config.js";
 import { resolveEmbeddingColumnSpec, embeddingColumnMismatch, fetchEmbeddingColumn }
   from "../lib/memory/embedding/column-spec.js";
@@ -56,8 +57,8 @@ const TABLES = [
 const HNSW_M = 16;
 const HNSW_EF_CONSTRUCTION = 128;
 
-async function migrateTable(pool, { table, indexName, dropIndexName, whereClause }, spec) {
-  const current  = await fetchEmbeddingColumn(pool, SCHEMA, table);
+async function migrateTable(client, { table, indexName, dropIndexName, whereClause }, spec) {
+  const current  = await fetchEmbeddingColumn(client, SCHEMA, table);
   const mismatch = embeddingColumnMismatch(current, spec);
 
   const currentDesc = current
@@ -85,7 +86,6 @@ async function migrateTable(pool, { table, indexName, dropIndexName, whereClause
    * 차원이 같고 형식만 바뀌면(type_mismatch) 값을 형변환해 옮긴다.
    */
   const keepValues = mismatch.reason === "type_mismatch" && current.declaredDim === spec.dims;
-  const client = await pool.connect();
   try {
     await client.query("BEGIN");
     console.log(`migration-007: ${table} — 변환 중: ${mismatch.detail} (${keepValues ? "값 형변환 유지" : "임베딩 데이터 NULL 초기화"})`);
@@ -108,8 +108,6 @@ async function migrateTable(pool, { table, indexName, dropIndexName, whereClause
     // ROLLBACK 실패만 무시하고 원래 오류를 다시 던진다
     await client.query("ROLLBACK").catch(() => {});
     throw new Error(`${table} 변환 실패(롤백됨): ${err.message}`, { cause: err });
-  } finally {
-    client.release();
   }
 
   console.log(`migration-007: ${table} → ${spec.colType} 완료`);
@@ -117,8 +115,8 @@ async function migrateTable(pool, { table, indexName, dropIndexName, whereClause
 }
 
 /** 변환 후 상태 검증: NULL 수와 인덱스 유효성 출력 */
-async function verifyTable(pool, { table, indexName }) {
-  const { rows: [nulls] } = await pool.query(
+async function verifyTable(client, { table, indexName }) {
+  const { rows: [nulls] } = await client.query(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE embedding IS NULL)::int AS null_rows
      FROM ${SCHEMA}.${table}`
   );
@@ -126,7 +124,7 @@ async function verifyTable(pool, { table, indexName }) {
     console.log(`검증: ${table} — 행 ${nulls.total}, embedding NULL ${nulls.null_rows}, 인덱스 미사용`);
     return;
   }
-  const { rows: idx } = await pool.query(
+  const { rows: idx } = await client.query(
     `SELECT i.indisvalid FROM pg_index i
      JOIN pg_class c ON c.oid = i.indexrelid
      JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -137,44 +135,47 @@ async function verifyTable(pool, { table, indexName }) {
   console.log(`검증: ${table} — 행 ${nulls.total}, embedding NULL ${nulls.null_rows}, 인덱스 ${idxState}`);
 }
 
-async function main() {
+/** 열을 바꾸는 일이라 표 소유자의 연결로 한다. */
+async function convertAll(client) {
   const dims = EMBEDDING_DIMENSIONS;
   const spec = resolveEmbeddingColumnSpec(dims, EMBEDDING_STORAGE);
 
   console.log(`EMBEDDING_DIMENSIONS = ${dims}, EMBEDDING_STORAGE = ${EMBEDDING_STORAGE}`);
   console.log(`목표 컬럼 타입 → ${spec.colType}${DRY_RUN ? " [dry-run]" : ""}`);
 
-  const pool = getPrimaryPool();
+  const results = [];
+  for (const tableSpec of TABLES) {
+    results.push(await migrateTable(client, tableSpec, spec));
+  }
 
-  try {
-    const results = [];
+  if (DRY_RUN) {
+    console.log("\ndry-run 종료. 변경은 적용되지 않았다.");
+    return;
+  }
+
+  const converted = results.filter(r => r.action === "converted");
+  if (converted.length > 0) {
+    console.log("");
     for (const tableSpec of TABLES) {
-      results.push(await migrateTable(pool, tableSpec, spec));
+      await verifyTable(client, tableSpec);
     }
-
-    if (DRY_RUN) {
-      console.log("\ndry-run 종료. 변경은 적용되지 않았다.");
-      return;
-    }
-
-    const converted = results.filter(r => r.action === "converted");
-    if (converted.length > 0) {
-      console.log("");
-      for (const tableSpec of TABLES) {
-        await verifyTable(pool, tableSpec);
-      }
-      console.log("\n마이그레이션 완료.");
-      if (converted.some(r => !r.keptValues)) {
-        console.log("- fragments: 서버 스케줄러가 5분 주기로 자동 재임베딩한다 (비용 발생 인지).");
-        console.log("- morpheme_dict: node scripts/backfill-morpheme-dict.js 를 별도 실행하라.");
-      } else {
-        console.log("- 저장 형식만 바뀌어 기존 임베딩을 그대로 옮겼다. 재임베딩은 필요 없다.");
-      }
+    console.log("\n마이그레이션 완료.");
+    if (converted.some(r => !r.keptValues)) {
+      console.log("- fragments: 서버 스케줄러가 5분 주기로 자동 재임베딩한다 (비용 발생 인지).");
+      console.log("- morpheme_dict: node scripts/backfill-morpheme-dict.js 를 별도 실행하라.");
     } else {
-      console.log("\n변경 사항 없음.");
+      console.log("- 저장 형식만 바뀌어 기존 임베딩을 그대로 옮겼다. 재임베딩은 필요 없다.");
     }
+  } else {
+    console.log("\n변경 사항 없음.");
+  }
+}
+
+async function main() {
+  try {
+    await withOwnerClient(convertAll);
   } finally {
-    await pool.end();
+    await shutdownPool();
   }
 }
 

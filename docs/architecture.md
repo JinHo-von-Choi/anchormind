@@ -218,6 +218,18 @@ lib/handlers/
 ├── sse-handler.js     handleLegacySseGet/Post (Legacy SSE)
 └── oauth-handler.js   OAuth 5개 엔드포인트 (ServerMetadata, ResourceMetadata, Register, Authorize, Token)
 
+lib/settings/
+├── boot.js            기동할 때 저장한 설정을 읽어 환경에 얹는다. DB에 닿지 못하면 연결될 때까지 기다린다
+├── startup.js         새 설정으로 뜬 결과 판정(기동 실패, 60초 미준비면 이전 값으로 되돌리고 다시 시작)
+├── restart.js         같은 프로세스 번호로 서버를 다시 실행
+├── store.js           `server_settings`와 변경 묶음(`server_setting_revisions`) 읽기, 저장, 되돌리기
+├── overlay.js         저장한 값, 환경 변수, 기본값 순으로 실효값 결정
+├── sync.js            다른 서버에서 바꾼 값을 10초마다 받는다
+├── secrets.js         비밀값 봉인과 해제(`MEMENTO_ADMIN_SEAL_KEY`)
+├── validate.js, probe.js, probe-child.js 저장 전 값 검사와 별도 프로세스에서 하는 연결 시험
+├── service.js         관리 API가 쓰는 조회, 저장, 되돌리기
+└── attention.js, recent.js, key-overrides.js 확인이 필요한 것, 최근 거부 건수, 따로 정한 키
+
 lib/admin/
 ├── ApiKeyStore.js     API 키 CRUD, 그룹 CRUD, 인증 검증 (SHA-256 해시 저장, 원시 키 단 1회 반환). `getGroupKeyIds(keyId)` — keyId가 읽을 수 있는 키 ID 배열(자기 키와 그룹 권한으로 읽게 된 키) 반환 (null 입력 시 null 즉시 반환, DB 쿼리 없음)
 ├── group-access.js    키 그룹 접근 판정(읽을 수 있는 키 목록, 다른 멤버 파편에 대한 link·amend·forget 권한)과 멤버 권한 저장. 권한 규칙은 `lib/memory/groupGrants.js`
@@ -243,6 +255,8 @@ lib/admin/
 ├── AdminAuthz.js      판정 결정 표(`decide`), `requireCapability`, 라우트 판정(`authorizeAdminRoute`), 요청별 질의 범위(`adminScopeOf`), 전체 범위 가드(`requireFullScope`)
 ├── admin-principal.js 관리 요청 주체 해석(마스터 키와 로그인 세션은 owner, `/me` 라우트의 API 키 Bearer는 service)
 ├── ScopeFilter.js     관리 SQL의 workspace 범위 술어 생성기(`scopePredicate`, `scopedQuery`, `linkScopePredicate`, 범위 없으면 FALSE)
+├── admin-settings.js  설정 조회, 저장, 되돌리기, 재시작, 연결 시험, 임베딩 모델 변경 라우트(`/settings`)
+├── admin-step-up.js   보안에 관한 설정을 바꾸기 전 다시 인증(TOTP, 비밀번호, 마스터 키)
 ├── admin-redact.js    메타만 판정(auditor)의 응답 마스킹. 허용 목록(식별자, 열거 값, 시각, 수치) 밖의 값은 해시와 길이(`redactForPrincipal`)
 ├── admin-me.js        `GET /me`, `GET /me/explain`
 ├── admin-users.js     관리자 계정 관리 라우트(`/admin-users`, 능력 `admin_user.manage`)
@@ -379,6 +393,8 @@ lib/cli/
 ├── admin.js            관리자 계정 비상 복구(`anchormind admin recover`, 명시한 접속 대상만 쓴다)
 ├── group.js            키 그룹과 멤버 권한 관리(`group list|create|delete|members|add|set|remove`)
 ├── workspace.js        키별 workspace 별칭과 병합(`workspace suggest|aliases|alias|merge`)
+├── settings.js         관리자 화면에서 저장한 설정 보기와 지우기, 봉인 키 만들기(`settings list|reset|seal-key`)
+├── db.js               서버가 쓰는 DB 계정 나누기(`db separate-role`)
 ├── audit.js            감사 해시 체인 검증 (`audit verify`, 끊기면 종료 코드 1)
 ├── export.js           파편 JSONL 백업
 ├── import.js           JSONL 파편 복원

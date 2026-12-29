@@ -22,7 +22,7 @@ updated: 2026-10-03
 ## 2. 환경 파일 생성
 
 ```powershell
-Copy-Item .env.example.minimal .env
+Copy-Item .env.example .env
 ```
 
 `.env`를 열어 값을 수정한다. 로그 디렉터리는 Windows 경로로 맞춘다.

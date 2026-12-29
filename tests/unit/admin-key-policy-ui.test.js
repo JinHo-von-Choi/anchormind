@@ -60,17 +60,15 @@ describe("키 상세의 정책 카드 구조", () => {
     assert.equal(KEY_WORKSPACE_LIMITS.length, MAX_WORKSPACE_LENGTH);
     const texts = [];
     (function walk(n) { texts.push(n.textContent ?? ""); (n.children ?? []).forEach(walk); })(renderKeyInspector(baseKey));
-    assert.ok(texts.some((t) => t.includes(`${MAX_ALLOWED_WORKSPACES} entries of ${MAX_WORKSPACE_LENGTH} characters`)));
+    assert.ok(texts.some((t) => t.includes(`${MAX_WORKSPACE_LENGTH}자까지 ${MAX_ALLOWED_WORKSPACES}개`)));
   });
 
-  test("workspace 안내문은 경고와 저장 거부 조건을 정확히 적는다", () => {
+  test("workspace 안내문은 읽기 제한과 저장 거부 조건을 정확히 적는다", () => {
     const texts = [];
     (function walk(n) { texts.push(n.textContent ?? ""); (n.children ?? []).forEach(walk); })(renderKeyInspector(baseKey));
-    const hint = texts.find((t) => t.includes("Unchecked allows every workspace")) ?? "";
-    assert.match(hint, /warning/);
-    assert.match(hint, /MEMENTO_WORKSPACE_GATE=true/);
-    assert.match(hint, /without a workspace always passes/);
-    assert.doesNotMatch(hint, /blocks every workspace/);
+    const hint = texts.find((t) => t.includes("아래에 적은 workspace만 읽는다")) ?? "";
+    assert.match(hint, /저장은 정책 위반 거부를 켜고 서버의 MEMENTO_WORKSPACE_GATE도 켰을 때만 막고/);
+    assert.match(hint, /경고만 남긴다/);
   });
 
   test("현재 키 값이 입력에 채워진다", () => {
@@ -158,7 +156,7 @@ describe("편집 목록에 없는 저장된 mode", () => {
     assert.deepEqual(choices.slice(0, -1).map((c) => c.value), ["", ...KEY_MODE_OPTIONS]);
     const last = choices[choices.length - 1];
     assert.equal(last.value, "audit");
-    assert.match(last.label, /not editable/);
+    assert.match(last.label, /여기서 바꿀 수 없음/);
   });
 
   test("keyModeChoices는 목록 안의 값이나 null에는 항목을 더하지 않는다", () => {
@@ -226,18 +224,18 @@ describe("빈 allowed_workspaces 저장 확인", () => {
     const panel = open();
     await click(panel);
     assert.equal(calls.length, 0);
-    assert.match(byId(panel, "key-policy-save").textContent, /^CONFIRM/);
+    assert.match(byId(panel, "key-policy-save").textContent, /한 번 더 누르면 저장/);
     await click(panel);
     assert.equal(calls.length, 1);
     assert.deepEqual(JSON.parse(calls[0].options.body), { allowed_workspaces: [] });
-    assert.equal(byId(panel, "key-policy-save").textContent, "SAVE POLICY");
+    assert.equal(byId(panel, "key-policy-save").textContent, "정책 저장");
   });
 
   test("입력이 바뀌면 확인 상태가 풀린다", async () => {
     const panel = open();
     await click(panel);
     fire(byId(panel, "key-policy-workspaces"), "input");
-    assert.equal(byId(panel, "key-policy-save").textContent, "SAVE POLICY");
+    assert.equal(byId(panel, "key-policy-save").textContent, "정책 저장");
     await click(panel);
     assert.equal(calls.length, 0, "다시 확인 단계부터 시작해야 한다");
   });

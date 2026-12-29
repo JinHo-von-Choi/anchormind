@@ -202,6 +202,7 @@ export function makePrepareBatch(run, tokenize) {
 async function loadRuntime() {
   const config     = await import("../lib/config.js");
   const db         = await import("../lib/tools/db.js");
+  const owner      = await import("../lib/tools/db-owner.js");
   const backfill   = await import("../lib/memory/consolidate/resumableBackfill.js");
   const schema     = await import("../lib/memory/LexicalSchema.js");
   const tokens     = await import("../lib/memory/embedding/LexicalTokens.js");
@@ -209,7 +210,7 @@ async function loadRuntime() {
     config               : { DB_HOST: config.DB_HOST, DB_PORT: config.DB_PORT, DB_NAME: config.DB_NAME },
     run                  : (sql, params) => db.queryWithAgentVector("system", sql, params),
     lexicalSchemaSql     : schema.LEXICAL_SCHEMA_SQL,
-    ensureBackfillTables : backfill.ensureBackfillTables,
+    ensureBackfillTables : () => owner.withOwnerClient((client) => backfill.ensureBackfillTables((sql) => client.query(sql))),
     runResumableBackfill : backfill.runResumableBackfill,
     retryBackfillFailures: backfill.retryBackfillFailures,
     tokenize             : tokens.contentTokenDocument,
@@ -244,7 +245,7 @@ async function preview(runtime, opts, io) {
 }
 
 async function execute(runtime, opts, io) {
-  await runtime.ensureBackfillTables(sql => runtime.run(sql, []));
+  await runtime.ensureBackfillTables();
   const spec = {
     job         : opts.job,
     where       : BACKFILL_WHERE,

@@ -12,7 +12,7 @@ const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
 describe("메트릭 라벨 값의 상한", () => {
   it("404 요청 지표에 요청 경로를 그대로 쓰지 않는다", () => {
-    assert.doesNotMatch(read("server.js"), /recordHttpRequest\(req\.method,\s*url\.pathname,\s*404/);
+    assert.doesNotMatch(read("lib/server-main.js"), /recordHttpRequest\(req\.method,\s*url\.pathname,\s*404/);
   });
 
   it("거부된 프로토콜 버전과 Origin 지표에 헤더 값을 그대로 쓰지 않는다", () => {

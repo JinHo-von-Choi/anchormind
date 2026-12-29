@@ -267,7 +267,9 @@ describe("MCP protocol-version 자가치유 — 실제 핸들러 통합 테스�
     mgr.recall = recallSpy;
 
     try {
-      /** 세션 주체와 다른 자격 증명은 MEMENTO_SESSION_CREDENTIAL_CHECK(기본 enforce)가 먼저 거부하므로 자격 증명 없이 보낸다 */
+      /** 도구 경계의 거부를 보려고 자격 증명 확인(기본 enforce)을 warn으로 낮추고 자격 증명 없이 보낸다 */
+      process.env.MEMENTO_SESSION_CREDENTIAL_CHECK = "warn";
+      process.env.MEMENTO_WORKSPACE_READ_AUTHZ     = "warn";
       const { res, body } = await callRecall(sessionId, {
         keywords: ["synthetic"], allWorkspaces: true, _isMaster: true
       }, { authorization: undefined });
@@ -278,6 +280,8 @@ describe("MCP protocol-version 자가치유 — 실제 핸들러 통합 테스�
       assert.strictEqual(payload.error, "allWorkspaces requires master authentication");
       assert.strictEqual(recallSpy.mock.callCount(), 0, "권한 거부 전에 recall을 실행하면 안 된다");
     } finally {
+      delete process.env.MEMENTO_SESSION_CREDENTIAL_CHECK;
+      delete process.env.MEMENTO_WORKSPACE_READ_AUTHZ;
       mgr.recall = originalRecall;
     }
   });
@@ -406,13 +410,13 @@ describe("MCP protocol-version 자가치유 — 실제 핸들러 통합 테스�
   it("C1: 세션 부재(Session not found) + 인증 유효 → 200 자동복구 (클라이언트에는 투명)", async () => {
     const req = makeReq(
       { jsonrpc: "2.0", id: ++_seq, method: "tools/list", params: {} },
-      { "mcp-session-id": "ghost-but-authenticated-session", "mcp-protocol-version": "2025-06-18" }
+      { "mcp-session-id": "0f3a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b", "mcp-protocol-version": "2025-06-18" }
     );
     const res = makeRes();
     await handleMcpPost(req, res, process.hrtime.bigint(), rateLimiter);
 
     assert.strictEqual(res.statusCode, 200, `자동복구 실패: ${res.body}`);
-    const session = streamableSessions.get("ghost-but-authenticated-session");
+    const session = streamableSessions.get("0f3a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b");
     assert.ok(session, "세션이 생성되어야 한다");
     assert.strictEqual(session.negotiatedVersion, "2025-06-18", "자동복구 세션도 헤더 값으로 즉시 채워져야 한다");
   });

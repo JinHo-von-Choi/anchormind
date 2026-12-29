@@ -119,6 +119,17 @@ describe("authorizeWorkspaceRead: enforce", () => {
   });
 });
 
+describe("authorizeWorkspaceRead: 기본값", () => {
+  it("환경 변수를 정하지 않으면 허용 workspace 밖 읽기를 거부하고 읽을 수 있는 workspace를 알려 준다", async () => {
+    delete process.env.MEMENTO_WORKSPACE_READ_AUTHZ;
+    const { getAllowedWorkspaces } = deps("", ["ws-a"]);
+    await assert.rejects(
+      authorizeWorkspaceRead("recall", keyArgs({ workspace: "ws-b" }), { getAllowedWorkspaces }),
+      (err) => err instanceof WorkspaceReadDeniedError && err.message.includes("ws-a")
+    );
+  });
+});
+
 describe("authorizeWorkspaceRead: 공통", () => {
   it("master는 조회하지 않고 모든 방식에서 통과한다", async () => {
     for (const mode of ["warn", "enforce"]) {

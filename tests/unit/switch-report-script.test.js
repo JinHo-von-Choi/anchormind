@@ -84,7 +84,7 @@ describe("switch-report.mjs", () => {
     assert.equal(run({ MEMENTO_CORS_MODE: "bogus" }, { cwd: dir }).status, 0);
   });
 
-  for (const file of [".env.example", ".env.example.minimal"]) {
+  for (const file of [".env.example"]) {
     it(`${file}의 주석 처리 없는 스위치 값으로 만든 환경에서 --strict가 0으로 끝난다`, () => {
       const names = new Set(SWITCHES.map((x) => x.name));
       const text  = readFileSync(fileURLToPath(new URL(`../../${file}`, import.meta.url)), "utf8");

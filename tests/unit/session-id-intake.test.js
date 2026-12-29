@@ -43,6 +43,7 @@ after(() => new Promise((resolve) => server.close(resolve)));
 afterEach(() => { delete process.env.MEMENTO_SESSION_ID_POLICY; });
 
 const LIST         = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+const AUTH         = { authorization: `Bearer ${ACCESS_KEY}` };
 const JSON_HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" };
 
 async function initialize() {
@@ -79,9 +80,11 @@ async function closeSession(sid) {
 }
 
 describe("쿼리스트링 세션 ID", () => {
-  it("기본(warn)은 쿼리 세션 ID를 받아 처리한다", async () => {
+  it("warn은 쿼리 세션 ID를 받아 처리하고 기본값은 400으로 거부한다", async () => {
     const sid = await initialize();
-    assert.equal(await post(`?sessionId=${sid}`, {}), 200);
+    assert.equal(await post(`?sessionId=${sid}`, AUTH), 400);
+    process.env.MEMENTO_SESSION_ID_POLICY = "warn";
+    assert.equal(await post(`?sessionId=${sid}`, AUTH), 200);
   });
 
   it("enforce는 400으로 거부한다", async () => {
@@ -99,13 +102,13 @@ describe("쿼리스트링 세션 ID", () => {
   it("enforce에서도 헤더로 보낸 세션 ID는 그대로 쓴다", async () => {
     const sid = await initialize();
     process.env.MEMENTO_SESSION_ID_POLICY = "enforce";
-    assert.equal(await post("", { "mcp-session-id": sid }), 200);
+    assert.equal(await post("", { ...AUTH, "mcp-session-id": sid }), 200);
   });
 
   it("enforce에서 헤더와 쿼리가 함께 오면 헤더를 쓰고 거부하지 않는다", async () => {
     const sid = await initialize();
     process.env.MEMENTO_SESSION_ID_POLICY = "enforce";
-    assert.equal(await post(`?sessionId=other`, { "mcp-session-id": sid }), 200);
+    assert.equal(await post(`?sessionId=other`, { ...AUTH, "mcp-session-id": sid }), 200);
   });
 
   it("enforce는 DELETE의 쿼리 세션 ID도 거부한다", async () => {
@@ -115,9 +118,10 @@ describe("쿼리스트링 세션 ID", () => {
     assert.equal(res.status, 400);
   });
 
-  it("기본(warn)은 GET의 쿼리 세션 ID로 SSE 스트림을 연다", async () => {
-    const sid  = await initialize();
-    const info = await openSse(`?sessionId=${sid}`, {});
+  it("warn은 GET의 쿼리 세션 ID로 SSE 스트림을 연다", async () => {
+    const sid = await initialize();
+    process.env.MEMENTO_SESSION_ID_POLICY = "warn";
+    const info = await openSse(`?sessionId=${sid}`, AUTH);
     assert.equal(info.status, 200);
     assert.match(info.contentType, /text\/event-stream/);
     await closeSession(sid);
@@ -135,21 +139,23 @@ describe("쿼리스트링 세션 ID", () => {
   it("enforce에서도 GET의 헤더 세션 ID로 SSE 스트림을 연다", async () => {
     const sid = await initialize();
     process.env.MEMENTO_SESSION_ID_POLICY = "enforce";
-    const info = await openSse("", { "mcp-session-id": sid });
+    const info = await openSse("", { ...AUTH, "mcp-session-id": sid });
     assert.equal(info.status, 200);
     delete process.env.MEMENTO_SESSION_ID_POLICY;
     await closeSession(sid);
   });
 
-  it("기본(warn)은 DELETE의 쿼리 세션 ID로 세션을 종료한다", async () => {
+  it("warn은 DELETE의 쿼리 세션 ID로 세션을 종료한다", async () => {
     const sid = await initialize();
+    process.env.MEMENTO_SESSION_ID_POLICY = "warn";
     const res = await fetch(`${base}/mcp?sessionId=${sid}`, { method: "DELETE", headers: { authorization: `Bearer ${ACCESS_KEY}` } });
     assert.equal(res.status, 200);
   });
 });
 
 describe("서버가 발급하지 않은 형식의 세션 ID 복구", () => {
-  it("기본(warn)은 인증이 유효하면 같은 ID로 복구한다", async () => {
+  it("warn은 인증이 유효하면 같은 ID로 복구한다", async () => {
+    process.env.MEMENTO_SESSION_ID_POLICY = "warn";
     const res = await postFull("", { "mcp-session-id": "chosen-by-client-0001", authorization: `Bearer ${ACCESS_KEY}` });
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("mcp-session-id"), "chosen-by-client-0001");

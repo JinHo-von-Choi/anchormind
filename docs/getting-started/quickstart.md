@@ -59,14 +59,14 @@ npm install --onnxruntime-node-install-cuda=skip
 ## 3. 설정 파일 만들기
 
 ```bash
-cp .env.example.minimal .env
+cp .env.example .env
 ```
 
 `.env`를 열고 두 가지를 설정한다.
 
 **첫째, `MEMENTO_ACCESS_KEY`를 바꾼다.** 서버에 접속할 때 쓰는 마스터 키이며 `Authorization: Bearer` 토큰으로 사용된다. 값이 비어 있으면 서버는 종료 코드 78로 기동을 멈춘다. `openssl rand -hex 24`로 만든 값을 넣으면 된다.
 
-**둘째, 아래 세 줄을 파일 끝에 추가한다.** 외부 API 키 없이 자연어 검색을 쓰기 위한 로컬 임베딩 설정이다.
+**둘째, 파일 끝에 있는 아래 세 줄의 주석을 푼다.** 외부 API 키 없이 자연어 검색을 쓰기 위한 로컬 임베딩 설정이다.
 
 ```
 EMBEDDING_PROVIDER=transformers
@@ -75,6 +75,8 @@ EMBEDDING_DIMENSIONS=384
 ```
 
 데이터베이스 항목(`POSTGRES_*`, `DATABASE_URL`)은 1번의 `docker run` 값과 이미 맞춰져 있다. 1번에서 값을 바꿨다면 여기서도 같은 값으로 맞춘다.
+
+그 밖의 설정은 서버를 띄운 뒤 관리자 화면의 **설정**에서 바꾼다. 화면에서 LLM API 키 같은 비밀값도 저장하려면 `node bin/memento.js settings seal-key --write`를 한 번 실행해 봉인 키를 만들어 둔다.
 
 > 임베딩을 켜지 않아도 서버는 뜬다. 이때 자연어 질문으로 검색하는 `text` 질의는 본문 어휘 채널(형태소 전문 검색)로 찾으므로, 질문의 낱말이 본문에 있는 파편만 찾는다. 낱말은 달라도 뜻이 비슷한 파편까지 찾으려면 임베딩을 켠다.
 

@@ -27,6 +27,7 @@ registerLazyView("jobs",       () => import("./modules/jobs.js").then(m => ({ re
 registerLazyView("review",     () => import("./modules/review.js").then(m => ({ renderer: m.renderReview, route: m.reviewRoute })));
 registerLazyView("conflicts",  () => import("./modules/conflicts.js").then(m => ({ renderer: m.renderConflicts, route: m.conflictsRoute })));
 registerLazyView("searchLab",  () => import("./modules/search-lab.js").then(m => ({ renderer: m.renderSearchLab, route: m.searchLabRoute })));
+registerLazyView("settings",   () => import("./modules/settings.js").then(m => ({ renderer: m.renderSettings, route: m.settingsRoute })));
 /** 메트릭 화면. 다른 화면으로 옮기면 자동 갱신을 멈춘다. */
 registerLazyView("metrics",    () => import("./modules/metrics.js").then(m => ({
   renderer: (container) => {

@@ -78,7 +78,7 @@ Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/adm
 
 ## 화면 구성
 
-좌측 사이드바의 메뉴 15개는 네 묶음으로 나뉜다. 메뉴가 화면보다 길면 사이드바 안에서 스크롤한다.
+좌측 사이드바의 메뉴 16개는 다섯 묶음으로 나뉜다. 메뉴가 화면보다 길면 사이드바 안에서 스크롤한다.
 
 | 묶음 | 메뉴 |
 |-|-|
@@ -86,6 +86,7 @@ Tailwind CSS와 d3 스크립트는 외부 CDN이 아니라 서버가 `assets/adm
 | 접근 관리 | API 키, 그룹, 관리자 계정 |
 | 메모리 운영 | 메모리 운영, Workspace 정리, 작업과 휴지통, 검토 대기, 모순 처리, 검색 진단, 지식 그래프 |
 | 세션과 로그 | 세션, 로그, 감사 로그 |
+| 시스템 | 설정 |
 
 아래 절은 메뉴마다 역할과 읽는 법을 설명한다.
 
@@ -168,12 +169,13 @@ PERMISSIONS의 REVIEW_OFF와 REVIEW_ALL은 검토 대기열 방식 표지다(`ME
 
 상세 패널:
 - Daily Rate Limit -- 일일 호출 제한을 인라인으로 편집한다. 숫자 입력 필드에 값을 입력하면 변경 즉시 `PUT /v1/internal/model/nothing/keys/:id/daily-limit` API로 저장된다.
-- ACCESS POLICY -- 세 정책 열을 한 카드에서 편집하고 SAVE POLICY로 한 번에 저장한다. 바뀐 필드만 `PATCH /v1/internal/model/nothing/keys/:id/policy`로 전송한다. 변경은 감사 로그(`admin key_policy`)에 필드 이름과 이전, 이후 값으로 남는다.
-  - DEFAULT MODE -- API 키의 기본 mode preset. 값: `recall-only`, `write-only`, `onboarding`, 또는 `(none)`(전체 도구 노출). 마스터 전용 preset(`audit`)은 API 키에 지정할 수 없다. 변경 이후 열린 세션부터 적용되고, `X-Memento-Mode` 헤더와 `initialize`의 `params.mode`가 DB 설정보다 우선한다.
-  - RESTRICT WORKSPACES -- `allowed_workspaces` 허가 목록. 체크를 끄면 제한 없음(NULL)이다. 체크하고 한 줄에 하나씩 workspace를 입력한다. 목록 밖 workspace 주장은 `workspaceNotAllowed` 경고가 되고, `MEMENTO_WORKSPACE_GATE=true`이며 hard gate가 켜진 키에서만 저장이 거부된다. 읽기(recall, context 등과 resources/read)는 목록의 workspace와 전역 파편으로 제한되며, `MEMENTO_WORKSPACE_READ_AUTHZ=warn`(기본)에서는 목록 밖 읽기를 기록만 하고 `enforce`에서 거부한다. workspace가 없는 쓰기는 항상 통과한다. 체크하고 목록을 비우면 모든 workspace 주장이 허가 집합 밖으로 판정되며, 저장 전에 단추가 확인 상태로 바뀌어 한 번 더 누르게 한다. 항목은 최대 64개, 항목당 128자이며 앞뒤 공백과 제어 문자는 받지 않는다.
-  - DEFAULT WORKSPACE -- `default_workspace`. 호출이 workspace를 지정하지 않을 때 쓰는 값이다. 이 칸은 SAVE POLICY와 따로 옆의 SAVE로 저장하며 `PATCH /v1/internal/model/nothing/keys/:id/workspace`로 보낸다. 비우고 저장하면 해제되어 workspace 없는 호출이 전역 범위로 저장된다.
-  - SYMBOLIC HARD GATE -- `symbolic_hard_gate`. 켜면 PolicyRules 위반 또는 고신뢰 민감 정보 탐지(`sensitive.*`) 파편의 `remember`가 거부된다.
+- 접근 정책 -- 키의 정책을 한 카드에서 편집하고 정책 저장으로 한 번에 저장한다. 키에 따로 정하지 않은 항목은 서버 설정을 따른다고 적혀 있고, 그 값을 바꾸는 설정 화면으로 이어진다. 바뀐 필드만 `PATCH /v1/internal/model/nothing/keys/:id/policy`로 전송한다. 변경은 감사 로그(`admin key_policy`)에 필드 이름과 이전, 이후 값으로 남는다.
+  - 기본 모드 -- API 키의 기본 mode preset. 값: `recall-only`, `write-only`, `onboarding`, 또는 정하지 않음(전체 도구 노출). 마스터 전용 preset(`audit`)은 API 키에 지정할 수 없다. 변경 이후 열린 세션부터 적용되고, `X-Memento-Mode` 헤더와 `initialize`의 `params.mode`가 DB 설정보다 우선한다.
+  - 허용 workspace -- `allowed_workspaces` 허가 목록. 체크를 끄면 제한 없음(NULL)이다. 체크하고 한 줄에 하나씩 workspace를 입력한다. 목록 밖 workspace 주장은 `workspaceNotAllowed` 경고가 되고, `MEMENTO_WORKSPACE_GATE=true`이며 hard gate가 켜진 키에서만 저장이 거부된다. 읽기(recall, context 등과 resources/read)는 목록의 workspace와 전역 파편으로 제한되며, 목록 밖 읽기는 거부한다(`MEMENTO_WORKSPACE_READ_AUTHZ`가 `warn`이면 기록만 한다). workspace가 없는 쓰기는 항상 통과한다. 체크하고 목록을 비우면 모든 workspace 주장이 허가 집합 밖으로 판정되며, 저장 전에 단추가 확인 상태로 바뀌어 한 번 더 누르게 한다. 항목은 최대 64개, 항목당 128자이며 앞뒤 공백과 제어 문자는 받지 않는다.
+  - 기본 workspace -- `default_workspace`. 호출이 workspace를 지정하지 않을 때 쓰는 값이다. 이 칸은 정책 저장과 따로 옆의 단추로 저장하며 `PATCH /v1/internal/model/nothing/keys/:id/workspace`로 보낸다. 비우고 저장하면 해제되어 workspace 없는 호출이 전역 범위로 저장된다.
+  - 정책 위반 거부 -- `symbolic_hard_gate`. 켜면 PolicyRules 위반 또는 고신뢰 민감 정보 탐지(`sensitive.*`) 파편의 `remember`가 거부된다.
   - hard gate와 workspace 허가를 바꾸면 이 프로세스의 조회 캐시를 비우고, Redis가 켜져 있으면 다른 인스턴스에도 알린다. 변경하는 순간에 진행 중이던 조회가 이전 값을 캐시에 쓸 수 있지만, 그 항목은 TTL 30초가 지나면 만료되므로 늦어도 약 30초 안에 새 값이 적용된다.
+- 외부 전송 -- 이 키의 기억을 외부 AI 서비스로 보낼 때 쓰는 정책이다. 서버 설정을 따를지, 이 키에만 따로 정할지 고른다. `egress_policy`에 저장되며 `egress.policy` 능력이 필요하다.
 - LIFECYCLE -- 키 수명 카드. 변경은 모두 감사 이벤트로 남는다(`admin.key.lifecycle_update`, `admin.key.rotate`, `admin.key.revoke`, `admin.key.access_review`).
   - EXPIRES AT, OWNER, KIND, DESCRIPTION, RESTRICT ADDRESSES -- SAVE LIFECYCLE로 바뀐 필드만 `PATCH /v1/internal/model/nothing/keys/:id`에 보낸다. 만료 시각은 `Z` 또는 오프셋이 있는 ISO 8601(예: `2027-01-01T00:00:00Z`)이며 비우면 무기한이다. 다른 표기는 보내지 않는다. 허용 대역 목록은 `TRUST_PROXY_HOPS`가 설정된 서버에서만 저장된다. RESTRICT ADDRESSES를 켜고 한 줄에 하나씩 IPv4/IPv6 대역을 넣으면 그 대역 밖 주소의 인증과 세션 요청을 거부한다. 체크를 끄면 제한 없음, 체크하고 비우면 모든 주소 거부다.
   - ROTATE KEY -- 두 번 눌러 확정한다. 새 원시 키를 만들어 한 번만 보여 준다. ROTATION OVERLAP(시간)을 비우면 `MEMENTO_KEY_ROTATION_GRACE_HOURS`(기본 24) 동안 이전 키도 새 요청을 인증한다. 겹침이 끝나면 그보다 먼저 만든 이 키의 세션과 OAuth 토큰은 다음 사용 때 끝나고 클라이언트는 새 키로 다시 인증한다. 0을 넣으면 이전 키와 열린 세션이 바로 끝난다.
@@ -364,7 +366,7 @@ API 키를 논리적 단위로 묶어 관리한다. 같은 그룹의 키가 서�
 - TOTAL -- 전체 활성 세션 수
 
 세션 테이블:
-- Session ID -- 세션 식별자 앞 8자
+- Session ID -- 세션 참조값 앞 8자. 세션 id 자체는 관리 화면과 관리 API 어디에도 나오지 않는다
 - Type -- STREAM 또는 SSE
 - Key -- 어떤 API 키로 연결했는지 (master는 마스터 키 접속)
 - Created / Last Active -- 생성 시각과 마지막 활동 시각
@@ -513,6 +515,34 @@ Admin 메트릭 메뉴는 운영자 즉각 진단(at-a-glance health) 용도다.
 다른 메뉴로 옮기면 시뮬레이션과 애니메이션을 멈춘다.
 
 API: `GET /memory/graph?topic=xxx&limit=50` -> `{ nodes: [...], edges: [...], edges_truncated: false }` (노드에 agent_id·is_anchor 포함)
+
+---
+
+### 14. 설정
+
+서버 설정을 보고 바꾼다. 읽기는 `settings.read`, 바꾸기는 `settings.write`, 보안에 관한 값과 비밀값, 재시작은 `settings.security` 능력이 필요하다. owner는 모두, admin은 보안에 관한 값을 뺀 나머지를 바꿀 수 있다.
+
+첫 화면:
+- 묶음마다 서버가 지금 어떻게 동작하는지 문장으로 보여 준다. 문장 속 값을 누르면 그 값을 바꾸는 자리로 간다.
+- 검색 칸에 변수 이름, 하려는 일, 겪은 증상을 넣어 설정을 찾는다.
+- 확인이 필요한 것 -- 만료일도 허용 주소도 없는 키, 90일 넘게 쓰지 않은 키, 소유자가 다른 링크처럼 살펴볼 일을 건수와 함께 보여 준다. 항목마다 해당 화면으로 가거나, 이유를 적고 이대로 둘 수 있다.
+
+바꾸기:
+- 고른 값은 바로 적용되지 않고 아래쪽 띠에 모인다. 저장을 누르면 이전 값과 새 값을 나란히 보여 주고, 바꾼 이유를 함께 적을 수 있다.
+- 재시작이 필요한 설정이 있으면 저장 창에서 지금 다시 시작할지 고른다. 다시 시작하는 동안 화면이 서버를 기다렸다가 결과를 알려 준다.
+- 보안에 관한 값은 저장할 때 TOTP 코드(등록하지 않은 계정은 비밀번호, 마스터 키 로그인은 마스터 키)를 다시 묻는다. 한 번 확인하면 5분 동안 다시 묻지 않는다.
+- 접속할 수 있는 주소처럼 화면에 들어오지 못하게 될 수 있는 설정은 적용한 뒤 2분 안에 유지를 눌러야 남는다. 누르지 않으면 이전 값으로 돌아간다.
+- 새 설정으로 서버가 뜨지 않으면 이전 값으로 돌아가고, 첫 화면에 이유가 나온다.
+
+AI 모델과 외부 전송:
+- 예비 LLM을 순서대로 넣고, 저장하기 전에 연결을 시험한다. API 키를 저장하려면 봉인 키(`MEMENTO_ADMIN_SEAL_KEY`)가 있어야 한다.
+- 임베딩 모델을 바꾸면 먼저 새 모델을 확인하고 벡터를 다시 만든다. 만드는 동안에는 지금 모델로 검색하고, 다 만들면 적용을 눌러 새 모델로 바꾼다.
+
+모든 설정과 바꾼 기록:
+- 모든 설정은 변수 이름, 지금 값, 값의 출처(화면에서 저장, 환경 변수, 기본값)를 표로 보여 준다. 화면에서 바꿀 수 없는 값도 어디에서 정하는지 함께 나온다.
+- 바꾼 기록은 누가 언제 무엇을 바꿨는지 보여 주고, 항목마다 이전 값으로 되돌린다. 비밀값은 바뀌었다는 사실만 남는다.
+
+우선순위와 서버에서 되돌리는 방법은 [configuration.md](configuration.md#관리자-화면에서-바꾸기)에 있다.
 
 ---
 

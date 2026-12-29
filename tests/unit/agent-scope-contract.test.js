@@ -73,7 +73,9 @@ describe("effective agent scope", () => {
 
   it("예약 agentId 경고는 키 앞 8자만 싣고 agentId는 싣지 않는다", () => {
     warnings.length = 0;
+    process.env.MEMENTO_RESERVED_AGENT_IDS = "warn";
     assertAuthenticatedAgentScope({ agentId: "sy.stem", _keyId: "abcdef01-2345-4678-9abc-def012345678" });
+    delete process.env.MEMENTO_RESERVED_AGENT_IDS;
     const reserved = warnings.find(w => w.includes("reserved agentId requested"));
     assert.match(reserved, /key=abcdef01 mode=warn/);
     assert.doesNotMatch(reserved, /sy\.stem|2345-4678/);

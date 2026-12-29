@@ -7,11 +7,11 @@
 
 ## 현재 상태
 
-`agent_memory.fragments`와 `agent_memory.fragment_links`에는 행 수준 보안이 켜져 있고 격리 정책도 걸려 있다(migration-045, 키 목록은 migration-080). 표에 `FORCE ROW LEVEL SECURITY`는 걸지 않았다.
+`agent_memory`의 표에는 행 수준 보안이 켜져 있고 API 키와 에이전트로 행을 나누는 정책이 걸려 있다. 그런데 PostgreSQL은 표 소유자에게 이 정책을 적용하지 않는다. 서버가 표를 만든 계정으로 접속하면 키 사이의 격리를 애플리케이션의 질의 조건(`lib/memory/keyScope.js`)만으로 지킨다.
 
-PostgreSQL은 표 소유자에게 정책을 적용하지 않는다. 애플리케이션이 표 소유자 계정으로 접속하는 배포에서는 정책이 걸려 있어도 런타임 질의에 아무 영향이 없다. 즉 지금 키 간 격리를 실제로 지키는 것은 애플리케이션 질의 필터(`lib/memory/keyScope.js`) 한 겹이다.
+서버가 소유자가 아닌 계정으로 접속하게 바꾸면, 질의 조건이 빠지더라도 DB가 다른 키의 행을 돌려주지 않는다. `anchormind db separate-role`이 그 계정을 만들고 필요한 권한만 준다.
 
-DB를 두 번째 방어선으로 세우려면 아래 절차가 필요하다. 이 절차는 배포 형상을 바꾸므로 운영자가 판단해 수행한다.
+지금 정책이 적용되는지는 `anchormind health --check-rls`나 관리자 화면 설정의 "확인이 필요한 것"에서 본다.
 
 ---
 
@@ -31,6 +31,10 @@ DB를 두 번째 방어선으로 세우려면 아래 절차가 필요하다. 이
 
 키 목록(`app.current_key_ids`)에는 질의의 키 격리 절이 넣은 키가 들어간다. `lib/memory/keyScope.js`의 도우미(`keyScopeClause` 등)는 절에 넣은 키 id를 바인딩 배열의 기호 속성에 적고(`lib/tools/key-scope-ids.js`), 실행기가 그 목록을 넘긴다. 그룹 공유 읽기는 자기 키와 읽을 수 있는 멤버 키가 함께 목록에 들어가므로 정책을 통과한다. 바인딩 배열을 펼쳐 새 배열을 만들면 목록이 따라가지 않으므로 같은 배열을 실행기에 넘긴다.
 
+정책은 세션 변수를 `(SELECT ...)`로 감싸 질의마다 한 번만 읽는다(마이그레이션 103). 정책을 새로 쓰거나 고칠 때도 이렇게 쓴다. 감싸지 않으면 행마다 다시 읽어서, 기억이 많은 키의 검색이 두 배 가까이 느려진다.
+
+정책이 적용되면 PostgreSQL은 배열 겹침(`&&`)과 본문 낱말 검색(`@@`)의 GIN 색인을 정책보다 먼저 쓰지 않는다. API 키로 하는 검색은 키 색인으로 범위를 좁히므로 영향이 작고, 마스터 키로 하는 키워드 검색은 표 전체를 읽는다.
+
 정책이 키 축을 보지 않는 질의는 두 가지다.
 
 - 마스터 키 요청. 키 목록이 비어 있고, 정책은 빈 값을 키 범위 없음으로 읽는다.
@@ -42,16 +46,31 @@ DB를 두 번째 방어선으로 세우려면 아래 절차가 필요하다. 이
 
 ## 적용 절차
 
-### 1. 런타임 역할 분리
+### 1. 서버가 쓰는 계정 만들기
 
-마이그레이션 소유자와 애플리케이션 런타임 계정을 나눈다. 런타임 계정은 표 소유자가 아니어야 하고 `BYPASSRLS` 속성이 없어야 한다.
+서버의 `.env`가 있는 폴더에서 실행한다.
 
-```sql
-CREATE ROLE memento_runtime LOGIN PASSWORD '<강한 암호>' NOBYPASSRLS;
-GRANT USAGE ON SCHEMA agent_memory TO memento_runtime;
+```bash
+anchormind db separate-role --dry-run   # 실행할 SQL만 본다
+anchormind db separate-role --write     # 계정을 만들고 .env를 고친다
 ```
 
-사용하는 요청과 작업 경로에 맞춰 필요한 테이블·시퀀스·함수 권한을 부여한다. 관리 콘솔의 여러 파편 작업과 휴지통은 `admin_jobs`, `admin_job_items`, `fragment_trash`에 SELECT, INSERT, UPDATE, DELETE 권한이 필요하다. 스테이징에서 서버의 `POSTGRES_USER`를 이 계정으로 바꾸어 검증한다. 마이그레이션은 소유자 계정으로 실행한다.
+명령은 다음 일을 한다.
+
+- 로그인할 수 있고 표를 소유하지 않는 계정을 만든다(기본 이름 `memento_app`, `--role`로 바꾼다).
+- `agent_memory`의 표를 읽고 쓰는 권한, 시퀀스와 함수 권한, pgvector와 pg_trgm이 있는 스키마의 사용 권한을 준다. 앞으로 마이그레이션이 만드는 표에도 같은 권한이 붙는다.
+- 새 계정으로 접속해 정책이 적용되는지 확인한다.
+- `--write`이면 `.env`의 값을 바꾼다. `--write`가 없으면 바꿀 값을 출력한다.
+
+| 변수 | 값 |
+|-|-|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL` | 새 계정 |
+| `MEMENTO_DB_OWNER_URL` | 지금까지 쓰던 소유자 계정의 접속 주소. 마이그레이션과 임베딩 열 변경이 쓴다 |
+| `MEMENTO_DB_REQUIRE_RLS` | `true`. 정책이 적용되지 않는 계정으로는 서버가 뜨지 않는다 |
+
+지금 계정에 계정을 만들 권한이 없으면 DB 관리자가 실행할 SQL을 출력하고 끝난다. 이미 있는 계정이면 비밀번호와 권한을 다시 맞춘다.
+
+`.env`를 바꾼 뒤 서버를 다시 시작한다. 여러 서버가 같은 DB를 쓰면 서버마다 `.env`를 바꾼다.
 
 ### 2. 키 범위 전달 확인
 
@@ -77,7 +96,7 @@ anchormind health --check-rls --strict --json
 
 명령은 현재 CLI의 주 DB 접속을 검사한다. `MEMENTO_DB_REQUIRE_RLS=true`로 서버를 시작하면 주 DB와 배치 DB 모두에서 정책 적용, 표 소유자 권한, 우회 역할의 접근 가능성을 검사한다. 실패하면 요청 수신을 시작하기 전에 종료 코드 78로 끝난다. 이 검사는 권한 행렬과 업무별 동작 시험을 보완한다.
 
-마이그레이션 087 이후에는 후보 런타임 역할에 `ALTER ROLE memento_runtime IN DATABASE memento SET app.require_row_scope = 'on';`을 적용해 키·전역·서비스 스코프가 없는 트랜잭션을 거부할 수 있다. 새 연결부터 적용된다. 켜진 연결의 기동 점검은 `required_row_scope` 정책도 확인한다. 구 버전 앱이 사용하는 DB 역할에는 기존 설정을 유지한다.
+마이그레이션 087 이후에는 후보 런타임 역할에 `ALTER ROLE memento_app IN DATABASE memento SET app.require_row_scope = 'on';`을 적용해 키·전역·서비스 스코프가 없는 트랜잭션을 거부할 수 있다. 새 연결부터 적용된다. 켜진 연결의 기동 점검은 `required_row_scope` 정책도 확인한다. 구 버전 앱이 사용하는 DB 역할에는 기존 설정을 유지한다.
 
 TLS는 `NODE_EXTRA_CA_CERTS`에 승인된 사설 CA 파일을 지정하고 인증서 이름과 같은 `POSTGRES_HOST`에 `PGSSLMODE=verify-full`로 연결해 확인한다. 배치 DB에 별도 URL을 쓰면 해당 URL에도 검증 옵션을 적용한다. 승인한 CA와 올바른 호스트 이름으로만 연결되는지 검증한 뒤 런타임 설정을 전환한다.
 
@@ -108,7 +127,7 @@ SELECT count(*) FROM agent_memory.fragments WHERE key_id = '<키 B>';
 
 ## 되돌리기
 
-같은 비소유자 역할과 정책에서 검증한 앱 버전으로 되돌린다. 연결 풀을 다시 열고 기존 허용 경로와 제한 범위를 확인한다. 이 조건을 만족하는 버전이 없으면 검증을 마칠 때까지 영향받는 요청을 차단한다.
+`.env`의 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`을 소유자 계정으로 되돌리고 `MEMENTO_DB_OWNER_URL`과 `MEMENTO_DB_REQUIRE_RLS`를 지운 뒤 서버를 다시 시작한다. 데이터와 표는 바뀌지 않는다. 만든 계정은 그대로 두어도 된다.
 
 ---
 

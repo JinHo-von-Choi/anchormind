@@ -49,7 +49,7 @@ WSL 파일 시스템 내부 경로를 권장한다. `/mnt/c/...` 아래에서 �
 ## 4. 환경 파일 생성
 
 ```bash
-cp .env.example.minimal .env
+cp .env.example .env
 ```
 
 필수 값:

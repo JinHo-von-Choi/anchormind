@@ -85,7 +85,8 @@ bash setup.sh
 
 ## 환경 변수와 선택 구성
 
-- 시작용 파일은 `.env.example.minimal`, 운영형 예시는 `.env.example`이다. 전체 환경 변수는 [Configuration](configuration.md)에 있다.
+- `.env`에는 서버를 띄우는 데 필요한 값(포트, 마스터 키, DB와 Redis 접속 정보)만 적는다. `.env.example`을 복사해 쓴다.
+- 그 밖의 설정은 관리자 화면의 [설정](configuration.md#관리자-화면에서-바꾸기)에서 바꾼다. 파일로 관리하려면 [Configuration](configuration.md)의 변수를 `.env`에 적는다.
 - OpenAI 키 없이 로컬 모델로 임베딩을 쓰려면 [로컬 임베딩 가이드](embedding-local.md)를 따른다.
 - 품질 평가와 자동 reflect에 쓰는 LLM provider와 CLI 설치는 [LLM Providers](operations/llm-providers.md)에 있다.
 

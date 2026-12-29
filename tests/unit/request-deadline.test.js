@@ -23,7 +23,7 @@ import { transactionSettings }             from "../../lib/tools/db.js";
 
 const HERE   = path.dirname(fileURLToPath(import.meta.url));
 const ROOT   = path.resolve(HERE, "..", "..");
-const SERVER = readFileSync(path.join(ROOT, "server.js"), "utf8");
+const SERVER = readFileSync(path.join(ROOT, "lib", "server-main.js"), "utf8");
 const DB     = readFileSync(path.join(ROOT, "lib", "tools", "db.js"), "utf8");
 
 describe("요청 수신 상한", () => {

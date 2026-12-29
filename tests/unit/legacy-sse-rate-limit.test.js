@@ -30,7 +30,7 @@ const { default: logger }      = await import("../../lib/logger.js");
 const { DualRateLimiter }      = await import("../../lib/rate-limiter.js");
 const { RATE_LIMIT_WINDOW_MS } = await import("../../lib/config.js");
 
-const SRC = readFileSync(path.resolve(import.meta.dirname, "../../server.js"), "utf8");
+const SRC = readFileSync(path.resolve(import.meta.dirname, "../../lib/server-main.js"), "utf8");
 
 const LIMIT = 3;
 

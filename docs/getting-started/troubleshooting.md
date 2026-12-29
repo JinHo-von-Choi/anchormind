@@ -216,7 +216,7 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_fragments_idempotency_master
 원인:
 - API 키가 비활성화 또는 삭제됐다. API 키 세션은 `MEMENTO_SESSION_KEY_RECHECK_MS`(기본 30000ms) 주기로 키 상태를 다시 읽으며, 비활성 또는 삭제된 키의 세션은 닫힌다.
 - 세션이 만료됐거나 서버가 세션을 복구하지 못했다.
-- `MEMENTO_SESSION_ID_POLICY=enforce`에서 UUID 형식이 아닌 세션 ID로 복구를 시도했다.
+- UUID 형식이 아닌 세션 ID로 복구를 시도했다. `MEMENTO_SESSION_ID_POLICY`의 기본값 `enforce`가 거부한다.
 
 해결 방법:
 - 관리 콘솔에서 키 상태를 확인한다.

@@ -60,7 +60,6 @@ echo
 # Server
 info "Server"
 PORT=$(ask "Port" "57332")
-SESSION_TTL=$(ask "Session TTL (minutes)" "43200")
 LOG_DIR=$(ask "Log directory" "/var/log/mcp")
 
 MEMENTO_ACCESS_KEY=""
@@ -88,7 +87,6 @@ PG_PORT=$(ask "Port" "5432")
 PG_DB=$(ask "Database name")
 PG_USER=$(ask "User")
 PG_PASSWORD=$(ask_secret "Password")
-DB_MAX_CONNECTIONS=$(ask "Max connections" "20")
 
 DATABASE_URL="postgresql://${PG_USER}:$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$PG_PASSWORD")@${PG_HOST}:${PG_PORT}/${PG_DB}"
 
@@ -206,20 +204,18 @@ info "Writing .env..."
 cat > "$ENV_FILE" <<EOF
 # Memento MCP environment variables
 # Generated: $(date '+%Y-%m-%d %H:%M:%S')
+#
+# Only the values needed to start the server and the choices made during setup.
+# Change everything else under Settings in the admin console: http://localhost:${PORT}/v1/internal/model/nothing
+# Values saved there take precedence over this file.
 
 # --- Server ----------------------------------------------------------
 PORT=${PORT}
-SESSION_TTL_MINUTES=${SESSION_TTL}
 LOG_DIR=${LOG_DIR}
-# NODE_ENV=production
-# LOG_LEVEL=info
-# WORKER_ID=single
 EOF
 
 if [[ -n "$MEMENTO_ACCESS_KEY" ]]; then
   echo "MEMENTO_ACCESS_KEY=${MEMENTO_ACCESS_KEY}" >> "$ENV_FILE"
-else
-  echo "# MEMENTO_ACCESS_KEY=" >> "$ENV_FILE"
 fi
 
 if [[ -n "$MEMENTO_AUTH_DISABLED" ]]; then
@@ -227,14 +223,8 @@ if [[ -n "$MEMENTO_AUTH_DISABLED" ]]; then
 fi
 
 cat >> "$ENV_FILE" <<EOF
-
-# --- CORS ------------------------------------------------------------
-# ALLOWED_ORIGINS=https://example.com,https://app.example.com
-# ADMIN_ALLOWED_ORIGINS=https://admin.example.com
-
-# --- Rate Limiting ---------------------------------------------------
-# RATE_LIMIT_WINDOW_MS=60000
-# RATE_LIMIT_MAX_REQUESTS=120
+# Encrypts secrets saved in the admin console. Keep a copy: without it the saved secrets must be entered again.
+MEMENTO_ADMIN_SEAL_KEY=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')
 
 # --- PostgreSQL ------------------------------------------------------
 POSTGRES_HOST=${PG_HOST}
@@ -243,40 +233,19 @@ POSTGRES_DB=${PG_DB}
 POSTGRES_USER=${PG_USER}
 POSTGRES_PASSWORD=${PG_PASSWORD}
 DATABASE_URL=${DATABASE_URL}
-DB_MAX_CONNECTIONS=${DB_MAX_CONNECTIONS}
-DB_IDLE_TIMEOUT_MS=30000
-DB_CONN_TIMEOUT_MS=10000
-DB_QUERY_TIMEOUT=30000
 
 # --- Redis -----------------------------------------------------------
 REDIS_ENABLED=${REDIS_ENABLED}
+EOF
+
+if [[ "$REDIS_ENABLED" == "true" ]]; then
+  cat >> "$ENV_FILE" <<EOF
 REDIS_HOST=${REDIS_HOST}
 REDIS_PORT=${REDIS_PORT}
-EOF
-
-if [[ -n "$REDIS_PASSWORD" ]]; then
-  echo "REDIS_PASSWORD=${REDIS_PASSWORD}" >> "$ENV_FILE"
-else
-  echo "# REDIS_PASSWORD=" >> "$ENV_FILE"
-fi
-
-cat >> "$ENV_FILE" <<EOF
 REDIS_DB=${REDIS_DB}
-
-# --- Redis Sentinel (HA) --------------------------------------------
-# REDIS_SENTINEL_ENABLED=false
-# REDIS_MASTER_NAME=mymaster
-# REDIS_SENTINELS=host1:26379,host2:26380,host3:26381
-
-# --- Cache -----------------------------------------------------------
-CACHE_ENABLED=true
-CACHE_DB_TTL=300
-# CACHE_SESSION_TTL=3600
-
-# --- Compression -----------------------------------------------------
-# MIN_COMPRESS_SIZE=1024
-# COMPRESSION_LEVEL=6
 EOF
+  if [[ -n "$REDIS_PASSWORD" ]]; then echo "REDIS_PASSWORD=${REDIS_PASSWORD}" >> "$ENV_FILE"; fi
+fi
 
 if [[ -n "$EMBEDDING_PROVIDER" ]]; then
   cat >> "$ENV_FILE" <<EOF
@@ -292,48 +261,18 @@ EOF
     echo "EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL}" >> "$ENV_FILE"
     echo "EMBEDDING_API_KEY=${EMBEDDING_API_KEY}" >> "$ENV_FILE"
   fi
-  [[ -n "$EMBEDDING_MODEL"      ]] && echo "EMBEDDING_MODEL=${EMBEDDING_MODEL}" >> "$ENV_FILE"
-  [[ -n "$EMBEDDING_DIMENSIONS" ]] && echo "EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS}" >> "$ENV_FILE"
-  echo "# EMBEDDING_SUPPORTS_DIMS_PARAM=true" >> "$ENV_FILE"
-else
-  cat >> "$ENV_FILE" <<EOF
-
-# --- Embedding (disabled) --------------------------------------------
-# EMBEDDING_PROVIDER=openai
-# OPENAI_API_KEY=
-# EMBEDDING_MODEL=text-embedding-3-small
-# EMBEDDING_DIMENSIONS=1536
-# EMBEDDING_SUPPORTS_DIMS_PARAM=true
-# EMBEDDING_BASE_URL=
-EOF
+  if [[ -n "$EMBEDDING_MODEL"      ]]; then echo "EMBEDDING_MODEL=${EMBEDDING_MODEL}" >> "$ENV_FILE"; fi
+  if [[ -n "$EMBEDDING_DIMENSIONS" ]]; then echo "EMBEDDING_DIMENSIONS=${EMBEDDING_DIMENSIONS}" >> "$ENV_FILE"; fi
 fi
-
-cat >> "$ENV_FILE" <<EOF
-
-# --- LLM Provider Chain ----------------------------------------------
-EOF
 
 if [[ -n "$LLM_PRIMARY" ]]; then
-  echo "LLM_PRIMARY=${LLM_PRIMARY}" >> "$ENV_FILE"
-else
-  echo "# LLM_PRIMARY=" >> "$ENV_FILE"
-fi
+  cat >> "$ENV_FILE" <<EOF
 
-if [[ -n "$LLM_FALLBACKS" ]]; then
-  echo "LLM_FALLBACKS=${LLM_FALLBACKS}" >> "$ENV_FILE"
-else
-  echo "# LLM_FALLBACKS=" >> "$ENV_FILE"
-fi
-
-cat >> "$ENV_FILE" <<EOF
-
-# --- NLI (Natural Language Inference) --------------------------------
-# NLI_SERVICE_URL=
-# NLI_TIMEOUT_MS=5000
-
-# --- Consolidation ---------------------------------------------------
-# CONSOLIDATE_INTERVAL_MS=21600000
+# --- LLM -------------------------------------------------------------
+LLM_PRIMARY=${LLM_PRIMARY}
 EOF
+  if [[ -n "$LLM_FALLBACKS" ]]; then echo "LLM_FALLBACKS=${LLM_FALLBACKS}" >> "$ENV_FILE"; fi
+fi
 
 success ".env written."
 chmod 600 "$ENV_FILE"
@@ -351,30 +290,10 @@ echo
 
 # DB schema
 if ask_yn "Apply PostgreSQL schema?" "y"; then
-  echo "  1) Fresh install (memory-schema.sql)"
-  echo "  2) Upgrade existing (run all migration-*.sql files)"
-  SCHEMA_CHOICE=$(ask "Choice" "1")
-
   export DATABASE_URL
-
-  if [[ "$SCHEMA_CHOICE" == "1" ]]; then
-    info "Applying schema..."
-    psql "$DATABASE_URL" -f lib/memory/memory-schema.sql
-    success "Schema applied."
-  else
-    info "Running migrations..."
-    # migration-*.sql 파일을 번호 순으로 자동 탐지하여 실행한다.
-    # migration-034-v2.16.0-bundle.sql 포함, IF NOT EXISTS 가드로 멱등 실행 가능.
-    # 수백만 건 이상의 대규모 운영 DB에서는 migration-034-v2.16.0-bundle의 CREATE UNIQUE INDEX가
-    # 테이블 잠금을 발생시킬 수 있다. 이 경우 실행 전에 docs/INSTALL.md의
-    # "migration-034-v2.16.0 CONCURRENTLY 옵션" 섹션을 참조하여 수동 실행을 먼저 완료한다.
-    for f in lib/memory/migration-*.sql; do
-      if [[ -f "$f" ]]; then
-        psql "$DATABASE_URL" -f "$f" && success "$(basename "$f") done." || warn "$(basename "$f") failed (may already be applied)."
-      fi
-    done
-    # 마이그레이션 완료 후 서버 재시작이 필요하다 (새 컬럼/인덱스 반영).
-  fi
+  info "Running migrations..."
+  npm run migrate
+  success "Schema applied."
 
   if [[ -n "$EMBEDDING_PROVIDER" ]]; then
     _run_migration_007=false

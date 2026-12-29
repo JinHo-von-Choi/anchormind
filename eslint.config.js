@@ -67,9 +67,10 @@ export default [
   {
     /**
      * process.env를 직접 다뤄도 되는 곳: 중앙 설정 모듈, .env 적재기, CLI 진입점(.env를 읽지 않는 명령이 있어서
-     * lib/config.js를 불러오지 않는다), 스크립트, LLM CLI에 넘길 자식 환경을 고르는 cli-env.js(변수를 읽지 않고 환경을 거른다).
+     * lib/config.js를 불러오지 않는다), 스크립트, LLM CLI에 넘길 자식 환경을 고르는 cli-env.js(변수를 읽지 않고 환경을 거른다),
+     * 관리자 화면에서 저장한 설정을 환경에 얹는 모듈.
      */
-    files: ["lib/config.js", "lib/env-file.js", "config/**/*.js", "bin/**/*.js", "lib/cli/**/*.js", "lib/llm/util/cli-env.js", "scripts/**/*.{js,mjs}"],
+    files: ["lib/config.js", "lib/env-file.js", "config/**/*.js", "bin/**/*.js", "lib/cli/**/*.js", "lib/llm/util/cli-env.js", "lib/settings/{boot-env,overlay}.js", "scripts/**/*.{js,mjs}"],
     rules: { "no-restricted-properties": "off" }
   },
   {

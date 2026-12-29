@@ -30,23 +30,21 @@ Set these only for browser-based clients.
 
 Put only the origins you actually use in `ALLOWED_ORIGINS`. Common candidates include claude.ai, claude.com, chatgpt.com, chat.openai.com, copilot.microsoft.com, gemini.google.com, aistudio.google.com, www.perplexity.ai, cursor.com, codeium.com, windsurf.com, sourcegraph.com, and typingmind.com.
 
-### Settings to switch to enforce
+### Settings that reject or only log
 
-The settings below whose default is `warn` only log a warning and let the request pass. Check the logs first, make sure existing clients still work, then switch them to reject.
+The settings below whose default is `warn` only log a warning and let the request pass. In the admin console, Settings > security shows how many recent requests would have been rejected before you switch.
 
-| Variable | Default | When switched to reject |
+| Variable | Default | When it rejects |
 |----------|---------|------------------------|
 | `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`) | `enforce` | Calls whose arguments do not match the `tools/list` schema are not run; the response says how to fix them. |
-| `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`) | `warn` | A session ID in the query string gets 400; recovering an ID that was not issued by the server (UUID) gets 404. |
-| `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `warn` | API-key requests using internal agentIds (`system`, `admin`) are rejected with -32001. The master key is still allowed. |
+| `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`) | `enforce` | A session ID in the query string gets 400; recovering an ID that was not issued by the server (UUID) gets 404. |
+| `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `enforce` | API-key requests using internal agentIds (`system`, `admin`) are rejected with -32001. The master key is still allowed. |
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | Setting an anchor from a key without the `anchor` permission is rejected. |
-| `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `warn` | Reading outside the key's `allowed_workspaces`, or a non-master session requesting a master-only preset, is rejected with -32001. |
-| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `enforce` | A credential sent on a valid session is rejected with 401 when it is invalid or expired and with 403 when it belongs to a different identity. Requests without a credential are processed as before. |
+| `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `enforce` | Reading outside the key's `allowed_workspaces`, or a non-master session requesting a master-only preset, is rejected with -32001. The error message lists the workspaces the key can read. |
+| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `enforce` | A request on a valid session is rejected with 401 when its credential is missing, invalid or expired and with 403 when it belongs to a different identity. Knowing a session ID alone is not enough to use the session. |
 | `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `on` | After 5 consecutive admin authentication failures, the next attempt is delayed up to 60 seconds. Only attempts from the failing client address are delayed; an installation that trusts forwarded headers through `TRUST_PROXY_HOPS` alone cannot trust the address, so all attempts are delayed. During the delay, even a correct key gets 429 (`Retry-After`). |
 
 `MEMENTO_OAUTH_REDIRECT_CHECK` and `MEMENTO_SSE_QUERY_KEY` reject by default (`enforce`, `deny`). An error response from `/authorize` returns 400 JSON instead of redirecting to an unregistered `redirect_uri`, and the legacy SSE `?accessKey=` query key gets 401. Set `warn` or `allow` only on installs that need the old behavior.
-
-Before moving `MEMENTO_WORKSPACE_READ_AUTHZ` to `enforce`, review the per-key records collected during the `warn` period (`memento_workspace_read_authz_total` and the warning logs).
 
 #### Switching all at once: `MEMENTO_SECURITY_PROFILE=strict`
 

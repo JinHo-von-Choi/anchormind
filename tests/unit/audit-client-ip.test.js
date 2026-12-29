@@ -24,6 +24,8 @@ process.env.DOTENV_CONFIG_PATH      ??= ".env.test";
 process.env.MEMENTO_METRICS_DEFAULT ??= "off";
 process.env.REDIS_ENABLED           ??= "false";
 process.env.CACHE_ENABLED           ??= "false";
+/** 세션 id만 보내는 요청으로 시험한다. 자격 증명 확인은 session-credential.test.js가 다룬다 */
+process.env.MEMENTO_SESSION_CREDENTIAL_CHECK = "off";
 
 const KEY_ID = "7a1e0000-0000-4000-8000-000000000002";
 

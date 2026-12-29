@@ -103,7 +103,7 @@ describe("설정 모듈 밖 읽기", () => {
   const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
   it("서버 타임아웃과 질의 타임아웃은 도우미로 읽는다", () => {
-    const server = read("server.js");
+    const server = read("lib/server-main.js");
     assert.match(server, /envInt\("KEEP_ALIVE_TIMEOUT_MS"/);
     assert.match(server, /envInt\("HEADERS_TIMEOUT_MS"/);
     assert.match(read("lib/tools/db.js"), /envInt\("DB_STATEMENT_TIMEOUT_MS"/);
@@ -204,7 +204,7 @@ describe("모듈 적재 시점의 값 검사", () => {
   });
 
   it("기동 파일은 기록 뒤 엄격 모드에서 종료 코드 78로 멈춘다", () => {
-    const server = readFileSync(new URL("../../server.js", import.meta.url), "utf8");
+    const server = readFileSync(new URL("../../lib/server-main.js", import.meta.url), "utf8");
     assert.match(server, /getConfigIssues\(\)[\s\S]*CONFIG_STRICT[\s\S]*process\.exit\(78\)/);
   });
 });
@@ -274,7 +274,7 @@ describe("호출 시점에 읽는 변수의 기동 검사", () => {
     assert.deepEqual(r.issues.map(i => i[0]).sort(), Object.keys(SWITCHES).sort());
     assert.ok(r.issues.every(i => i[1] === "not_in_enum"));
     assert.equal(r.approval, "none");
-    assert.equal(r.session, "warn");
+    assert.equal(r.session, "enforce");
     assert.equal(r.backoff, "on");
     assert.equal(r.dup, false);
   });

@@ -43,6 +43,7 @@ const { handleAdminApi }               = await import("../../lib/admin/admin-rou
 const { ADMIN_BASE }                   = await import("../../lib/admin/admin-auth.js");
 const { _resetAdminAuthGuardForTest }  = await import("../../lib/admin/admin-login-guard.js");
 const { ACCESS_KEY }                   = await import("../../lib/config.js");
+const { sessionHandle }                = await import("../../lib/logging/session-handle.js");
 
 let server;
 let base;
@@ -239,10 +240,10 @@ describe("관리 감사 이벤트", () => {
     assert.doesNotMatch(JSON.stringify(event), new RegExp(ACCESS_KEY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   });
 
-  it("세션 종료의 대상은 세션 id 앞 8자다", async () => {
-    await fetch(`${base}/sessions/${SID}`, { method: "DELETE", headers: { authorization: `Bearer ${ACCESS_KEY}` } });
+  it("세션 종료의 대상은 요청 경로의 참조값이다", async () => {
+    await fetch(`${base}/sessions/${sessionHandle(SID)}`, { method: "DELETE", headers: { authorization: `Bearer ${ACCESS_KEY}` } });
     const event = await eventFor("admin.session.close");
-    assert.deepEqual(event.target, { type: "session", id: SID.slice(0, 8) });
+    assert.deepEqual(event.target, { type: "session", id: sessionHandle(SID) });
     assert.doesNotMatch(JSON.stringify(event), new RegExp(SID));
   });
 

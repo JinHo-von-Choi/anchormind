@@ -102,7 +102,7 @@ MCP 도구 상세는 [SKILL.md](../SKILL.md) 참조.
 | POST | /v1/internal/model/nothing/search | 키 범위 recall 프록시 (key_ids, keywords, text, type, topic, workspace_mode, workspace, pageSize, sideEffects). `sideEffects`는 `all`(기본), `access`, `none`이다. `none`이면 검색 기록, 학습, 접근 기록을 남기지 않고 응답의 `searchEventId`가 null이다. 그 밖의 값은 400 |
 | GET | /v1/internal/model/nothing/search-events | 검색 이벤트 목록 |
 | GET | /v1/internal/model/nothing/search-events/recent | 최근 검색 기록(최신 순). 질의 `key_ids`, `days`(1~30, 기본 7), `limit`(1~200, 기본 50), `cursor`(앞 응답의 `nextCursor`). 항목은 `id`, `key_id`, `created_at`, `result_count`, `search_path`, `latency_ms`, `query_type`이다. 잘못된 값은 400 |
-| GET | /v1/internal/model/nothing/sessions | 세션 목록 (활동 enrichment, 미반영 세션 수) |
+| GET | /v1/internal/model/nothing/sessions | 세션 목록 (활동 enrichment, 미반영 세션 수). 세션 id 대신 참조값을 싣는다 |
 | GET | /v1/internal/model/nothing/sessions/:id | 세션 상세 (검색 이벤트, 도구 피드백) |
 | POST | /v1/internal/model/nothing/sessions/:id/reflect | 수동 reflect 실행 |
 | DELETE | /v1/internal/model/nothing/sessions/:id | 세션 종료 |
@@ -129,6 +129,17 @@ MCP 도구 상세는 [SKILL.md](../SKILL.md) 참조.
 | PUT | /v1/internal/model/nothing/admin-users/:id/roles | 역할 바인딩 교체 `{ roles: [{ role, workspace? }] }` |
 | POST | /v1/internal/model/nothing/admin-users/:id/totp-reset | TOTP와 복구 코드 초기화, 세션 폐기 |
 | DELETE | /v1/internal/model/nothing/admin-users/:id/sessions | 계정의 모든 세션 폐기 |
+| GET | /v1/internal/model/nothing/settings | 서버 설정과 지금 값. `?brief=1`이면 첫 화면에 쓰는 값만 |
+| GET | /v1/internal/model/nothing/settings/state | 적용 대기, 확인 대기, 마지막 기동 결과 |
+| POST | /v1/internal/model/nothing/settings/check | 저장하지 않고 값만 검사 |
+| POST | /v1/internal/model/nothing/settings | 설정 저장(`changes`, `reason`, `base`, `restart`, `proof`). 보안에 관한 값은 다시 인증이 필요하면 403 `step_up_required` |
+| GET | /v1/internal/model/nothing/settings/revisions | 바꾼 기록. `before`로 더 오래된 기록 |
+| POST | /v1/internal/model/nothing/settings/revisions/:id/undo | 그 변경을 이전 값으로 되돌리기 |
+| POST | /v1/internal/model/nothing/settings/confirm | 확인을 기다리는 설정 유지 |
+| POST | /v1/internal/model/nothing/settings/restart | 서버 다시 시작 |
+| POST | /v1/internal/model/nothing/settings/test/llm | LLM 연결 시험 |
+| POST, DELETE | /v1/internal/model/nothing/settings/attention/:item/keep | 확인이 필요한 항목을 이대로 두기, 다시 알리기 |
+| GET, POST | /v1/internal/model/nothing/settings/embedding | 임베딩 모델 변경 작업 조회, 시작(`/preview`, `/:id/apply`, `/:id/:action`) |
 
 키 그룹 멤버 권한: 멤버마다 `permissions` 배열을 둔다. 값은 `read`, `share`, `link`, `amend`, `forget`이고 기본값은 `["read", "share", "link"]`다. 함께 속한 그룹에서 A가 `read`를, B가 `share`를 가지면 A는 B의 파편을 읽는다. recall과 context를 비롯한 읽기 도구가 모두 이 규칙을 따른다. `link`, `amend`, `forget`을 받으면 그렇게 읽을 수 있는 파편에 링크를 걸고, 고치고, id로 지울 수 있다. topic을 지정한 forget은 권한과 상관없이 자기 파편만 지운다. 멤버 목록(`GET .../members`)에는 멤버마다 `permissions`와 `updated_at`이 실린다. 모르는 권한 이름은 400 `invalid_group_permissions`, 멤버가 아닌 키에 대한 `PATCH`는 404로 답한다. 응답은 `{ keyId, groupId, permissions, previous }`다. 감사 이벤트 `admin.group.member_permissions`에도 바뀌기 전과 뒤의 권한이 남는다. 같은 그룹이 아닌 키끼리는 workspace 이름이 같아도 서로의 파편을 읽지 못한다.
 
@@ -266,7 +277,7 @@ GET이 아닌 관리 요청, 관리 로그인, 기억 쓰기(remember, amend, fo
 
 관리 API 요청은 라우트마다 요구 능력을 선언한 라우트 표(`lib/admin/admin-route-table.js`)로 판정한다. 집행은 항상 켜져 있다. 마스터 키(Bearer 또는 마스터 키 로그인 세션)는 owner이며 모든 라우트를 통과한다. 라우트 표에 없는 경로는 owner 전용 능력(`system.update`)을 요구한다. 거부는 403 `{ "error": "Forbidden", "cap", "deniedAt", "reason" }`이고, GET이 아닌 요청의 거부는 감사 기록에 `denied`로 남는다.
 
-능력은 `mem.read`, `mem.write`, `mem.anchor`, `mem.delete.soft`, `mem.delete.hard`, `mem.bulk`, `mem.merge`, `review.decide`, `export.data`, `import.data`, `key.manage`, `key.policy`, `egress.policy`, `ws.create`, `ws.quota`, `retention.manage`, `legal_hold.manage`, `erasure.request`, `erasure.execute`, `job.dry_run`, `job.apply`, `audit.read`, `audit.export`, `webhook.manage`, `usage.read`, `quality.read`, `logs.read`, `oauth_client.manage`, `admin_user.manage`, `system.update`이다. `logs.read`는 서버 로그 파일(요청 경로, 클라이언트 주소, 원본 오류 문구를 담는다) 조회 능력이며 owner와 admin만 가진다. 역할은 능력 묶음(프리셋)이며 Core 프리셋은 6종이다. 방식 O는 바인딩 범위 전체, W는 바인딩 workspace 한정, M은 메타만(내용은 해시와 길이), S는 키 범위 한정이다.
+능력은 `mem.read`, `mem.write`, `mem.anchor`, `mem.delete.soft`, `mem.delete.hard`, `mem.bulk`, `mem.merge`, `review.decide`, `export.data`, `import.data`, `key.manage`, `key.policy`, `egress.policy`, `ws.create`, `ws.quota`, `retention.manage`, `legal_hold.manage`, `erasure.request`, `erasure.execute`, `job.dry_run`, `job.apply`, `audit.read`, `audit.export`, `webhook.manage`, `usage.read`, `quality.read`, `logs.read`, `oauth_client.manage`, `admin_user.manage`, `system.update`, `settings.read`, `settings.write`, `settings.security`이다. `logs.read`는 서버 로그 파일(요청 경로, 클라이언트 주소, 원본 오류 문구를 담는다) 조회 능력이며 owner와 admin만 가진다. 역할은 능력 묶음(프리셋)이며 Core 프리셋은 6종이다. 방식 O는 바인딩 범위 전체, W는 바인딩 workspace 한정, M은 메타만(내용은 해시와 길이), S는 키 범위 한정이다.
 
 | 프리셋 | 능력 |
 |-|-|
@@ -286,7 +297,7 @@ GET이 아닌 관리 요청, 관리 로그인, 기억 쓰기(remember, amend, fo
 
 허용 판정의 방식은 대상을 덮는 바인딩(대상 workspace에 바인딩된 것과 전역 바인딩, 전역 대상이면 전역 바인딩만)에서 가장 넓은 것을 고른다. 질의 범위(`scope`)는 그 방식을 준 바인딩에 전역 바인딩이 있고 범위가 전체일 때만 전체이고, 그 밖에는 대상 workspace 하나다. 예를 들어 workspace A의 viewer이면서 전역 auditor인 주체는 `workspace=A` 목록을 A로만 걸러 그대로 받고, 다른 workspace와 전역 대상은 가린 값으로 받는다.
 
-라우트의 요구 능력: `/stats`, `/metrics-summary`, `/sessions`, `/sessions/:id`는 `usage.read`, `/activity`, `/memory/overview`, `/memory/fragments`(목록, 상세, 이력), `/memory/graph`, `POST /search`는 `mem.read`, `/memory/search-events`, `/memory/anomalies`, `/search-events`는 `quality.read`, `/logs/*`는 `logs.read`, 파편 생성과 수정은 `mem.write`, 파편 삭제는 `mem.delete.hard`, 키와 그룹 목록, 생성, 상태 변경, 삭제, 키별 통계와 키 수명(수명 열 변경, 회전, 폐기, 접근 검토)은 `key.manage`, 일일 한도, 권한(앵커 권한 `anchor` 포함), 파편 할당량, workspace, 정책 변경은 `key.policy`(정책 변경이 `egress_policy`를 바꾸면 `egress.policy`도), `/review`와 그 승인, 거절은 `review.decide`(전역 대상), `/consolidation/cycles`는 `mem.read`, 그 되돌리기는 `mem.bulk`(전역 대상), `/review/batch`는 `review.decide`(전역 대상), `/memory/jobs` 조회와 `/memory/cross-links`, `/memory/orphaned-keys`, `/keys/:id/workspaces`, `/keys/:id/workspace-moves`, `/keys/:id/memory-usage`는 `mem.read`(전역 대상), 작업의 미리보기는 `job.dry_run`, 실행과 되돌리기는 `job.apply`와 작업 종류별 능력(전역 대상), 세션 정리, 일괄 reflect, 수동 reflect, 세션 종료는 `job.apply`, `/audit`, `POST /audit/verify`는 `audit.read`, `/audit/export`는 `audit.export`, `/export`는 `export.data`, `/import`는 `import.data`다. 범위 종류가 workspace인 라우트(`/memory/overview`, `/memory/fragments` 목록과 상세, `/memory/graph`)는 질의 매개변수 `workspace`를 대상으로 쓰고, 나머지(파편 이력, `/export` 포함)는 전역 대상이다. 관리 모듈 밖의 기억 경로(MemoryManager, 검색 집계, 내보내기, 가져오기, 세션 반영)를 부르는 처리기는 질의 범위가 전체가 아니면 403 `full_scope_required`다. 세션 id 경로(`/sessions/:id`, `/sessions/:id/reflect`)는 세션 id 형식(UUID)만 받으며, 그 밖의 값은 라우트 표에 없는 경로(owner 전용)로 판정한다.
+라우트의 요구 능력: `/stats`, `/metrics-summary`, `/sessions`, `/sessions/:id`는 `usage.read`, `/activity`, `/memory/overview`, `/memory/fragments`(목록, 상세, 이력), `/memory/graph`, `POST /search`는 `mem.read`, `/memory/search-events`, `/memory/anomalies`, `/search-events`는 `quality.read`, `/logs/*`는 `logs.read`, 파편 생성과 수정은 `mem.write`, 파편 삭제는 `mem.delete.hard`, 키와 그룹 목록, 생성, 상태 변경, 삭제, 키별 통계와 키 수명(수명 열 변경, 회전, 폐기, 접근 검토)은 `key.manage`, 일일 한도, 권한(앵커 권한 `anchor` 포함), 파편 할당량, workspace, 정책 변경은 `key.policy`(정책 변경이 `egress_policy`를 바꾸면 `egress.policy`도), `/review`와 그 승인, 거절은 `review.decide`(전역 대상), `/consolidation/cycles`는 `mem.read`, 그 되돌리기는 `mem.bulk`(전역 대상), `/review/batch`는 `review.decide`(전역 대상), `/memory/jobs` 조회와 `/memory/cross-links`, `/memory/orphaned-keys`, `/keys/:id/workspaces`, `/keys/:id/workspace-moves`, `/keys/:id/memory-usage`는 `mem.read`(전역 대상), 작업의 미리보기는 `job.dry_run`, 실행과 되돌리기는 `job.apply`와 작업 종류별 능력(전역 대상), 세션 정리, 일괄 reflect, 수동 reflect, 세션 종료는 `job.apply`, `/audit`, `POST /audit/verify`는 `audit.read`, `/audit/export`는 `audit.export`, `/export`는 `export.data`, `/import`는 `import.data`, `/settings` 조회는 `settings.read`, 변경은 `settings.write`, 보안에 관한 설정과 비밀값, 재시작, 연결 시험, 임베딩 모델 변경은 `settings.security`다. 범위 종류가 workspace인 라우트(`/memory/overview`, `/memory/fragments` 목록과 상세, `/memory/graph`)는 질의 매개변수 `workspace`를 대상으로 쓰고, 나머지(파편 이력, `/export` 포함)는 전역 대상이다. 관리 모듈 밖의 기억 경로(MemoryManager, 검색 집계, 내보내기, 가져오기, 세션 반영)를 부르는 처리기는 질의 범위가 전체가 아니면 403 `full_scope_required`다. 세션 경로(`/sessions/:id`, `/sessions/:id/reflect`)는 `/sessions` 목록이 돌려준 세션 참조값(16자리 16진수)만 받으며, 그 밖의 값은 라우트 표에 없는 경로(owner 전용)로 판정한다.
 
 관리 처리기가 기억 표(fragments, fragment_links, search_events, tool_feedback 등)를 읽는 질의에는 판정 범위 술어가 붙는다(`lib/admin/ScopeFilter.js`). 범위 전체는 `TRUE`, workspace 목록은 `workspace = ANY($n)`, `fragment_links`는 양 끝 파편이 모두 목록 안인 링크만, workspace 열이 없는 그 밖의 표는 범위 전체일 때만 `TRUE`이고, 판정을 거치지 않은 요청은 `FALSE`(빈 결과)다. 메타만 판정(auditor의 `mem.read`, `export.data`)의 응답은 허용 목록에 있는 값만 남긴다. 숫자, 참거짓, null과 식별자 필드(`id`, `fragment_id`, `from_id`, `to_id`, `key_id`), 열거 필드(`type`, `kind`, `relation_type`, `direction`, `ttl_tier`, `assertion_status`, `resolution_status`, `query_type`), 시각 필드(`created_at` 등)의 형식에 맞는 값, 집계 필드의 숫자 문자열만 그대로이고 그 밖의 문자열은 `{ "redacted": true, "sha256", "length" }`, 식별자 형식이 아닌 객체 키는 `redacted_<해시 12자>`가 된다.
 
@@ -352,14 +363,14 @@ X-RateLimit-Resource: fragments
 - `TOOL_PERMISSIONS` 맵에 등록된 도구만 호출할 수 있다. 맵에 없는 도구명은 master key를 포함한 모든 호출에서 거부된다. 새 도구는 `TOOL_PERMISSIONS`에 반드시 등록해야 한다.
 - 권한 레벨은 세 가지다: `read`(recall/context 등), `write`(remember/forget/amend 등), `admin`(memory_consolidate/apply_update 등). `admin` 권한만으로 master 전용 도구를 우회할 수는 없다.
 - 권한이 없는 도구를 호출하면 JSON-RPC 오류 `-32001`이 반환되며 `message`에 사유(`Permission denied: '<도구>' requires '<레벨>' permission`)가 담긴다. master 전용 도구(memory_stats, memory_consolidate, check_update, apply_update)를 일반 키로 호출하면 `-32001`과 `Permission denied: '<도구>' requires master authentication`이 반환되며, 이 도구들은 일반 키의 tools/list에도 나타나지 않는다.
-- API 키에 `allowed_workspaces`가 있으면 읽기 도구(recall, context, graph_explore, fragment_history, slot_list, reconstruct_history, search_traces)와 resources/read는 목록의 workspace와 전역(workspace 없음) 파편만 읽는다. 판정 대상은 요청의 effective workspace(명시 `workspace`, 없으면 키 기본 workspace, 둘 다 없으면 전역)이다. `MEMENTO_WORKSPACE_READ_AUTHZ=enforce`에서 목록 밖 요청은 처리되지 않고 `-32001`과 `Permission denied: the requested workspace is outside the key's allowed_workspaces`(키 기본 workspace가 목록 밖이면 `the key's default workspace is outside ...`, 목록 조회 실패면 `... could not be determined`)로 끝난다. 기본 `warn`은 요청을 처리하고 `memento_workspace_read_authz_total{outcome="would_deny"}`와 경고 로그만 남긴다.
+- API 키에 `allowed_workspaces`가 있으면 읽기 도구(recall, context, graph_explore, fragment_history, slot_list, reconstruct_history, search_traces)와 resources/read는 목록의 workspace와 전역(workspace 없음) 파편만 읽는다. 판정 대상은 요청의 effective workspace(명시 `workspace`, 없으면 키 기본 workspace, 둘 다 없으면 전역)이다. `MEMENTO_WORKSPACE_READ_AUTHZ`의 기본값 `enforce`에서 목록 밖 요청은 처리되지 않고 `-32001`과 `Permission denied: the requested workspace is outside the key's allowed_workspaces`(키 기본 workspace가 목록 밖이면 `the key's default workspace is outside ...`, 목록 조회 실패면 `... could not be determined`)로 끝난다. 뒤에 그 키가 읽을 수 있는 workspace와 고친 호출의 예가 붙는다. `warn`은 요청을 처리하고 `memento_workspace_read_authz_total{outcome="would_deny"}`와 경고 로그만 남긴다.
 - 읽을 수 없는 다른 키의 파편을 amend나 link로 가리키면 `"Fragment not found or no permission"` 오류가 돌아온다. forget은 없는 파편과 같이 `deleted: 0`을 돌려준다. SQL에서 `key_id` 조건으로 걸러지므로 존재 여부도 드러나지 않는다.
 
 보호된 리소스에 인증 없이 접근하면 `401 Unauthorized`와 함께 `WWW-Authenticate: Bearer resource_metadata="</.well-known/oauth-protected-resource URL>"` 헤더가 반환된다.
 
 ### Mode Preset
 
-`X-Memento-Mode` 헤더 또는 `initialize` 요청의 `params.mode`로 세션 동작 모드를 지정할 수 있다. `PATCH /v1/internal/model/nothing/keys/:id/policy`(admin console의 키 상세 ACCESS POLICY 카드)로 `api_keys.default_mode`를 설정하면 키 단위 기본값을 고정할 수 있다. 마스터 전용 preset(`audit`)은 API 키에 지정할 수 없다. master가 아닌 세션이 master 전용 preset을 헤더, `params.mode`, 키 `default_mode`로 요청하면 `MEMENTO_WORKSPACE_READ_AUTHZ=enforce`에서 세션을 만들지 않고 HTTP 403과 `-32001`(`Permission denied: mode preset 'audit' requires master authentication`)로 거부한다. 기본 `warn`은 preset을 무시해 전체 도구를 노출하고 would_deny로 기록한다.
+`X-Memento-Mode` 헤더 또는 `initialize` 요청의 `params.mode`로 세션 동작 모드를 지정할 수 있다. `PATCH /v1/internal/model/nothing/keys/:id/policy`(관리 콘솔의 키 상세 접근 정책 카드)로 `api_keys.default_mode`를 설정하면 키 단위 기본값을 고정할 수 있다. 마스터 전용 preset(`audit`)은 API 키에 지정할 수 없다. master가 아닌 세션이 master 전용 preset을 헤더, `params.mode`, 키 `default_mode`로 요청하면 `MEMENTO_WORKSPACE_READ_AUTHZ`의 기본값 `enforce`에서 세션을 만들지 않고 HTTP 403과 `-32001`(`Permission denied: mode preset 'audit' requires master authentication`)로 거부한다. `warn`은 preset을 무시해 전체 도구를 노출하고 would_deny로 기록한다.
 
 | Preset | 설명 | tools/list에서 제외되는 도구 |
 |--------|------|----------|
@@ -402,7 +413,9 @@ workspace를 보내지 않은 호출은 세션 workspace를 쓰고, 그것도 �
 
 `X-Memento-Device` 헤더로 장비 이름을 보내면 저장하는 파편에 기록되고, recall이 다른 장비에서 저장한 fact에 `device_warning`을 붙인다. CLI와 훅은 호스트 이름을 보낸다.
 
-세션 ID는 `MCP-Session-Id` 헤더로 보낸다. `MEMENTO_SESSION_ID_POLICY`(`warn`, `enforce`, 기본 `warn`)는 쿼리스트링으로 받은 세션 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 다룬다. `warn`은 경고 로그를 남기고 정상 처리하며, `enforce`는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. 헤더로 보낸 UUID 세션과 `/message?sessionId=`는 영향이 없다.
+세션 ID는 `MCP-Session-Id` 헤더로 보낸다. `MEMENTO_SESSION_ID_POLICY`(`warn`, `enforce`, 기본 `enforce`)는 쿼리스트링으로 받은 세션 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 다룬다. `warn`은 경고 로그를 남기고 정상 처리하며, `enforce`는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. 헤더로 보낸 UUID 세션과 `/message?sessionId=`는 영향이 없다.
+
+세션 요청(`POST /mcp`, `GET /mcp`, `POST /message`)마다 `Authorization: Bearer <키>`를 함께 보낸다. 자격 증명이 없거나 무효이면 401과 `WWW-Authenticate`, 세션과 다른 키의 것이면 403을 받는다(`MEMENTO_SESSION_CREDENTIAL_CHECK`, 기본 `enforce`).
 
 API 키로 연 세션은 사용할 때 키 상태를 `MEMENTO_SESSION_KEY_RECHECK_MS`(기본 30000ms, `0`이면 끔) 주기로 다시 읽는다. 비활성 또는 삭제된 키의 세션은 닫히고 404 `Session not found`(JSON-RPC `-32000`)를 받으며, 권한, 기본 workspace, 그룹 멤버십과 멤버 권한의 변경은 열린 세션에 반영된다. 재확인을 끄면(`0`) 그룹 멤버십과 멤버 권한은 세션을 만들 때의 값을 쓰고, amend와 forget 위임이 적용되지 않아 다른 멤버 파편에는 링크만 걸 수 있다. 관리 API로 키를 비활성화하거나 삭제하면 이 프로세스의 그 키 세션이 즉시 닫힌다. API 키 저장소 조회 실패로 인증을 판정하지 못한 `initialize`와 세션 자동 복구는 기본 401로 응답하고, `MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS=503`이면 `Retry-After: 10`과 함께 503으로 응답한다. 같은 IP에서 `initialize`를 반복하면 IP 한도를 넘는 요청은 429와 `Retry-After`를 받는다.
 
@@ -517,7 +530,7 @@ Content-Type: application/json
 
 도구 처리 중 내부 예외(DB 드라이버, 런타임 오류)는 응답에 `Internal error`로 나가고 원문은 서버 로그와 감사 기록에만 남는다. `MEMENTO_PROVENANCE=on`(기본)이면 허용 값 밖의 `origin`은 `MEMENTO_TOOL_ARGS_VALIDATION`과 관계없이 거부한다(일괄 저장은 그 항목만 거부).
 
-내부 작업 전용 agentId(`system`, `admin`)는 `MEMENTO_RESERVED_AGENT_IDS`(`warn`, `enforce`, 기본 `warn`)로 다룬다. `warn`은 API 키 요청에서 쓰면 경고 로그(키 앞 8자 포함)만 남기고, `enforce`는 FORBIDDEN(`-32001`)으로 거부한다. master 키는 두 방식 모두 허용한다.
+내부 작업 전용 agentId(`system`, `admin`)는 `MEMENTO_RESERVED_AGENT_IDS`(`warn`, `enforce`, 기본 `enforce`)로 다룬다. `warn`은 API 키 요청에서 쓰면 경고 로그(키 앞 8자 포함)만 남기고, `enforce`는 FORBIDDEN(`-32001`)으로 거부한다. master 키는 두 방식 모두 허용한다.
 
 도구 호출 감사 기록에는 행위자(`key=`, `sid=` 앞 8자, `ip=`)가 붙는다. 관리 API의 변경 요청(GET 제외)과 관리 인증의 성공과 실패는 `admin <METHOD> <path>`, `admin_auth` 기록으로 남는다.
 
@@ -642,7 +655,7 @@ API 키의 정책 열을 변경한다. 마스터 키 인증 필요. 전달한 �
 | 필드 | 값 | 설명 |
 |-|-|-|
 | `default_mode` | `recall-only`, `write-only`, `onboarding` 또는 `null` | 키 단위 기본 mode preset. `null`은 해제(전체 도구 노출). 등록되지 않은 이름과 마스터 전용 preset(`audit`)은 400 |
-| `allowed_workspaces` | 문자열 배열 또는 `null` | `null`은 제한 없음. 빈 배열은 모든 workspace 주장을 허가 집합 밖으로 판정해 `workspaceNotAllowed` 경고를 남기고, `MEMENTO_WORKSPACE_GATE=true`이며 hard gate가 켜진 키에서만 저장을 거부한다. workspace가 없는 쓰기는 항상 통과한다. 읽기는 목록의 workspace와 전역 파편으로 제한된다(`MEMENTO_WORKSPACE_READ_AUTHZ`, 기본 `warn`은 기록만). 항목은 최대 64개(중복 제거 후), 항목당 128자 이하이며 빈 문자열, 앞뒤 공백, 제어 문자는 400 |
+| `allowed_workspaces` | 문자열 배열 또는 `null` | `null`은 제한 없음. 빈 배열은 모든 workspace 주장을 허가 집합 밖으로 판정해 `workspaceNotAllowed` 경고를 남기고, `MEMENTO_WORKSPACE_GATE=true`이며 hard gate가 켜진 키에서만 저장을 거부한다. workspace가 없는 쓰기는 항상 통과한다. 읽기는 목록의 workspace와 전역 파편으로 제한된다(`MEMENTO_WORKSPACE_READ_AUTHZ`). 항목은 최대 64개(중복 제거 후), 항목당 128자 이하이며 빈 문자열, 앞뒤 공백, 제어 문자는 400 |
 | `symbolic_hard_gate` | boolean | `true`면 PolicyRules 위반 파편의 `remember`를 거부한다 |
 | `egress_policy` | 객체 또는 `null` | LLM 외부 전송 정책 `{ "local_only": boolean, "approved_providers": [제공자 이름] 또는 null, "workspaces": { "<workspace>": { "local_only", "approved_providers" } } }`. 필드는 모두 생략할 수 있고 `null`은 정책 없음이다. 제공자 이름은 등록된 이름만(최대 32개), workspace 재정의는 최대 64개다. 알 수 없는 필드와 형식 오류는 400이며 오류 문구에 위치(예: `egress_policy.workspaces.a.local_only`)를 싣는다. 판정은 [configuration.md](configuration.md) 「외부 전송 정책」 |
 

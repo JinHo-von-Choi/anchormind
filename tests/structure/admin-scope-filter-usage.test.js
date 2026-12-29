@@ -38,10 +38,11 @@ import { scopeViolations } from "./_admin-checks.js";
  * workspace-overview.js는 키별 workspace 집계다. 부르는 라우트(admin-jobs.js)가 모두 전체 범위 가드를 거치고 나머지
  * 호출자는 CLI다. fragment-target.js는 수정과 삭제 대상 파편 한 행의 조회와 MemoryManager 지연 로딩이며, 부르는 처리기의
  * 가드를 _admin-checks의 LOCAL_DATA_IMPORTS로 검사한다. fragment-filters.js는 조건 조각만 만들고 질의하지 않는다. 범위
- * 술어는 조각을 쓰는 fragment-list.js와 작업 엔진의 질의가 붙인다.
+ * 술어는 조각을 쓰는 fragment-list.js와 작업 엔진의 질의가 붙인다. admin-settings.js는 서버 설정 라우트다. 파편 본문을
+ * 읽지 않고 건수만 세며, handleSettings가 라우트마다 처리기를 부르기 전에 전체 범위 가드를 통과시킨다.
  */
 const EXEMPT = new Set(["ApiKeyStore.js", "ScopeFilter.js", "ReviewStore.js", "group-access.js", "stats-aggregates.js", "WorkspaceAliasStore.js",
-  "RetentionPolicyStore.js", "workspace-overview.js", "fragment-target.js", "fragment-filters.js"]);
+  "RetentionPolicyStore.js", "workspace-overview.js", "fragment-target.js", "fragment-filters.js", "admin-settings.js"]);
 
 const ADMIN_DIR  = path.join(ROOT, "lib", "admin");
 const adminFiles = readdirSync(ADMIN_DIR).filter((f) => f.endsWith(".js") && !EXEMPT.has(f));

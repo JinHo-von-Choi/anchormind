@@ -1,7 +1,7 @@
 /**
  * 스위치 대장 구조 검사
  *
- * 레지스트리(config/switches.js)의 모든 스위치가 .env.example, docs/configuration.md,
+ * 레지스트리(config/switches.js)의 모든 스위치가 docs/configuration.md와
  * docs/configuration.en.md에 있고 문서 기본값과 맞는지, 환경 변수 도우미(envBool, envEnum)로 읽는
  * 불리언과 열거가 레지스트리나 명시 제외 목록에 있는지 본다. 값 목록 전체를 고정하지 않는다.
  * 새 스위치를 추가하면서 대장이나 문서를 빠뜨리면 실패한다.
@@ -34,12 +34,11 @@ const NOT_A_SWITCH = new Map([
 
 const WORD = (name) => new RegExp(`(?<![A-Z0-9_])${name}(?![A-Z0-9_])`);
 
-const ENV_EXAMPLE = read(".env.example");
-const DOC_KO      = read("docs/configuration.md");
-const DOC_EN      = read("docs/configuration.en.md");
+const DOC_KO = read("docs/configuration.md");
+const DOC_EN = read("docs/configuration.en.md");
 
 describe("대장의 스위치와 문서", () => {
-  for (const [label, text] of [[".env.example", ENV_EXAMPLE], ["docs/configuration.md", DOC_KO], ["docs/configuration.en.md", DOC_EN]]) {
+  for (const [label, text] of [["docs/configuration.md", DOC_KO], ["docs/configuration.en.md", DOC_EN]]) {
     it(`모든 스위치가 ${label}에 있다`, () => {
       const missing = SWITCHES.filter((s) => !WORD(s.name).test(text)).map((s) => s.name);
       assert.deepEqual(missing, [], `${label}에 없는 스위치: ${missing.join(", ")}`);
@@ -73,7 +72,7 @@ describe("대장의 스위치와 문서", () => {
 });
 
 describe("환경 파일 예시의 스위치 값", () => {
-  for (const file of [".env.example", ".env.example.minimal"]) {
+  for (const file of [".env.example"]) {
     it(`${file}에 주석 처리 없이 적힌 스위치 값은 모두 대장에서 유효하다`, () => {
       const names    = new Set(SWITCHES.map((s) => s.name));
       const assigned = Object.entries(uncommentedAssignments(read(file))).filter(([name]) => names.has(name));
@@ -89,7 +88,7 @@ describe("환경 파일 예시의 스위치 값", () => {
   it(".env.example에 적힌 스위치 값을 확인할 대상이 있다", () => {
     const names = new Set(SWITCHES.map((s) => s.name));
     const found = Object.keys(uncommentedAssignments(read(".env.example"))).filter((n) => names.has(n));
-    assert.ok(found.includes("MEMENTO_VECTOR_FORCE_INDEX") && found.includes("REDIS_ENABLED"), found.join(","));
+    assert.ok(found.includes("REDIS_ENABLED"), found.join(","));
   });
 });
 
@@ -130,8 +129,8 @@ describe("도우미로 읽는 스위치", () => {
 
 describe("대장의 연결 지점", () => {
   it("기동 경로가 요약 줄을 기록한다", () => {
-    const server = read("server.js");
-    assert.match(server, /import \{ currentSwitchLine \}\s+from "\.\/config\/switches\.js"/);
+    const server = read("lib/server-main.js");
+    assert.match(server, /import \{ currentSwitchLine \}\s+from "\.\.\/config\/switches\.js"/);
     assert.match(server, /logInfo\(currentSwitchLine\(\)\)/);
   });
 

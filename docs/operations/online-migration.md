@@ -584,7 +584,6 @@ migration-053은 `fragments.content_tokens tsvector` 열만 더한다(nullable, 
 warn에서 enforce로
 
 9. `MEMENTO_ANCHOR_PERMISSION`: warn으로 14일 동안 `memento_anchor_decision_total{outcome="downgraded",reason="permission"}`을 본다. 7일 연속 0이거나 소유자가 대상 키 목록을 확인하면 `enforce`로 바꾼다.
-10. `MEMENTO_WORKSPACE_READ_AUTHZ`: `allowed_workspaces`가 있는 키, 기본 workspace가 목록 밖인 키, 빈 목록 키, 목록 밖에 쓴 파편, `default_mode`가 master 전용 preset인 키를 읽기 전용 질의로 확인하고, 7일 동안 `memento_workspace_read_authz_total`과 `would_deny` 로그에 예상 밖 거부가 없고 `lookup_failed`가 0이면 `enforce`로 바꾼다.
 
 새 스위치
 

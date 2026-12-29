@@ -24,8 +24,7 @@
     "CHANGELOG.md",
     "LICENSE",
     "NOTICE",
-    ".env.example",
-    ".env.example.minimal"
+    ".env.example"
   ],
   "type": "module",
   "bin": {

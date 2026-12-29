@@ -137,6 +137,7 @@ function collectServerRoutes() {
     for (const m of flat.matchAll(/(url\.pathname|subPath)\.match\(\s*new RegExp\(\s*`([^`]+)`/g)) found.add(memoryPrefix(m[1]) + canonicalize(m[2]));
     for (const m of flat.matchAll(/(url\.pathname|subPath)\.match\(\s*\/((?:\[[^\]]*\]|[^/\\]|\\.)+)\//g)) found.add(memoryPrefix(m[1]) + canonicalize(m[2]));
     for (const m of flat.matchAll(/exact\(\s*`([^`]+)`\s*\)/g)) found.add(canonicalize(m[1]));
+    for (const m of flat.matchAll(/match:\s*(?:exact|regex)\("([^"]+)"\)/g)) found.add(canonicalize(`${BASE}${m[1]}`));
     for (const m of flat.matchAll(/regex\(\s*new RegExp\(\s*`([^`]+)`\s*\)\s*\)/g)) found.add(canonicalize(m[1]));
     for (const m of flat.matchAll(/url\.pathname\.endsWith\("([^"]+)"\)/g)) found.add(`${BASE}${m[1]}`);
     for (const m of flat.matchAll(/subPath\s*===\s*"([^"]+)"/g)) found.add(`${BASE}/memory${m[1]}`);

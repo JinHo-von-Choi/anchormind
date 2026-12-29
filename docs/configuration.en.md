@@ -1,5 +1,48 @@
 # Configuration
 
+## Changing settings in the admin console
+
+Change server settings under **Settings** (설정) in the admin console (`/v1/internal/model/nothing`). You do not need to log in to the server and edit `.env`. The console is in Korean.
+
+The first page describes in sentences how the server behaves now. Select a value in a sentence to open the page that changes it. The search box also takes everyday words or a term such as "cors", so you do not need the variable name.
+
+| Page | Use it to |
+|-|-|
+| Settings home | Read the current state and see what needs attention |
+| Topic pages (access, storing, search, AI models and external calls, cleanup, limits, server and logs) | Change a setting while seeing an example of what each choice does |
+| All settings (모든 설정) | Find a setting by variable name or by where its value comes from, or list only values that differ from the default |
+| Change history (바꾼 기록) | See who changed what and when, and go back to earlier values |
+
+Changes apply together when you save. The save dialog shows old and new values side by side and restarts the server when a change needs it. Security settings ask for your admin password and TOTP or the master key again.
+
+### Which value is used
+
+When a setting is defined in more than one place, the first one wins.
+
+1. The value saved in the admin console
+2. Environment variables and `.env`
+3. The default
+
+CLI commands and maintenance scripts read settings in the same order. With several servers, a change made on one reaches the others within 10 seconds.
+
+### Values that stay on the server
+
+Values needed before the server can start, such as the database and Redis connection, `MEMENTO_ACCESS_KEY`, `MEMENTO_ADMIN_SEAL_KEY`, `PORT` and `LOG_DIR`, stay in `.env` or the service definition. The console only shows whether they are set.
+
+Saving secrets such as LLM and embedding API keys in the console requires a seal key. `anchormind settings seal-key --write` creates one and writes it to `.env`. Saved secrets are encrypted and never shown again.
+
+### When a change goes wrong
+
+- If the server fails to start with the new settings, or is not ready within 60 seconds, it goes back to the previous values and restarts.
+- Settings that can lock you out of the console, such as allowed origins, revert after 2 minutes unless you confirm them in the console.
+- If you still cannot open the console, run `anchormind settings list` on the server to see saved values and `anchormind settings reset <NAME>` to remove one. Starting with `MEMENTO_SETTINGS_SOURCE=env` ignores every saved value.
+- If the database cannot be reached at startup, the server waits for it instead of starting without the saved settings.
+
+| Variable | Default | Description |
+|-|-|-|
+| MEMENTO_SETTINGS_SOURCE | (none) | `env` ignores the settings saved in the admin console |
+| MEMENTO_DB_OWNER_URL | (none) | Connection URL of the table owner. Used for migrations and embedding column changes when the server connects as a role that does not own the tables ([row-level-security.md](operations/row-level-security.md)) |
+
 ---
 
 ## Environment Variables
@@ -10,9 +53,9 @@ Values accepted by numeric, enumerated and boolean environment variables. Handli
 
 | Allowed range | Variables |
 |-|-|
-| Integer, 0 or more | CACHE_DB_TTL, CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_MIN_CONNECTIONS, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_AUTH_OPEN_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, SSE_RETRY_MS, TRUST_PROXY_HOPS |
+| Integer, 0 or more | CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_MIN_CONNECTIONS, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_AUTH_OPEN_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, TRUST_PROXY_HOPS |
 | Number, 0 or more | MCP_IDLE_REFLECT_HOURS, UPDATE_CHECK_INTERVAL_HOURS |
-| Integer, 1 or more | DEFAULT_DAILY_LIMIT, DEFAULT_FRAGMENT_LIMIT, FRAGMENT_DEFAULT_LIMIT, EMBEDDING_CONCURRENCY, EMBEDDING_DIMENSIONS, EMBEDDING_TIMEOUT_MS, LLM_CB_FAILURE_THRESHOLD, LLM_CB_FAILURE_WINDOW_MS, LLM_TOKEN_BUDGET_WINDOW_SEC, NLI_TIMEOUT_MS, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, RATE_LIMIT_WINDOW_MS, RERANKER_TIMEOUT_MS, SESSION_TTL_MINUTES, SSE_MAX_HEARTBEAT_FAILURES |
+| Integer, 1 or more | DEFAULT_DAILY_LIMIT, DEFAULT_FRAGMENT_LIMIT, EMBEDDING_CONCURRENCY, EMBEDDING_DIMENSIONS, EMBEDDING_TIMEOUT_MS, LLM_CB_FAILURE_THRESHOLD, LLM_CB_FAILURE_WINDOW_MS, LLM_TOKEN_BUDGET_WINDOW_SEC, NLI_TIMEOUT_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, RATE_LIMIT_WINDOW_MS, RERANKER_TIMEOUT_MS, SESSION_TTL_MINUTES, SSE_MAX_HEARTBEAT_FAILURES |
 | Integer, 2 or more | DB_MAX_CONNECTIONS |
 | Integer, 1000 or more | SSE_HEARTBEAT_INTERVAL_MS |
 | Integer, 1 to 65535 | POSTGRES_PORT, DB_PORT, REDIS_PORT |
@@ -38,16 +81,15 @@ Values accepted by numeric, enumerated and boolean environment variables. Handli
 | off, warn, enforce (any other value, including a whitespace-only value, behaves as enforce) | MEMENTO_TOOL_ARGS_VALIDATION |
 | off, warn, enforce (any other value is warn) | MEMENTO_ANCHOR_PERMISSION |
 | standard, strict (any other value is standard) | MEMENTO_SECURITY_PROFILE |
-| warn, enforce (any other value is warn) | MEMENTO_SESSION_ID_POLICY, MEMENTO_RESERVED_AGENT_IDS |
-| warn, enforce (any other value is enforce) | MEMENTO_OAUTH_REDIRECT_CHECK |
-| off, warn, enforce (any other value is warn) | MEMENTO_WORKSPACE_READ_AUTHZ, MEMENTO_SESSION_CREDENTIAL_CHECK |
+| warn, enforce (any other value is enforce) | MEMENTO_SESSION_ID_POLICY, MEMENTO_RESERVED_AGENT_IDS, MEMENTO_OAUTH_REDIRECT_CHECK |
+| off, warn, enforce (any other value is enforce) | MEMENTO_WORKSPACE_READ_AUTHZ, MEMENTO_SESSION_CREDENTIAL_CHECK |
 | off, warn, enforce (any other value is warn) | MEMENTO_DIRECTIVE_ORIGIN_GATE |
 | warn, reject, allow (any other value is reject) | MEMENTO_MISSING_WORKSPACE |
 | tool, protocol (any other value is tool) | MEMENTO_INPUT_ERROR_FORMAT |
 | reject, truncate (any other value is reject) | MEMENTO_CONTENT_OVERFLOW |
 | warn, reject, off (any other value is warn) | MEMENTO_SESSION_WORKSPACE |
 | auto, off (any other value is auto) | MEMENTO_RECALL_OTHER_WORKSPACES |
-| reflect, observe, allowlist (any other value is observe) | MEMENTO_CORS_MODE |
+| reflect, observe, allowlist (any other value is allowlist) | MEMENTO_CORS_MODE |
 | allow, deny (any other value is deny) | MEMENTO_SSE_QUERY_KEY |
 | deny, off (any other value is deny) | MEMENTO_FRAME_OPTIONS |
 | 401, 503 (any other value is 401) | MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS |
@@ -77,7 +119,7 @@ The name, documented default, purpose and category of each feature switch are in
 - State column: `on` and `off` say whether a feature is enabled. `mode` marks an enum that selects a method rather than turning something on or off (`MEMENTO_CORS_MODE` and similar). A switch with an invalid value shows `값 오류` (invalid value) in the differs-from-default column and the value the reader applies in the effective-value column.
 - Admin API: `switches` in the `GET /v1/internal/model/nothing/stats` response carries `total`, `on`, `off`, `mode`, `nonDefaultCount`, `nonDefault` (names of switches that differ from the default), `invalid` (names of switches with an invalid value) and `fromProfile` (names of switches that use the security profile value because they are not set directly). No values are included.
 - Startup log: one line `[Startup] switches: total=N on=N off=N mode=N nonDefault=N (name=on|off|enum value, ...) invalid=N (name, ...) profile=standard|strict (N from profile)`. The parenthesis appears only when some switch takes its value from the profile.
-- New switches: a boolean or enum variable read with `envBool` or `envEnum` gets an entry in the registry and a row in `.env.example`, this document and the Korean version. `tests/unit/switch-ledger-structure.test.js` fails when an entry is missing. A variable that only selects a method, without opening or closing a feature, goes into that test's exclusion list with a reason.
+- New switches: a boolean or enum variable read with `envBool` or `envEnum` gets an entry in the registry and a row in this document and the Korean version. `tests/unit/switch-ledger-structure.test.js` fails when an entry is missing. A variable that only selects a method, without opening or closing a feature, goes into that test's exclusion list with a reason.
 
 ### Environment Variable Access Rules
 
@@ -106,7 +148,7 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_AUTH_DISABLED | false | When `true`, completely disables authentication and processes all requests with master privileges. Development/testing only. Only effective when `MEMENTO_ACCESS_KEY` is unset |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | Query time limit (ms) for user request paths. 0 means unlimited. Not applied to system and admin maintenance paths |
 | REQUEST_TIMEOUT_MS | 60000 | Request receive limit (ms). 0 means unlimited |
-| MEMENTO_CONFIG_STRICT | false | Reports problems in numeric, enumerated and boolean environment variables, and variables that are no longer read (`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`, `DB_QUERY_TIMEOUT`), as one startup log line. A non-numeric value falls back to the default; a non-integer or out-of-range value is used as given and only reported (`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX` and `MEMENTO_LEXICAL_TIMEOUT_MS` fall back to the default when out of range). A whitespace-only value counts as unset. When `true`, startup stops with exit code 78 if any problem is found |
+| MEMENTO_CONFIG_STRICT | false | Reports problems in numeric, enumerated and boolean environment variables, and variables that are no longer read (`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`, `DB_QUERY_TIMEOUT`, `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS`, `SSE_RETRY_MS`), as one startup log line. A non-numeric value falls back to the default; a non-integer or out-of-range value is used as given and only reported (`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX` and `MEMENTO_LEXICAL_TIMEOUT_MS` fall back to the default when out of range). A whitespace-only value counts as unset. When `true`, startup stops with exit code 78 if any problem is found |
 | MEMENTO_DB_REQUIRE_RLS | false | When `true`, checks the primary and batch database roles and their effective row security before accepting requests. A failed or unverifiable preflight exits with code 78. See the [row-level security procedure](operations/row-level-security.md) after separating roles |
 | KEEP_ALIVE_TIMEOUT_MS | 75000 | Keep-Alive connection lifetime (ms). Match the proxy setting |
 | HEADERS_TIMEOUT_MS | 76000 | Request header receive limit (ms). Keep it larger than KEEP_ALIVE_TIMEOUT_MS |
@@ -135,7 +177,6 @@ The kind is determined automatically from the code and must match the registry.
 | ENABLE_OPENAPI | false | When `true`, enables the `GET /openapi.json` endpoint. Returns different specs based on authentication level (master key: all paths included, API key: permission-filtered tool list) |
 | MEMENTO_METRICS_TOKEN | (none) | Bearer token that passes `GET /metrics` only. It is not accepted on any other path. When empty, token authentication is off. The master key passes `/metrics` regardless of this value |
 | RATE_LIMIT_WINDOW_MS | 60000 | Rate limiting window size (ms) |
-| RATE_LIMIT_MAX_REQUESTS | 120 | Max requests per IP per window |
 | RATE_LIMIT_PER_IP | 30 | Per-IP requests per minute (unauthenticated) |
 | RATE_LIMIT_PER_KEY | 100 | Per-API-key requests per minute (authenticated) |
 | CONSOLIDATE_INTERVAL_MS | 28800000 | Auto-maintenance (consolidate) interval (ms). Default 8 hours (three runs a day) |
@@ -148,17 +189,16 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_OAUTH_REDIRECT_CHECK | enforce | Redirect target check for `/authorize` error responses. `warn`: redirects to an unregistered `redirect_uri` and logs an `error redirect target not registered` warning containing only the target host. `enforce` (default): returns a 400 JSON instead of redirecting. A missing or non-URL `redirect_uri` gets a 400 JSON in both modes |
 | MEMENTO_SSE_QUERY_KEY | deny | Legacy SSE `?accessKey=` query key handling. `allow`: accepted for the master key only. `deny` (default): not accepted; returns 401 pointing to the `Authorization` header. Query values are recorded in proxy access logs |
 | MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS | 401 | Response status for MCP `initialize` and session auto-recovery when an `api_keys` lookup failed and authentication could not be decided. `401` (default) matches the invalid-key response, and session recovery answers 404. `503` adds `Retry-After: 10`. Master key authentication does not depend on the store. Lookup failures are counted in `mcp_auth_store_errors_total{operation}` and `memento_auth_denied_total{reason="store_unavailable"}` |
-| MEMENTO_SESSION_ID_POLICY | warn | How MCP session ids are received. `warn` (default): a session id received in the query string (`?sessionId=`, `?mcp-session-id=`) and auto-recovery of an id that is not in the server-issued format (UUID) are logged as `[Session] session id received in query string` and `recovery requested for non-issued id format` warnings and processed normally. `enforce`: a query-string id gets 400, and recovery of a non-UUID id gets 404. UUID sessions sent in the `MCP-Session-Id` header are unaffected by either value. Session ids in logs and the reflect prompt show only the first 8 characters. Sessions recovered with a client-chosen id during the `warn` period keep working after the switch to `enforce` until they expire. Legacy `/message?sessionId=` is required by the protocol and is not covered |
+| MEMENTO_SESSION_ID_POLICY | enforce | How MCP session ids are received. `warn`: a session id received in the query string (`?sessionId=`, `?mcp-session-id=`) and auto-recovery of an id that is not in the server-issued format (UUID) are logged as `[Session] session id received in query string` and `recovery requested for non-issued id format` warnings and processed normally. `enforce` (default): a query-string id gets 400, and recovery of a non-UUID id gets 404. UUID sessions sent in the `MCP-Session-Id` header are unaffected by either value. Session ids in logs and the reflect prompt show only the first 8 characters. Sessions recovered with a client-chosen id during the `warn` period keep working after the switch to `enforce` until they expire. Legacy `/message?sessionId=` is required by the protocol and is not covered |
 | MEMENTO_SECURITY_PROFILE | standard | Security profile. With `strict`, any of `MEMENTO_WORKSPACE_READ_AUTHZ`, `MEMENTO_ANCHOR_PERMISSION`, `MEMENTO_DIRECTIVE_ORIGIN_GATE`, `MEMENTO_TOOL_ARGS_VALIDATION`, `MEMENTO_RESERVED_AGENT_IDS` and `MEMENTO_SESSION_ID_POLICY` that is not set directly becomes `enforce`, `MEMENTO_MISSING_WORKSPACE` becomes `reject` and `MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE` becomes `false`. A switch set directly keeps its value |
-| MEMENTO_WORKSPACE_READ_AUTHZ | warn | Read-path workspace authorization. Covers recall, context, graph_explore, fragment_history, slot_list, reconstruct_history and search_traces in tools/call and every resources/read, and checks the request's effective workspace (the explicit `workspace` argument, else the key's default workspace, else global) against the API key's `allowed_workspaces`. The master key and keys whose `allowed_workspaces` is NULL are unrestricted; a key with a value reads only the listed workspaces and global (no workspace) fragments. A tool that aggregates the whole store (memory_stats) targets all workspaces and is currently master-only. The same switch covers a master-only mode preset (`audit`) requested by a non-master session (`X-Memento-Mode` header, `params.mode` of `initialize`, key `default_mode`). `warn` (default): requests outside the set are processed as before (the preset is ignored and all tools are listed) and recorded in `memento_workspace_read_authz_total{surface,reason,outcome="would_deny"}` and a `[WorkspaceReadAuthz] would_deny` warning log (key id, surface, reason, target workspace or preset and its source). `enforce`: a read outside the set never reaches the handler and ends with JSON-RPC error `-32001`; a master-only preset request is rejected with HTTP 403 and `-32001` without creating a session (`outcome="denied"`). Searches by an authorized restricted key also apply the same check per fragment (SearchScope). `off`: no check. Reason labels: `explicit_out_of_range`, `default_out_of_range` (the key's default workspace is outside `allowed_workspaces`), `all_workspaces`, `lookup_failed` (the `allowed_workspaces` lookup failed), `preset_requires_master`. Before switching to `enforce`, review the would_deny logs per key from the `warn` period. A change to `allowed_workspaces` takes effect through the 30 second per-key cache. Sessions opened with a master-only preset during the `warn` period keep running with the preset ignored after the switch to `enforce` until they expire. Read at call time |
-| MEMENTO_SESSION_CREDENTIAL_CHECK | enforce | When a request on a valid session (`POST /mcp`, `GET /mcp`, `POST /message`) carries a credential, checks that the credential is still valid and belongs to the session identity. Requests without a credential are not checked. `warn` records `memento_session_credential_total{result}` (absent, match, invalid, mismatch) and a warning log, then processes the request. `enforce` (default) rejects an invalid or expired credential with 401 (with `WWW-Authenticate`) and a valid credential of a different identity with 403. `off` skips the check. Read at call time |
+| MEMENTO_WORKSPACE_READ_AUTHZ | enforce | Read-path workspace authorization. Covers recall, context, graph_explore, fragment_history, slot_list, reconstruct_history and search_traces in tools/call and every resources/read, and checks the request's effective workspace (the explicit `workspace` argument, else the key's default workspace, else global) against the API key's `allowed_workspaces`. The master key and keys whose `allowed_workspaces` is NULL are unrestricted; a key with a value reads only the listed workspaces and global (no workspace) fragments. A tool that aggregates the whole store (memory_stats) targets all workspaces and is currently master-only. The same switch covers a master-only mode preset (`audit`) requested by a non-master session (`X-Memento-Mode` header, `params.mode` of `initialize`, key `default_mode`). `warn`: requests outside the set are processed as before (the preset is ignored and all tools are listed) and recorded in `memento_workspace_read_authz_total{surface,reason,outcome="would_deny"}` and a `[WorkspaceReadAuthz] would_deny` warning log (key id, surface, reason, target workspace or preset and its source). `enforce` (default): a read outside the set never reaches the handler and ends with JSON-RPC error `-32001` whose message lists the workspaces the key can read and an example of the corrected call; a master-only preset request is rejected with HTTP 403 and `-32001` without creating a session (`outcome="denied"`). Searches by an authorized restricted key also apply the same check per fragment (SearchScope). `off`: no check. Reason labels: `explicit_out_of_range`, `default_out_of_range` (the key's default workspace is outside `allowed_workspaces`), `all_workspaces`, `lookup_failed` (the `allowed_workspaces` lookup failed), `preset_requires_master`. A change to `allowed_workspaces` takes effect through the 30 second per-key cache. Sessions opened with a master-only preset during the `warn` period keep running with the preset ignored after the switch to `enforce` until they expire. Read at call time |
+| MEMENTO_SESSION_CREDENTIAL_CHECK | enforce | Checks that every request on a valid session (`POST /mcp`, `GET /mcp`, `POST /message`) carries a credential, that the credential is still valid and that it belongs to the session identity. `warn` records `memento_session_credential_total{result}` (absent, match, invalid, mismatch) and a warning log, then processes the request. `enforce` (default) rejects a missing, invalid or expired credential with 401 (with `WWW-Authenticate`) and a valid credential of a different identity with 403. `off` skips the check. A client that sends its credential only on the first request must send it on every request; use `warn` when the client cannot be changed. Servers running with `MEMENTO_AUTH_DISABLED=true` skip the check. Read at call time |
 | MCP_ALLOW_AUTO_DCR_REGISTER | false | Set to `true` to allow `/authorize` to auto-register an unregistered `client_id` whose `redirect_uri` is not in the trusted list (default trusted origins, `OAUTH_TRUSTED_ORIGINS`, `OAUTH_ALLOWED_REDIRECT_URIS`, localhost). The default `false` rejects that case with `invalid_client` and requires RFC 7591 `POST /register`. A `redirect_uri` in the trusted list is registered automatically regardless of this value |
 | OAUTH_ALLOWED_REDIRECT_URIS | (none) | OAuth redirect_uri exact-match allowed list (comma-separated). Operates independently of OAUTH_TRUSTED_ORIGINS |
 | MEMENTO_DCR_MAX_PER_HOUR | 100 | Hourly cap on `/register` and on `GET /authorize` auto-registration (fixed window, per process). Registrations that present a valid API key as Bearer (key-bound registrations) and all other registrations use the same cap value but are counted separately. Above the cap the response is 429 with `Retry-After` set to the seconds remaining in the current window (rounded up, at least 1). `0` disables the cap. Read at call time |
 | DEFAULT_DAILY_LIMIT | 10000 | Default daily call limit when creating API keys |
 | DEFAULT_PERMISSIONS | read,write | Default permissions when creating API keys |
 | DEFAULT_FRAGMENT_LIMIT | (none) | Default fragment quota when creating API keys. Unlimited when unset |
-| FRAGMENT_DEFAULT_LIMIT | 5000 | Integer, 1 or more. The value is read and checked at startup but no processing uses it. The default quota for new API keys is set by `DEFAULT_FRAGMENT_LIMIT` |
 | DEDUP_BATCH_SIZE | 100 | Semantic deduplication batch size |
 | DEDUP_MIN_FRAGMENTS | 5 | Minimum fragment count for dedup. Deduplication is skipped below this threshold |
 | DEDUP_TIME_BUDGET_MS | 1200000 | Time limit (ms, 60000 to 86400000) of the semantic_dedup stage. Topics left when it is exceeded are examined from the start in the next cycle |
@@ -400,9 +440,9 @@ Audit event consumption: the default handler for `audit.llm.egress` (`lib/llm/eg
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| LLM_TOKEN_BUDGET_INPUT | (none) | Input token cap. When set, requests exceeding the cap are rejected. When unset, observation only |
-| LLM_TOKEN_BUDGET_OUTPUT | (none) | Output token cap |
-| LLM_TOKEN_BUDGET_WINDOW_SEC | 86400 | Reset interval (seconds). Default 1 day |
+| LLM_TOKEN_BUDGET_INPUT | (none) | Input tokens that may be sent to LLMs in one period. Once reached, no LLM is called until the next period, and work that uses an LLM is skipped or handled by rules, as it is without an LLM. When unset, tokens are only counted |
+| LLM_TOKEN_BUDGET_OUTPUT | (none) | Output tokens that may be received from LLMs in one period. Reaching it has the same effect as the input cap |
+| LLM_TOKEN_BUDGET_WINDOW_SEC | 86400 | Length of the counting period in seconds. With 86400 the daily total stored in the database is used, so several servers share the cap. With any other value each server counts on its own |
 
 ##### Supported Providers
 
@@ -476,7 +516,6 @@ MEMENTO_FRAME_OPTIONS=deny
 |----------|---------|-------------|
 | SSE_HEARTBEAT_INTERVAL_MS | 25000 | SSE heartbeat ping interval (ms). Used to verify client connection is alive |
 | SSE_MAX_HEARTBEAT_FAILURES | 10 | Consecutive heartbeat send failure tolerance. Session is automatically terminated when exceeded. Detects write backpressure and network errors |
-| SSE_RETRY_MS | 5000 | SSE reconnection wait time (ms). Sent to client via the `retry:` field |
 | MCP_IDLE_REFLECT_HOURS | 24 | Idle session intermediate autoReflect threshold (hours). Sessions inactive for this duration receive a mid-session reflect during cleanup to prevent memory loss. |
 
 ### PostgreSQL
@@ -585,7 +624,7 @@ Behavior
 
 #### Variables read by the hook runner (not server settings)
 
-`anchormind hook` is a local command run by the harness and reads neither the server `.env` nor the `.env` of the repository it runs in (cwd). The server URL and key come only from the `--remote`, `--key` arguments or the process environment variables below, and the URL and key are always taken as a pair from the same source. These variables are not listed in `.env.example`.
+`anchormind hook` is a local command run by the harness and reads neither the server `.env` nor the `.env` of the repository it runs in (cwd). The server URL and key come only from the `--remote`, `--key` arguments or the process environment variables below, and the URL and key are always taken as a pair from the same source.
 
 | Variable | Source | Description |
 |-|-|-|
@@ -672,7 +711,7 @@ Admin accounts (local accounts with password and TOTP, database sessions) work w
 | REDIS_DB | 0 | Redis database number |
 | MEMENTO_REDIS_SESSION_FAIL_CLOSED | false | Fail the request when Redis session persistence fails. When false, warn and continue with the in-memory session |
 | MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE | true | Transition compatibility for API-key non-default agentId claims. Each use emits a warning and increments `mcp_legacy_unbound_agent_scope_total`. It does not authenticate agents sharing a key; migrate clients, confirm no further increments, then set false for strict mode. includePeerAgents always requires master authentication |
-| MEMENTO_RESERVED_AGENT_IDS | warn | Handling of agentIds reserved for internal work (system, admin). Inputs that normalize to either value (for example `SYSTEM`, `sy.stem`) are covered. warn lets the request through and only logs `[AgentScope] reserved agentId requested: key=<first 8 chars of key> mode=warn`. enforce rejects API-key requests with FORBIDDEN (-32001). Master keys are always allowed. Switch to enforce once the warning stops appearing |
+| MEMENTO_RESERVED_AGENT_IDS | enforce | Handling of agentIds reserved for internal work (system, admin). Inputs that normalize to either value (for example `SYSTEM`, `sy.stem`) are covered. warn lets the request through and only logs `[AgentScope] reserved agentId requested: key=<first 8 chars of key> mode=warn`. enforce (default) rejects API-key requests with FORBIDDEN (-32001). Master keys are always allowed |
 | REDIS_MASTER_NAME | mymaster | Sentinel master name |
 | REDIS_SENTINELS | localhost:26379, localhost:26380, localhost:26381 | Sentinel node list. Comma-separated host:port format |
 
@@ -681,7 +720,6 @@ Admin accounts (local accounts with password and TOTP, database sessions) work w
 | Variable | Default | Description |
 |----------|---------|-------------|
 | CACHE_ENABLED | Same as REDIS_ENABLED | Enable query result caching |
-| CACHE_DB_TTL | 300 | DB query result cache TTL (seconds) |
 | CACHE_SESSION_TTL | SESSION_TTL_MS / 1000 | Session cache TTL (seconds) |
 
 ### AI
@@ -705,6 +743,9 @@ Admin accounts (local accounts with password and TOTP, database sessions) work w
 | EMBEDDING_TIMEOUT_MS | 8000 | Absolute per-call timeout (ms) for embedding API requests. Applied via `AbortSignal.timeout()` and acts as the overall deadline |
 | EMBEDDING_MAX_RETRIES | 0 | Retry count for the OpenAI-compatible client's own retry logic. Defaults to 0 because the per-call timeout already acts as the absolute deadline; stacking retries on top would let semaphore hold time accumulate as timeout × retries |
 | EMBEDDING_CONCURRENCY | 6 | Process-wide concurrency cap for embedding calls. The semaphore slot count that prevents embedding service latency from propagating into the overall request queue. The segment worker and query embeddings share these slots, so keep it comfortably above `MEMENTO_SEGMENT_CONCURRENCY` |
+| MEMENTO_EMBEDDING_WORKER_BATCH | 32 | How many stored fragments get their vectors in one batch (1 to 200) |
+| MEMENTO_EMBEDDING_WORKER_INTERVAL_MS | 5000 | How often to check for fragments that need vectors (100 to 600000 ms) |
+| MEMENTO_EMBEDDING_WORKER_IDLE_ONLY_DELAY | true | With `true`, keeps going without waiting for the interval while fragments still need vectors |
 | EMBEDDING_SEM_WAIT_MS | 3000 | Wait timeout (ms) for an embedding semaphore slot. Calls that exceed this are rejected and increment the `mcp_embedding_semaphore_wait_exceeded_total` counter |
 
 ### Watchdog
@@ -1397,7 +1438,7 @@ Locks the session operation scope to a preset. Three configuration paths are ava
 2. **initialize parameter**: `{ "method": "initialize", "params": { "mode": "<preset>" } }`
 3. **Per-key default** (the ACCESS POLICY card in the admin console key detail, or `PATCH /v1/internal/model/nothing/keys/:id/policy`): `api_keys.default_mode` column (migration-034). Master-only presets (`audit`) cannot be assigned to an API key. Applies to sessions opened after the change
 
-When a non-master session requests a master-only preset through any of the three paths, `MEMENTO_WORKSPACE_READ_AUTHZ` decides. `warn` (default) ignores the preset, lists all tools and records `memento_workspace_read_authz_total{surface="mode_preset",outcome="would_deny"}` and a warning log (key id, preset, source). `enforce` rejects with HTTP 403 and `-32001` without creating a session.
+When a non-master session requests a master-only preset through any of the three paths, `MEMENTO_WORKSPACE_READ_AUTHZ` decides. `enforce` (default) rejects with HTTP 403 and `-32001` without creating a session. `warn` ignores the preset, lists all tools and records `memento_workspace_read_authz_total{surface="mode_preset",outcome="would_deny"}` and a warning log (key id, preset, source).
 
 | Preset | Description | Representative excluded_tools | Recommended context |
 |--------|-------------|-------------------------------|---------------------|

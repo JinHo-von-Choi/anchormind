@@ -76,7 +76,8 @@ function notifySessionExpired(path) {
 export async function api(path, options = {}) {
   const url     = `${API_BASE}${path}`;
   const cookies = typeof document !== "undefined" ? document.cookie : "";
-  const headers = authHeaders(options.method, cookies);
+  /** 중요한 설정을 바꿀 때 서버가 다시 인증을 요구할지 정하는 표시다(lib/admin/admin-step-up.js). */
+  const headers = { ...authHeaders(options.method, cookies), "X-Admin-Console": "1" };
   let   body    = options.body;
 
   if (body && typeof body === "object") {

@@ -30,23 +30,21 @@
 
 `ALLOWED_ORIGINS`에는 실제로 쓰는 것만 넣는다. 흔한 후보는 claude.ai, claude.com, chatgpt.com, chat.openai.com, copilot.microsoft.com, gemini.google.com, aistudio.google.com, www.perplexity.ai, cursor.com, codeium.com, windsurf.com, sourcegraph.com, typingmind.com이다.
 
-### enforce로 바꿀 설정
+### 거부할지 기록만 할지 정하는 설정
 
-아래 설정 가운데 기본이 `warn`인 것은 경고만 남기고 통과시킨다. 기존 클라이언트가 깨지지 않는지 로그를 본 뒤 거부로 바꾼다.
+기본이 `warn`인 설정은 경고만 남기고 통과시킨다. 관리 화면의 설정 > 보안과 접속에서 거부로 바꾸기 전에 최근에 걸린 건수를 볼 수 있다.
 
-| 변수 | 기본 | 거부로 바꾸면 |
+| 변수 | 기본 | 거부일 때 |
 |------|------|--------------|
 | `MEMENTO_TOOL_ARGS_VALIDATION` (`off`, `warn`, `enforce`) | `enforce` | 호출 인자가 `tools/list`의 스키마와 맞지 않으면 실행하지 않고 고치는 법을 돌려준다. |
-| `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`) | `warn` | 쿼리스트링의 세션 ID는 400, 서버가 발급한 형식(UUID)이 아닌 ID의 복구는 404로 거절한다. |
-| `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `warn` | API 키 요청이 내부용 agentId(`system`, `admin`)를 쓰면 -32001로 거부한다. 마스터 키는 허용한다. |
+| `MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce`) | `enforce` | 쿼리스트링의 세션 ID는 400, 서버가 발급한 형식(UUID)이 아닌 ID의 복구는 404로 거절한다. |
+| `MEMENTO_RESERVED_AGENT_IDS` (`warn`, `enforce`) | `enforce` | API 키 요청이 내부용 agentId(`system`, `admin`)를 쓰면 -32001로 거부한다. 마스터 키는 허용한다. |
 | `MEMENTO_ANCHOR_PERMISSION` (`off`, `warn`, `enforce`) | `warn` | `anchor` 권한이 없는 키의 앵커 지정을 거부한다. |
-| `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `warn` | 키의 `allowed_workspaces` 밖을 읽거나, 마스터가 아닌 세션이 마스터 전용 preset을 요청하면 -32001로 거부한다. |
-| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `enforce` | 유효한 세션의 요청에 함께 온 자격 증명이 무효하거나 만료됐으면 401, 세션과 다른 주체의 것이면 403으로 거절한다. 자격 증명을 보내지 않은 요청은 그대로 처리한다. |
+| `MEMENTO_WORKSPACE_READ_AUTHZ` (`off`, `warn`, `enforce`) | `enforce` | 키의 `allowed_workspaces` 밖을 읽거나, 마스터가 아닌 세션이 마스터 전용 preset을 요청하면 -32001로 거부한다. 오류 문구에 그 키가 읽을 수 있는 workspace를 싣는다. |
+| `MEMENTO_SESSION_CREDENTIAL_CHECK` (`off`, `warn`, `enforce`) | `enforce` | 유효한 세션의 요청에 자격 증명이 없거나 무효이거나 만료됐으면 401, 세션과 다른 주체의 것이면 403으로 거절한다. 세션 ID만 아는 사람은 그 세션을 쓸 수 없다. |
 | `MEMENTO_ADMIN_AUTH_BACKOFF` (`on`, `off`) | `on` | 관리 인증이 연속 5회 실패하면 다음 시도를 최대 60초 늦춘다. 실패한 요청 주소의 시도만 늦추고, `TRUST_PROXY_HOPS`만으로 전달 헤더를 믿는 설치는 주소를 믿을 수 없으므로 모든 시도를 늦춘다. 지연 중에는 올바른 키도 429(`Retry-After`)를 받는다. |
 
 `MEMENTO_OAUTH_REDIRECT_CHECK`와 `MEMENTO_SSE_QUERY_KEY`는 기본이 거부(`enforce`, `deny`)다. `/authorize` 오류 응답은 등록되지 않은 `redirect_uri`로 이동하지 않고 400 JSON을 돌려주고, 옛 SSE의 `?accessKey=` 쿼리 키는 401을 받는다. 옛 동작이 필요한 설치만 `warn`, `allow`를 적는다.
-
-`MEMENTO_WORKSPACE_READ_AUTHZ`는 `enforce` 전에 `warn` 기간 동안 쌓인 키별 기록(`memento_workspace_read_authz_total`과 경고 로그)을 확인한다.
 
 #### 한 번에 바꾸기: `MEMENTO_SECURITY_PROFILE=strict`
 

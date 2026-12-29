@@ -16,6 +16,7 @@ import {
 } from "./memory-selection.js";
 import { openMove, openTrash, openRestore, openPurge, canRun } from "./bulk-actions.js";
 import { ASSERTION_LABELS, editButton, openVersion } from "./fragment-editor.js";
+import { settingLine } from "./settings-lines.js";
 
 export function renderMemoryFilters() {
   const types = ["", "fact", "error", "decision", "procedure", "preference", "episode", "relation"];
@@ -1248,6 +1249,8 @@ export async function renderMemory(container) {
     anomalySlot.textContent = "";
     if (!anomalyRes.ok) anomalySlot.appendChild(slotError(`이상 징후 조회 실패 (${anomalyRes.status || anomalyRes.error})`));
     anomalySlot.appendChild(renderAnomalyCards(state.anomalies));
+    anomalySlot.appendChild(settingLine("retention", "오래 쓰지 않은 기억은 {v}."));
+    anomalySlot.appendChild(settingLine("consolidate_interval", "정리 작업은 {v} 실행한다."));
   })();
 
   await Promise.all([loadMain, loadGroups, loadAnalytics, loadAnomalies]);

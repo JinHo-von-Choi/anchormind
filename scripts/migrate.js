@@ -37,7 +37,8 @@ if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = `postgresql://${u}:${encodeURIComponent(pw)}@${h}:${p}/${d}`;
 }
 
-const DB_URL        = process.env.DATABASE_URL;
+/** 표를 바꾸는 계정이 따로 있으면(anchormind db separate-role) 그 계정으로 실행한다. */
+const DB_URL        = process.env.MEMENTO_DB_OWNER_URL || process.env.DATABASE_URL;
 const MIGRATION_DIR = path.join(import.meta.dirname, "../lib/memory/migrations");
 
 if (!DB_URL) {

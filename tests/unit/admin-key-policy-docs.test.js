@@ -118,7 +118,7 @@ describe("정책 편집 문서", () => {
 
   test("관리 콘솔 안내가 세 필드와 한도를 싣는다", () => {
     const text = read("docs/admin-console-guide.md");
-    for (const label of ["DEFAULT MODE", "RESTRICT WORKSPACES", "SYMBOLIC HARD GATE"]) {
+    for (const label of ["기본 모드 --", "허용 workspace --", "정책 위반 거부 --"]) {
       assert.ok(text.includes(label), `${label} 설명 없음`);
     }
     assert.ok(text.includes(`최대 ${MAX_ALLOWED_WORKSPACES}개`));

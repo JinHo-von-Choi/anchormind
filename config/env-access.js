@@ -40,6 +40,24 @@ export const ENV_ACCESS = Object.freeze([
     vars  : ["MEMENTO_CLI_REMOTE", "MEMENTO_CLI_KEY"],
     reason: "원격 모드의 주소와 키다. 플래그가 없을 때만 환경 변수를 쓴다."
   })),
+  ...["db", "settings"].map((name) => ({
+    file  : `lib/cli/${name}.js`,
+    kind  : "cli",
+    vars  : ["DOTENV_CONFIG_PATH"],
+    reason: "--write가 값을 적을 .env 파일의 위치다. 없으면 현재 디렉터리의 .env에 적는다."
+  })),
+  {
+    file  : "lib/settings/boot-env.js",
+    kind  : "startup",
+    vars  : ["(env)"],
+    reason: "서버를 다시 실행할 때 넘길 처음 환경을 .env와 저장한 설정을 얹기 전에 기억한다."
+  },
+  {
+    file  : "lib/settings/overlay.js",
+    kind  : "runtime",
+    vars  : ["(env)", "(dynamic)"],
+    reason: "관리자 화면에서 저장한 설정을 process.env에 얹고, 지우면 원래 값으로 돌린다. 이름은 설정 대장이 정한다."
+  },
   {
     file  : "lib/cli/update.js",
     kind  : "cli",
@@ -59,3 +77,9 @@ export const ENV_ACCESS = Object.freeze([
     reason: "CLI provider에 넘길 환경을 호출 시점의 환경에서 만든다(env 인자의 기본값)."
   }
 ]);
+
+/** 관리자 화면에서 바꾸는 설정이 아닌 환경 변수와 그 이유 */
+export const NOT_SETTINGS = Object.freeze({
+  PATH   : "CLI가 설치된 명령을 찾을 때 읽는 운영체제 값이다.",
+  PATHEXT: "Windows에서 실행 파일로 보는 확장자 목록이다."
+});

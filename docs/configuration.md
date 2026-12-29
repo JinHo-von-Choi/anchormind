@@ -1,5 +1,48 @@
 # Configuration
 
+## 관리자 화면에서 바꾸기
+
+서버 설정은 관리자 화면(`/v1/internal/model/nothing`)의 **설정**에서 바꾼다. 서버에 접속해 `.env`를 고치지 않아도 된다.
+
+첫 화면은 서버가 지금 어떻게 동작하는지를 문장으로 보여 준다. 문장 속 값을 누르면 그 값을 바꾸는 화면으로 간다. 설정 이름을 몰라도 위쪽 검색 칸에 "본문이 잘려요", "cors"처럼 하려는 일이나 낱말을 넣어 찾을 수 있다.
+
+| 화면 | 쓰는 때 |
+|-|-|
+| 설정 첫 화면 | 지금 상태를 읽거나, 확인이 필요한 것을 본다 |
+| 묶음 화면(접속과 권한, 기억 저장, 검색, AI 모델과 외부 전송, 정리와 보존, 사용량 한도, 서버와 로그) | 고르면 무엇이 달라지는지 예시를 보면서 바꾼다 |
+| 모든 설정 | 변수 이름이나 값의 출처로 찾는다. 기본값과 다른 것만 볼 수도 있다 |
+| 바꾼 기록 | 누가 언제 무엇을 바꿨는지 보고 이전 값으로 되돌린다 |
+
+바꾼 값은 저장을 누를 때 한 번에 적용한다. 저장 창이 이전 값과 새 값을 나란히 보여 주고, 재시작이 필요하면 그 창에서 서버를 다시 시작한다. 보안에 관한 값은 관리자 계정이나 마스터 키로 한 번 더 확인한다.
+
+### 어느 값을 쓰는가
+
+같은 설정이 여러 곳에 있으면 앞의 것을 쓴다.
+
+1. 관리자 화면에서 저장한 값
+2. 환경 변수와 `.env`
+3. 기본값
+
+CLI 명령과 작업 스크립트도 같은 순서로 읽는다. 서버가 여러 대면 한 곳에서 바꾼 값을 다른 서버가 10초 안에 받는다.
+
+### 화면에서 바꾸지 않는 값
+
+DB와 Redis 접속 정보, `MEMENTO_ACCESS_KEY`, `MEMENTO_ADMIN_SEAL_KEY`, `PORT`, `LOG_DIR`처럼 서버가 뜨기 전에 필요한 값은 `.env`나 서비스 설정에 적는다. 화면은 이런 값이 있는지만 보여 준다.
+
+LLM과 임베딩 API 키 같은 비밀값을 화면에서 저장하려면 봉인 키가 있어야 한다. `anchormind settings seal-key --write`가 키를 만들어 `.env`에 적는다. 저장한 비밀값은 암호화되고 화면에 다시 나오지 않는다.
+
+### 잘못 바꿨을 때
+
+- 새 설정으로 서버가 뜨지 않거나 60초 안에 준비되지 않으면 이전 값으로 되돌리고 다시 시작한다.
+- 접속할 수 있는 주소처럼 잘못 바꾸면 화면에 들어올 수 없게 되는 설정은, 적용한 뒤 2분 안에 화면에서 유지를 누르지 않으면 이전 값으로 돌아간다.
+- 그래도 화면에 들어갈 수 없으면 서버에서 `anchormind settings list`로 저장한 값을 보고 `anchormind settings reset <이름>`으로 지운다. `MEMENTO_SETTINGS_SOURCE=env`로 시작하면 저장한 값을 모두 무시한다.
+- 시작할 때 DB에 닿지 못하면 저장한 설정 없이 뜨지 않고 연결될 때까지 기다린다.
+
+| 변수 | 기본값 | 설명 |
+|-|-|-|
+| MEMENTO_SETTINGS_SOURCE | (없음) | `env`이면 관리자 화면에서 저장한 설정을 쓰지 않는다 |
+| MEMENTO_DB_OWNER_URL | (없음) | 표 소유자의 접속 주소. 서버가 소유자가 아닌 계정으로 접속할 때 마이그레이션과 임베딩 열 변경에 쓴다([row-level-security.md](operations/row-level-security.md)) |
+
 ---
 
 ## 환경 변수
@@ -10,9 +53,9 @@
 
 | 허용 범위 | 변수 |
 |-|-|
-| 0 이상의 정수 | CACHE_DB_TTL, CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_MIN_CONNECTIONS, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_AUTH_OPEN_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, SSE_RETRY_MS, TRUST_PROXY_HOPS |
+| 0 이상의 정수 | CACHE_SESSION_TTL, DB_CONN_TIMEOUT_MS, DB_IDLE_TIMEOUT_MS, DB_MIN_CONNECTIONS, DB_STATEMENT_TIMEOUT_MS, EMBEDDING_MAX_RETRIES, EMBEDDING_SEM_WAIT_MS, HEADERS_TIMEOUT_MS, KEEP_ALIVE_TIMEOUT_MS, LLM_CB_AUTH_OPEN_MS, LLM_CB_OPEN_DURATION_MS, LLM_CHAIN_TIMEOUT_MS, LLM_CONCURRENCY_WAIT_MS, LLM_PROVIDER_TIMEOUT_MS, LLM_TOKEN_BUDGET_INPUT, LLM_TOKEN_BUDGET_OUTPUT, QUOTA_NEAR_LIMIT_MARGIN, REDIS_DB, REQUEST_TIMEOUT_MS, RERANKER_EXTERNAL_COOLDOWN_MS, TRUST_PROXY_HOPS |
 | 0 이상의 숫자 | MCP_IDLE_REFLECT_HOURS, UPDATE_CHECK_INTERVAL_HOURS |
-| 1 이상의 정수 | DEFAULT_DAILY_LIMIT, DEFAULT_FRAGMENT_LIMIT, FRAGMENT_DEFAULT_LIMIT, EMBEDDING_CONCURRENCY, EMBEDDING_DIMENSIONS, EMBEDDING_TIMEOUT_MS, LLM_CB_FAILURE_THRESHOLD, LLM_CB_FAILURE_WINDOW_MS, LLM_TOKEN_BUDGET_WINDOW_SEC, NLI_TIMEOUT_MS, RATE_LIMIT_MAX_REQUESTS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, RATE_LIMIT_WINDOW_MS, RERANKER_TIMEOUT_MS, SESSION_TTL_MINUTES, SSE_MAX_HEARTBEAT_FAILURES |
+| 1 이상의 정수 | DEFAULT_DAILY_LIMIT, DEFAULT_FRAGMENT_LIMIT, EMBEDDING_CONCURRENCY, EMBEDDING_DIMENSIONS, EMBEDDING_TIMEOUT_MS, LLM_CB_FAILURE_THRESHOLD, LLM_CB_FAILURE_WINDOW_MS, LLM_TOKEN_BUDGET_WINDOW_SEC, NLI_TIMEOUT_MS, RATE_LIMIT_PER_IP, RATE_LIMIT_PER_KEY, RATE_LIMIT_WINDOW_MS, RERANKER_TIMEOUT_MS, SESSION_TTL_MINUTES, SSE_MAX_HEARTBEAT_FAILURES |
 | 2 이상의 정수 | DB_MAX_CONNECTIONS |
 | 1000 이상의 정수 | SSE_HEARTBEAT_INTERVAL_MS |
 | 1 이상 65535 이하의 정수 | POSTGRES_PORT, DB_PORT, REDIS_PORT |
@@ -38,16 +81,15 @@
 | off, warn, enforce (공백만 있는 값을 포함한 그 밖의 값은 enforce로 동작) | MEMENTO_TOOL_ARGS_VALIDATION |
 | off, warn, enforce (그 밖의 값은 warn) | MEMENTO_ANCHOR_PERMISSION |
 | standard, strict (그 밖의 값은 standard) | MEMENTO_SECURITY_PROFILE |
-| warn, enforce (그 밖의 값은 warn) | MEMENTO_SESSION_ID_POLICY, MEMENTO_RESERVED_AGENT_IDS |
-| warn, enforce (그 밖의 값은 enforce) | MEMENTO_OAUTH_REDIRECT_CHECK |
-| off, warn, enforce (그 밖의 값은 warn) | MEMENTO_WORKSPACE_READ_AUTHZ, MEMENTO_SESSION_CREDENTIAL_CHECK |
+| warn, enforce (그 밖의 값은 enforce) | MEMENTO_SESSION_ID_POLICY, MEMENTO_RESERVED_AGENT_IDS, MEMENTO_OAUTH_REDIRECT_CHECK |
+| off, warn, enforce (그 밖의 값은 enforce) | MEMENTO_WORKSPACE_READ_AUTHZ, MEMENTO_SESSION_CREDENTIAL_CHECK |
 | off, warn, enforce (그 밖의 값은 warn) | MEMENTO_DIRECTIVE_ORIGIN_GATE |
 | warn, reject, allow (그 밖의 값은 reject) | MEMENTO_MISSING_WORKSPACE |
 | tool, protocol (그 밖의 값은 tool) | MEMENTO_INPUT_ERROR_FORMAT |
 | reject, truncate (그 밖의 값은 reject) | MEMENTO_CONTENT_OVERFLOW |
 | warn, reject, off (그 밖의 값은 warn) | MEMENTO_SESSION_WORKSPACE |
 | auto, off (그 밖의 값은 auto) | MEMENTO_RECALL_OTHER_WORKSPACES |
-| reflect, observe, allowlist (그 밖의 값은 observe) | MEMENTO_CORS_MODE |
+| reflect, observe, allowlist (그 밖의 값은 allowlist) | MEMENTO_CORS_MODE |
 | allow, deny (그 밖의 값은 deny) | MEMENTO_SSE_QUERY_KEY |
 | deny, off (그 밖의 값은 deny) | MEMENTO_FRAME_OPTIONS |
 | 401, 503 (그 밖의 값은 401) | MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS |
@@ -77,7 +119,7 @@
 - 상태 칸: `on`과 `off`는 기능이 켜졌는지 꺼졌는지다. `mode`는 켜고 끄는 값이 아니라 방식을 고르는 열거(`MEMENTO_CORS_MODE` 등)다. 값이 잘못된 스위치는 "기본과 다름" 칸에 `값 오류`로 적고, 적용 값 칸에는 사용처가 쓰는 값을 적는다.
 - 관리 API: `GET /v1/internal/model/nothing/stats` 응답의 `switches`에 `total`, `on`, `off`, `mode`, `nonDefaultCount`, `nonDefault`(기본과 다른 스위치 이름), `invalid`(값이 잘못된 스위치 이름), `fromProfile`(개별 지정 없이 보안 프로파일의 값을 쓰는 스위치 이름)이 있다. 값은 담지 않는다.
 - 기동 로그: `[Startup] switches: total=N on=N off=N mode=N nonDefault=N (이름=on|off|열거 값, ...) invalid=N (이름, ...) profile=standard|strict (N from profile)` 한 줄을 기록한다. 괄호는 프로파일 값을 쓰는 스위치가 있을 때만 붙는다.
-- 새 스위치: `envBool`, `envEnum`으로 읽는 불리언과 열거 변수는 레지스트리에 항목을 추가하고 `.env.example`, 이 문서, 영문판에 적는다. `tests/unit/switch-ledger-structure.test.js`가 빠진 항목을 실패로 알린다. 기능 개폐가 아니라 방식만 고르는 변수는 그 시험의 제외 목록에 이유와 함께 둔다.
+- 새 스위치: `envBool`, `envEnum`으로 읽는 불리언과 열거 변수는 레지스트리에 항목을 추가하고 이 문서와 영문판에 적는다. `tests/unit/switch-ledger-structure.test.js`가 빠진 항목을 실패로 알린다. 기능 개폐가 아니라 방식만 고르는 변수는 그 시험의 제외 목록에 이유와 함께 둔다.
 
 ### 환경 변수 접근 규칙
 
@@ -106,7 +148,7 @@
 | MEMENTO_AUTH_DISABLED | false | `true`로 설정 시 인증을 완전히 비활성화하여 모든 요청을 master 권한으로 처리. 개발·시험 전용이며 이 선언이 없으면 키 없는 기동 자체가 거부된다. `MEMENTO_ACCESS_KEY`가 비어 있을 때만 유효 |
 | DB_STATEMENT_TIMEOUT_MS | 30000 | 사용자 요청 경로의 질의 시간 상한(ms). 0은 무제한. system·admin 유지보수 경로에는 적용하지 않는다 |
 | REQUEST_TIMEOUT_MS | 60000 | 요청 수신 상한(ms). 0은 무제한 |
-| MEMENTO_CONFIG_STRICT | false | 숫자·열거·불리언 환경 변수의 값 문제와, 처리를 지운 변수(`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`, `DB_QUERY_TIMEOUT`)가 남아 있는지를 기동 시 한 줄로 기록한다. 숫자가 아닌 값은 기본값으로 돌아가고, 정수가 아니거나 허용 범위 밖인 값은 그대로 쓰며 기록만 한다(`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX`, `MEMENTO_LEXICAL_TIMEOUT_MS`는 범위 밖이어도 기본값). 공백만 있는 값은 미설정과 같다. `true`면 문제가 있을 때 종료 코드 78로 멈춘다 |
+| MEMENTO_CONFIG_STRICT | false | 숫자·열거·불리언 환경 변수의 값 문제와, 처리를 지운 변수(`MEMENTO_STORAGE`, `ENABLE_PATTERN_ABSTRACTION`, `MEMENTO_SYMBOLIC_TIMEOUT_MS`, `MEMENTO_SYMBOLIC_MAX_CANDIDATES`, `MCP_REJECT_NONAPIKEY_OAUTH`, `MEMENTO_ADMIN_LEGACY_ASSETS`, `DB_QUERY_TIMEOUT`, `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS`, `SSE_RETRY_MS`)가 남아 있는지를 기동 시 한 줄로 기록한다. 숫자가 아닌 값은 기본값으로 돌아가고, 정수가 아니거나 허용 범위 밖인 값은 그대로 쓰며 기록만 한다(`MEMENTO_HEALTH_READY_DB_TIMEOUT_MS`, `MEMENTO_SHUTDOWN_DEADLINE_MS`, `MEMENTO_SCORE_UPDATE_BATCH`, `MEMENTO_SESSION_KEY_RECHECK_MS`, `MEMENTO_DB_LOCK_RETRY_MAX`, `MEMENTO_LEXICAL_TIMEOUT_MS`는 범위 밖이어도 기본값). 공백만 있는 값은 미설정과 같다. `true`면 문제가 있을 때 종료 코드 78로 멈춘다 |
 | MEMENTO_DB_REQUIRE_RLS | false | `true`이면 주 DB와 배치 DB의 런타임 역할과 RLS 정책을 수신 시작 전에 검사한다. 검사 실패 또는 확인 불가는 종료 코드 78이다. 역할을 분리한 다음 [행 수준 보안 적용 절차](operations/row-level-security.md)를 따른다 |
 | KEEP_ALIVE_TIMEOUT_MS | 75000 | Keep-Alive 연결 유지 시간(ms). 프록시 설정과 맞춘다 |
 | HEADERS_TIMEOUT_MS | 76000 | 요청 헤더 수신 상한(ms). KEEP_ALIVE_TIMEOUT_MS보다 크게 둔다 |
@@ -135,7 +177,6 @@
 | ENABLE_OPENAPI | false | `true`로 설정 시 `GET /openapi.json` 엔드포인트 활성화. 인증 레벨에 따라 다른 스펙 반환 (master key: 전체 경로 포함, API key: 권한 필터된 도구 목록) |
 | MEMENTO_METRICS_TOKEN | (없음) | `GET /metrics`만 통과하는 지표 전용 Bearer 토큰. 다른 경로의 인증에는 쓰이지 않는다. 비워 두면 토큰 인증을 쓰지 않는다. 마스터 키는 이 값과 관계없이 `/metrics`를 통과한다 |
 | RATE_LIMIT_WINDOW_MS | 60000 | Rate limiting 윈도우 크기 (ms) |
-| RATE_LIMIT_MAX_REQUESTS | 120 | 윈도우 내 IP당 최대 요청 수 |
 | RATE_LIMIT_PER_IP | 30 | IP당 분당 요청 한도 (미인증 요청) |
 | RATE_LIMIT_PER_KEY | 100 | API 키당 분당 요청 한도 (인증된 요청) |
 | CONSOLIDATE_INTERVAL_MS | 28800000 | 자동 유지보수(consolidate) 실행 간격 (ms). 기본 8시간(하루 3회) |
@@ -148,17 +189,16 @@
 | MEMENTO_OAUTH_REDIRECT_CHECK | enforce | `/authorize` 오류 응답의 리다이렉트 대상 확인. `warn`: 등록되지 않은 `redirect_uri`로 이동시키되 `error redirect target not registered` 경고를 대상 호스트만 담아 남긴다. `enforce`(기본): 그 경우 이동 대신 400 JSON을 준다. `redirect_uri`가 없거나 URL이 아니면 두 모드 모두 400 JSON을 준다 |
 | MEMENTO_SSE_QUERY_KEY | deny | Legacy SSE의 `?accessKey=` 쿼리 키 처리. `allow`: 마스터 키 한정으로 받는다. `deny`(기본): 받지 않고 `Authorization` 헤더 사용을 안내하는 401을 준다. 쿼리 값은 프록시 접근 로그에 남는다 |
 | MEMENTO_AUTH_STORE_UNAVAILABLE_STATUS | 401 | `api_keys` 조회 실패로 인증을 판정하지 못한 MCP `initialize`와 세션 자동 복구의 응답 상태. `401`(기본)은 키 무효와 같은 응답이며 세션 복구는 404다. `503`은 `Retry-After: 10`을 붙인 일시 장애 응답이다. 마스터 키 인증은 저장소와 무관하다. 조회 실패는 `mcp_auth_store_errors_total{operation}`과 `memento_auth_denied_total{reason="store_unavailable"}`로 집계한다 |
-| MEMENTO_SESSION_ID_POLICY | warn | MCP 세션 ID 수신 처리. `warn`(기본): 쿼리스트링(`?sessionId=`, `?mcp-session-id=`)으로 받은 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 `[Session] session id received in query string`, `recovery requested for non-issued id format` 경고로 기록하고 정상 처리한다. `enforce`: 쿼리 ID는 400, UUID가 아닌 ID의 복구는 404로 응답한다. 헤더(`MCP-Session-Id`)로 보낸 UUID 세션은 두 값 모두 영향이 없다. 로그와 reflect 프롬프트의 세션 ID는 앞 8자만 표기한다. `warn` 기간에 클라이언트가 정한 ID로 복구된 세션은 `enforce`로 바꾼 뒤에도 만료될 때까지 계속 동작한다. Legacy `/message?sessionId=`는 프로토콜 요구라 대상이 아니다 |
+| MEMENTO_SESSION_ID_POLICY | enforce | MCP 세션 ID 수신 처리. `warn`: 쿼리스트링(`?sessionId=`, `?mcp-session-id=`)으로 받은 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구를 `[Session] session id received in query string`, `recovery requested for non-issued id format` 경고로 기록하고 정상 처리한다. `enforce`(기본): 쿼리 ID는 400, UUID가 아닌 ID의 복구는 404로 응답한다. 헤더(`MCP-Session-Id`)로 보낸 UUID 세션은 두 값 모두 영향이 없다. 로그와 reflect 프롬프트의 세션 ID는 앞 8자만 표기한다. `warn` 기간에 클라이언트가 정한 ID로 복구된 세션은 `enforce`로 바꾼 뒤에도 만료될 때까지 계속 동작한다. Legacy `/message?sessionId=`는 프로토콜 요구라 대상이 아니다 |
 | MEMENTO_SECURITY_PROFILE | standard | 보안 프로파일. `strict`이면 개별 지정이 없는 `MEMENTO_WORKSPACE_READ_AUTHZ`, `MEMENTO_ANCHOR_PERMISSION`, `MEMENTO_DIRECTIVE_ORIGIN_GATE`, `MEMENTO_TOOL_ARGS_VALIDATION`, `MEMENTO_RESERVED_AGENT_IDS`, `MEMENTO_SESSION_ID_POLICY`를 `enforce`로, `MEMENTO_MISSING_WORKSPACE`를 `reject`로, `MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE`를 `false`로 둔다. 직접 적은 스위치는 그 값을 쓴다 |
-| MEMENTO_WORKSPACE_READ_AUTHZ | warn | 읽기 경로 workspace 허가. 대상은 tools/call의 recall, context, graph_explore, fragment_history, slot_list, reconstruct_history, search_traces와 resources/read 전체이고, 요청의 effective workspace(명시 `workspace` 인자, 없으면 키 기본 workspace, 둘 다 없으면 전역)를 API 키의 `allowed_workspaces`로 판정한다. 마스터 키와 `allowed_workspaces`가 NULL인 키는 제한이 없고, 값이 있는 키는 목록의 workspace와 전역(workspace 없음) 파편만 읽는다. 저장소 전체를 집계하는 도구(memory_stats)는 전체 workspace 대상이며 지금은 마스터 전용이다. 같은 스위치가 master가 아닌 세션의 master 전용 mode preset(`audit`) 요청(`X-Memento-Mode` 헤더, `initialize`의 `params.mode`, 키 `default_mode`)도 판정한다. `warn`(기본): 허가 밖 요청을 그대로 처리하고(preset은 무시해 전체 도구를 노출) `memento_workspace_read_authz_total{surface,reason,outcome="would_deny"}`와 `[WorkspaceReadAuthz] would_deny` 경고 로그(키 id, 표면, 사유, 대상 workspace 또는 preset과 출처)를 남긴다. `enforce`: 허가 밖 읽기는 처리기에 들어가지 않고 JSON-RPC 오류 `-32001`로 끝나며, master 전용 preset 요청은 세션을 만들지 않고 HTTP 403과 `-32001`로 거부한다(`outcome="denied"`). 허가된 범위 제한 키의 검색은 파편 단위로도 같은 판정(SearchScope)을 적용한다. `off`: 판정하지 않는다. 사유 라벨: `explicit_out_of_range`, `default_out_of_range`(키 기본 workspace가 `allowed_workspaces` 밖), `all_workspaces`, `lookup_failed`(`allowed_workspaces` 조회 실패), `preset_requires_master`. `enforce`로 바꾸기 전에 `warn` 기간의 would_deny 로그를 키별로 확인한다. `allowed_workspaces` 변경은 키별 30초 캐시를 거쳐 적용된다. `warn` 기간에 master 전용 preset으로 열린 세션은 `enforce`로 바꾼 뒤에도 만료될 때까지 preset을 무시한 채 동작한다. 호출 시점에 읽는다 |
-| MEMENTO_SESSION_CREDENTIAL_CHECK | enforce | 유효한 세션의 요청(`POST /mcp`, `GET /mcp`, `POST /message`)에 자격 증명이 함께 오면 그 자격 증명이 지금 유효한지, 세션의 주체와 같은지 본다. 자격 증명을 보내지 않은 요청은 판정하지 않는다. `warn`은 `memento_session_credential_total{result}`(absent, match, invalid, mismatch)와 경고 로그만 남기고 요청을 처리한다. `enforce`(기본)는 무효하거나 만료된 자격 증명을 401(`WWW-Authenticate` 포함), 유효하지만 세션과 다른 주체의 자격 증명을 403으로 거부한다. `off`는 판정하지 않는다. 호출 시점에 읽는다 |
+| MEMENTO_WORKSPACE_READ_AUTHZ | enforce | 읽기 경로 workspace 허가. 대상은 tools/call의 recall, context, graph_explore, fragment_history, slot_list, reconstruct_history, search_traces와 resources/read 전체이고, 요청의 effective workspace(명시 `workspace` 인자, 없으면 키 기본 workspace, 둘 다 없으면 전역)를 API 키의 `allowed_workspaces`로 판정한다. 마스터 키와 `allowed_workspaces`가 NULL인 키는 제한이 없고, 값이 있는 키는 목록의 workspace와 전역(workspace 없음) 파편만 읽는다. 저장소 전체를 집계하는 도구(memory_stats)는 전체 workspace 대상이며 지금은 마스터 전용이다. 같은 스위치가 master가 아닌 세션의 master 전용 mode preset(`audit`) 요청(`X-Memento-Mode` 헤더, `initialize`의 `params.mode`, 키 `default_mode`)도 판정한다. `warn`: 허가 밖 요청을 그대로 처리하고(preset은 무시해 전체 도구를 노출) `memento_workspace_read_authz_total{surface,reason,outcome="would_deny"}`와 `[WorkspaceReadAuthz] would_deny` 경고 로그(키 id, 표면, 사유, 대상 workspace 또는 preset과 출처)를 남긴다. `enforce`(기본): 허가 밖 읽기는 처리기에 들어가지 않고 JSON-RPC 오류 `-32001`로 끝나고 오류 문구에 그 키가 읽을 수 있는 workspace와 고친 호출의 예를 싣는다. master 전용 preset 요청은 세션을 만들지 않고 HTTP 403과 `-32001`로 거부한다(`outcome="denied"`). 허가된 범위 제한 키의 검색은 파편 단위로도 같은 판정(SearchScope)을 적용한다. `off`: 판정하지 않는다. 사유 라벨: `explicit_out_of_range`, `default_out_of_range`(키 기본 workspace가 `allowed_workspaces` 밖), `all_workspaces`, `lookup_failed`(`allowed_workspaces` 조회 실패), `preset_requires_master`. `allowed_workspaces` 변경은 키별 30초 캐시를 거쳐 적용된다. `warn` 기간에 master 전용 preset으로 열린 세션은 `enforce`로 바꾼 뒤에도 만료될 때까지 preset을 무시한 채 동작한다. 호출 시점에 읽는다 |
+| MEMENTO_SESSION_CREDENTIAL_CHECK | enforce | 유효한 세션의 요청(`POST /mcp`, `GET /mcp`, `POST /message`)마다 자격 증명이 함께 왔는지, 지금 유효한지, 세션의 주체와 같은지 본다. `warn`은 `memento_session_credential_total{result}`(absent, match, invalid, mismatch)와 경고 로그만 남기고 요청을 처리한다. `enforce`(기본)는 자격 증명이 없거나 무효이거나 만료됐으면 401(`WWW-Authenticate` 포함), 유효하지만 세션과 다른 주체의 것이면 403으로 거부한다. `off`는 판정하지 않는다. 첫 요청에만 자격 증명을 보내는 클라이언트는 모든 요청에 보내도록 고친다. 고칠 수 없으면 `warn`을 쓴다. `MEMENTO_AUTH_DISABLED=true`인 서버는 판정하지 않는다. 호출 시점에 읽는다 |
 | MCP_ALLOW_AUTO_DCR_REGISTER | false | `true`로 설정 시 `/authorize`에서 신뢰 목록(기본 신뢰 도메인, `OAUTH_TRUSTED_ORIGINS`, `OAUTH_ALLOWED_REDIRECT_URIS`, localhost)에 없는 `redirect_uri`를 가진 미등록 `client_id`의 자동 등록을 허용한다. 기본 `false`는 그 경우 `invalid_client`로 거부하고 RFC 7591 `POST /register` 경유를 요구한다. 신뢰 목록에 있는 `redirect_uri`는 이 값과 무관하게 자동 등록된다 |
 | OAUTH_ALLOWED_REDIRECT_URIS | (없음) | OAuth redirect_uri 정확 일치 허용 목록 (쉼표 구분). OAUTH_TRUSTED_ORIGINS와 별도로 동작 |
 | MEMENTO_DCR_MAX_PER_HOUR | 100 | `/register`와 `GET /authorize` 자동 등록의 시간당 등록 상한 (프로세스 단위 고정 창). 유효한 API 키를 Bearer로 제시한 등록(키에 묶인 등록)과 그 밖의 등록은 같은 상한값을 쓰되 따로 센다. 초과하면 429와 `Retry-After`(현재 창이 끝나기까지 남은 초, 올림, 최소 1). `0`이면 상한 없음. 호출 시점에 읽는다 |
 | DEFAULT_DAILY_LIMIT | 10000 | API 키 생성 시 기본 일일 호출 한도 |
 | DEFAULT_PERMISSIONS | read,write | API 키 생성 시 기본 권한 |
 | DEFAULT_FRAGMENT_LIMIT | (없음) | API 키 생성 시 기본 파편 할당량. 미설정 시 무제한 |
-| FRAGMENT_DEFAULT_LIMIT | 5000 | 1 이상의 정수. 값을 읽어 기동 시 검사하지만 처리에는 쓰이지 않는다. API 키 생성의 기본 할당량은 `DEFAULT_FRAGMENT_LIMIT`이 정한다 |
 | DEDUP_BATCH_SIZE | 100 | 시맨틱 중복 제거 배치 크기 |
 | DEDUP_MIN_FRAGMENTS | 5 | dedup 최소 파편 수. 이 수 미만이면 중복 제거를 건너뛴다 |
 | DEDUP_TIME_BUDGET_MS | 1200000 | semantic_dedup 단계의 시간 상한(ms, 60000~86400000). 넘으면 남은 topic은 다음 주기에 처음부터 본다 |
@@ -395,9 +435,9 @@ REDIS_ENABLED=true면 Redis에 상태 저장, 아니면 in-memory.
 
 | 변수 | 기본값 | 설명 |
 |------|--------|------|
-| LLM_TOKEN_BUDGET_INPUT | (없음) | 입력 토큰 상한. 설정 시 초과 요청 거부. 미설정 시 관측만 |
-| LLM_TOKEN_BUDGET_OUTPUT | (없음) | 출력 토큰 상한 |
-| LLM_TOKEN_BUDGET_WINDOW_SEC | 86400 | 리셋 주기 (초). 기본 1일 |
+| LLM_TOKEN_BUDGET_INPUT | (없음) | 한 기간에 LLM으로 보낼 수 있는 입력 토큰 수. 이르면 다음 기간까지 LLM을 부르지 않고, LLM을 쓰는 작업은 LLM이 없을 때처럼 건너뛰거나 규칙으로 처리한다. 비우면 세기만 한다 |
+| LLM_TOKEN_BUDGET_OUTPUT | (없음) | 한 기간에 LLM에서 받을 수 있는 출력 토큰 수. 이르렀을 때의 동작은 입력과 같다 |
+| LLM_TOKEN_BUDGET_WINDOW_SEC | 86400 | 토큰을 세는 기간(초). 86400이면 DB에 적은 하루 합계로 판정하므로 여러 서버가 한도를 함께 쓴다. 다른 값이면 서버마다 따로 센다 |
 
 ##### 지원 Provider 목록
 
@@ -471,7 +511,6 @@ MEMENTO_FRAME_OPTIONS=deny
 |------|--------|------|
 | SSE_HEARTBEAT_INTERVAL_MS | 25000 | SSE heartbeat ping 전송 간격 (ms). 클라이언트 연결 유지 확인용 |
 | SSE_MAX_HEARTBEAT_FAILURES | 10 | 연속 heartbeat 전송 실패 허용 횟수. 초과 시 세션 자동 종료. write backpressure 및 네트워크 오류 감지 |
-| SSE_RETRY_MS | 5000 | SSE 재연결 대기 시간 (ms). 클라이언트 `retry:` 필드로 전달 |
 | MCP_IDLE_REFLECT_HOURS | 24 | 세션 idle 중간 autoReflect 임계 시간 (시간). 이 시간 이상 비활성 상태인 세션에 주기 정리 시 중간 reflect를 실행하여 기억 손실을 방지. 0 설정 시 사실상 비활성화(단, 0h 초과 조건이므로 매 정리 주기마다 실행됨) |
 
 ### PostgreSQL
@@ -580,7 +619,7 @@ Claude Code와 Codex의 훅이 부르는 `POST /hooks/{client}/{event}`다. `cli
 
 #### 훅 실행체가 읽는 변수(서버 설정 아님)
 
-`anchormind hook`은 하네스가 실행하는 로컬 명령이며 서버의 `.env`나 작업 중인 저장소(cwd)의 `.env`를 읽지 않는다. 서버 주소와 키는 명령 인자 `--remote`, `--key` 또는 아래 프로세스 환경 변수에서만 읽고, 주소와 키는 언제나 같은 출처의 한 쌍으로 고른다. 이 변수들은 `.env.example`에 두지 않는다.
+`anchormind hook`은 하네스가 실행하는 로컬 명령이며 서버의 `.env`나 작업 중인 저장소(cwd)의 `.env`를 읽지 않는다. 서버 주소와 키는 명령 인자 `--remote`, `--key` 또는 아래 프로세스 환경 변수에서만 읽고, 주소와 키는 언제나 같은 출처의 한 쌍으로 고른다.
 
 | 변수 | 출처 | 설명 |
 |-|-|-|
@@ -667,7 +706,7 @@ detail 규칙: 키 이름이 본문이나 비밀을 가리키면(`content`, `bod
 | REDIS_DB | 0 | Redis 데이터베이스 번호 |
 | MEMENTO_REDIS_SESSION_FAIL_CLOSED | false | true이면 Redis 세션 저장 실패 시 요청을 실패 처리. false이면 경고 후 in-memory 세션으로 계속 동작 |
 | MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE | true | 전환 기간 동안 일반 API key의 non-default agentId 주장을 허용. 실제 사용 시 경고와 `mcp_legacy_unbound_agent_scope_total` 기록. 같은 key 내부 agent 인증은 보장하지 않으며, 이관 후 계수 증가가 없는지 확인하고 false로 strict 모드 적용. includePeerAgents는 항상 master 전용 |
-| MEMENTO_RESERVED_AGENT_IDS | warn | 내부 작업 전용 agentId(system, admin) 처리 방식. 정제 후 두 값과 같아지는 입력(예: `SYSTEM`, `sy.stem`)이 대상이다. warn은 요청을 통과시키고 `[AgentScope] reserved agentId requested: key=<키 앞 8자> mode=warn` 경고만 남긴다. enforce는 API key 요청을 FORBIDDEN(-32001)으로 거부한다. master key는 항상 허용. 경고가 일정 기간 없을 때 enforce로 전환 |
+| MEMENTO_RESERVED_AGENT_IDS | enforce | 내부 작업 전용 agentId(system, admin) 처리 방식. 정제 후 두 값과 같아지는 입력(예: `SYSTEM`, `sy.stem`)이 대상이다. warn은 요청을 통과시키고 `[AgentScope] reserved agentId requested: key=<키 앞 8자> mode=warn` 경고만 남긴다. enforce(기본)는 API key 요청을 FORBIDDEN(-32001)으로 거부한다. master key는 항상 허용 |
 | REDIS_MASTER_NAME | mymaster | Sentinel 마스터 이름 |
 | REDIS_SENTINELS | localhost:26379, localhost:26380, localhost:26381 | Sentinel 노드 목록. 쉼표로 구분된 host:port 형식 |
 
@@ -676,7 +715,6 @@ detail 규칙: 키 이름이 본문이나 비밀을 가리키면(`content`, `bod
 | 변수 | 기본값 | 설명 |
 |------|--------|------|
 | CACHE_ENABLED | REDIS_ENABLED 값과 동일 | 쿼리 결과 캐싱 활성화 |
-| CACHE_DB_TTL | 300 | DB 쿼리 결과 캐시 TTL (초) |
 | CACHE_SESSION_TTL | SESSION_TTL_MS / 1000 | 세션 캐시 TTL (초) |
 
 ### AI
@@ -700,6 +738,9 @@ detail 규칙: 키 이름이 본문이나 비밀을 가리키면(`content`, `bod
 | EMBEDDING_TIMEOUT_MS | 8000 | 임베딩 API 호출 1건당 절대 타임아웃(ms). `AbortSignal.timeout()`으로 적용되며 전체 데드라인 역할을 한다 |
 | EMBEDDING_MAX_RETRIES | 0 | OpenAI 호환 클라이언트의 자체 재시도 횟수. per-call 타임아웃이 이미 절대 데드라인이므로 재시도와 중첩되면 세마포어 점유 시간이 timeout × 재시도로 누적되는 것을 막기 위해 기본 0 |
 | EMBEDDING_CONCURRENCY | 6 | 프로세스 전역 임베딩 호출 동시성 상한. 임베딩 서비스 지연이 전체 요청 큐로 전파되는 것을 차단하는 세마포어 슬롯 수. 구간 임베딩 워커와 검색용 질의 임베딩이 같은 슬롯을 쓰므로 `MEMENTO_SEGMENT_CONCURRENCY`를 올릴 때는 이 값을 그보다 충분히 크게 둔다. |
+| MEMENTO_EMBEDDING_WORKER_BATCH | 32 | 저장한 파편의 벡터를 한 번에 만드는 수(1~200) |
+| MEMENTO_EMBEDDING_WORKER_INTERVAL_MS | 5000 | 벡터를 만들 파편이 있는지 확인하는 간격(100~600000ms) |
+| MEMENTO_EMBEDDING_WORKER_IDLE_ONLY_DELAY | true | `true`이면 벡터를 만들 파편이 남아 있는 동안 간격을 기다리지 않고 이어서 처리한다 |
 | EMBEDDING_SEM_WAIT_MS | 3000 | 임베딩 세마포어 슬롯 대기 타임아웃(ms). 초과 시 호출이 reject되고 `mcp_embedding_semaphore_wait_exceeded_total` 카운터가 증가한다 |
 
 ---
@@ -1532,7 +1573,7 @@ EMBEDDING_DIMENSIONS=768
 2. **initialize 파라미터**: `{ "method": "initialize", "params": { "mode": "<preset>" } }`
 3. **키 단위 기본값** (admin console 키 상세의 ACCESS POLICY 또는 `PATCH /v1/internal/model/nothing/keys/:id/policy`): `api_keys.default_mode` 컬럼 (migration-034). 마스터 전용 preset(`audit`)은 API 키에 지정할 수 없다. 변경 이후 열린 세션부터 적용된다
 
-master가 아닌 세션이 세 경로 어디로든 master 전용 preset을 요청하면 `MEMENTO_WORKSPACE_READ_AUTHZ`가 판정한다. `warn`(기본)은 preset을 무시해 전체 도구를 노출하고 `memento_workspace_read_authz_total{surface="mode_preset",outcome="would_deny"}`와 경고 로그(키 id, preset, 출처)를 남긴다. `enforce`는 세션을 만들지 않고 HTTP 403과 `-32001`로 거부한다.
+master가 아닌 세션이 세 경로 어디로든 master 전용 preset을 요청하면 `MEMENTO_WORKSPACE_READ_AUTHZ`가 판정한다. `enforce`(기본)는 세션을 만들지 않고 HTTP 403과 `-32001`로 거부한다. `warn`은 preset을 무시해 전체 도구를 노출하고 `memento_workspace_read_authz_total{surface="mode_preset",outcome="would_deny"}`와 경고 로그(키 id, preset, 출처)를 남긴다.
 
 | Preset | 설명 | excluded_tools 대표 예 | 권장 사용 맥락 |
 |--------|------|------------------------|----------------|

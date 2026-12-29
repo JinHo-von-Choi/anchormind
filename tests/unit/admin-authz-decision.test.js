@@ -55,7 +55,10 @@ const PLAN_TABLE   = {
   "logs.read"          : "O O - - - -",
   "oauth_client.manage": "O O - - - -",
   "admin_user.manage"  : "O - - - - -",
-  "system.update"      : "O - - - - -"
+  "system.update"      : "O - - - - -",
+  "settings.read"      : "O O - - - -",
+  "settings.write"     : "O O - - - -",
+  "settings.security"  : "O - - - - -"
 };
 
 /** PLAN_TABLE의 칸 값 */

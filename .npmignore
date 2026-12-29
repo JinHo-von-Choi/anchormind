@@ -14,7 +14,7 @@ coverage/
 .nyc_output/
 test-results/
 
-# 실행 환경 설정. .env.example과 .env.example.minimal만 배포한다.
+# 실행 환경 설정. .env.example만 배포한다.
 .env
 .env.local
 .env.*.local

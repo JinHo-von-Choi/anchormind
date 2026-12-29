@@ -188,9 +188,9 @@ describe("hook.reflect 처리기 등록", () => {
 
 describe("server.js 경로", () => {
   it("/hooks/ 경로는 handleHookPost로만 넘긴다", () => {
-    const src   = readFileSync(path.join(ROOT, "server.js"), "utf8");
+    const src   = readFileSync(path.join(ROOT, "lib", "server-main.js"), "utf8");
     const block = src.match(/url\.pathname\.startsWith\("\/hooks\/"\)\)\s*\{([\s\S]*?)\n {2}\}/);
-    assert.ok(block, "server.js에 /hooks/ 분기가 없다");
+    assert.ok(block, "lib/server-main.js에 /hooks/ 분기가 없다");
     const calls = [...block[1].matchAll(/await\s+([A-Za-z_]+)\(/g)].map(m => m[1]);
     assert.deepEqual(calls, ["handleHookPost"]);
   });

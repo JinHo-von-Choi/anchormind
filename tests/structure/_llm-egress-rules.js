@@ -10,6 +10,7 @@
  *
  * 규칙
  *   providerCalls     제공자 호출(callJson, callText)은 lib/llm/index.js, LlmProvider.js, providers/ 안에만 있다.
+ *                     설정 화면의 연결 시험(PROBE_FILE)은 기억을 읽지 않고 고정 문장만 보내므로 제외한다.
  *   providerImports   제공자 모듈은 lib/llm 안에서만 가져온다. registry.js는 lib/llm 밖에서 listProviderNames만 가져온다.
  *   runnerImports     raw CLI 실행 함수(run*CLI)는 provider와 lib/gemini.js 호환 shim만 가져오거나 다시 내보낸다.
  *   dispatchImports   dispatchChain은 lib/llm/index.js 밖에서 가져오거나 다시 내보내지 않는다(관문 없이 체인을 부르는 길).
@@ -67,6 +68,10 @@ export function resolveImport(file, source) {
   if (typeof source !== "string" || !source.startsWith(".")) return null;
   return path.posix.normalize(path.posix.join(path.posix.dirname(file), source));
 }
+
+/** 설정 화면의 LLM 연결 시험. 기억을 읽지 않는 별도 프로세스가 TEST_PROMPT만 보낸다 */
+const PROBE_FILE = "lib/settings/probe-child.js";
+const isProbeCall = (file, call) => file === PROBE_FILE && call.method === "callJson" && call.args[0]?.kind === "identifier" && call.args[0].name === "TEST_PROMPT";
 
 const PROVIDER_CALL_FILE = (file) =>
   file === "lib/llm/index.js" || file === "lib/llm/LlmProvider.js" || file.startsWith("lib/llm/providers/");
@@ -136,7 +141,7 @@ export function checkEgressStructure(sources) {
 
     if (!PROVIDER_CALL_FILE(file)) {
       for (const call of scan.calls) {
-        if (call.method === "callJson" || call.method === "callText") out.providerCalls.push(`${file}:${call.line} ${call.callee}`);
+        if ((call.method === "callJson" || call.method === "callText") && !isProbeCall(file, call)) out.providerCalls.push(`${file}:${call.line} ${call.callee}`);
       }
     }
 
@@ -146,7 +151,7 @@ export function checkEgressStructure(sources) {
       const label = `${file} -> ${spec.source} ${spec.imported ?? spec.kind}`;
 
       if (!inLlm && target.startsWith("lib/llm/providers/")) out.providerImports.push(label);
-      if (!inLlm && target === "lib/llm/registry.js" && !(spec.kind === "named" && spec.imported === "listProviderNames")) {
+      if (!inLlm && file !== PROBE_FILE && target === "lib/llm/registry.js" && !(spec.kind === "named" && spec.imported === "listProviderNames")) {
         out.providerImports.push(label);
       }
       const rawRunnerTarget = RUNNER_MODULES.includes(target);

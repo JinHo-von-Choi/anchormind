@@ -220,7 +220,7 @@ async function renderSuggestions(slot, name, reload) {
 /** 조건을 직접 정해 옮기기 */
 function renderManualMove(slot, name, workspaces, reload) {
   const topic   = textInput("topic에 들어 있는 낱말");
-  const session = textInput("세션 ID");
+  const session = textInput("세션 참조값 또는 세션 ID");
   const type    = select([["", "모든 유형"], ...["fact", "error", "decision", "procedure", "preference", "episode", "relation"].map((t) => [t, t])], "", "유형");
   const date    = (label) => { const n = el("input", INPUT_CLASS); n.type = "date"; n.setAttribute("aria-label", label); return n; };
   const from    = date("만든 날 (부터)");

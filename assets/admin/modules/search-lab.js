@@ -16,6 +16,7 @@ import { api }                           from "./api.js";
 import { showToast }                     from "./ui.js";
 import { fmt, fmtDate, truncate, loadingHtml } from "./format.js";
 import { el, checkbox, setParams, workspaceName, INPUT_CLASS } from "./fragment-ui.js";
+import { settingLine } from "./settings-lines.js";
 
 /** 검색 이벤트 id와 주소 질의를 서로 옮긴다. */
 export const searchLabRoute = {
@@ -203,6 +204,8 @@ export async function renderSearchLab(container) {
     sResult.appendChild(fragmentRows(res.data.fragments ?? []));
   });
   grid.appendChild(searchPanel);
+
+  searchPanel.appendChild(settingLine("rerank", "찾은 기억은 {v}."));
 
   /* 2. 검색 이벤트 */
   const eventPanel = section("검색 이벤트", "이벤트 id로 열거나 아래 최근 결과 0건 검색에서 고릅니다.");

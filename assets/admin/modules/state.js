@@ -41,6 +41,7 @@ export const state = {
 
   keyFilterGroup:  "",
   keyFilterStatus: "",
+  keyFilterCheck: "",
 
   memoryFilter: {
     q: "", topic: "", type: "", key_id: "", group_id: "", workspace_mode: "", workspace: "", status: "",

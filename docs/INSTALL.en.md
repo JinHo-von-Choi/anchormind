@@ -84,7 +84,8 @@ The order is `git pull`, `npm install`, `npm run migrate`, restart the service. 
 
 ## Environment Variables and Optional Setup
 
-- Start from `.env.example.minimal`; `.env.example` is the production-style example. All variables are in [Configuration](configuration.en.md).
+- `.env` only needs the values that start the server: port, master key, database and Redis connection. Copy `.env.example`.
+- Change everything else in [Settings](configuration.en.md#changing-settings-in-the-admin-console) in the admin console. To manage settings as files, add the variables from [Configuration](configuration.en.md) to `.env`.
 - To embed with a local model instead of an OpenAI key, follow the [local embedding guide](embedding-local.md).
 - LLM providers used for quality evaluation and automatic reflect, and their CLI installation, are in [LLM Providers](operations/llm-providers.md).
 

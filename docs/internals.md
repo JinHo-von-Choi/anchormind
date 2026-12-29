@@ -260,7 +260,7 @@ API 키로 연 MCP 세션은 사용할 때 `getCachedKeyState`로 키의 존재,
 
 ### 세션 ID 수신 정책
 
-`MEMENTO_SESSION_ID_POLICY`(`warn` 기본, `enforce`)가 세션 ID 수신을 정한다(`lib/session-id.js`). 쿼리스트링(`?sessionId=`, `?mcp-session-id=`)으로 받은 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구는 `warn`에서 경고 로그만 남기고 정상 처리한다. `enforce`에서는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. `MCP-Session-Id` 헤더로 보낸 UUID 세션과 Legacy `/message?sessionId=`는 영향이 없다. 로그와 reflect 프롬프트에는 세션 ID의 앞 8자만 표기한다(`lib/logging/session-ref.js`).
+`MEMENTO_SESSION_ID_POLICY`(`warn`, `enforce` 기본)가 세션 ID 수신을 정한다(`lib/session-id.js`). 쿼리스트링(`?sessionId=`, `?mcp-session-id=`)으로 받은 ID와 서버 발급 형식(UUID)이 아닌 ID의 자동 복구는 `warn`에서 경고 로그만 남기고 정상 처리한다. `enforce`에서는 쿼리 ID에 400, UUID가 아닌 ID의 복구에 404를 돌려준다. `MCP-Session-Id` 헤더로 보낸 UUID 세션과 Legacy `/message?sessionId=`는 영향이 없다. 로그와 reflect 프롬프트에는 세션 ID의 앞 8자만 표기한다(`lib/logging/session-ref.js`).
 
 ### SSE 연결 해제
 

@@ -58,8 +58,8 @@ describe("applyBaseResponseHeaders", () => {
     }
   });
 
-  it("server.js는 Origin 판정보다 먼저 공통 헤더를 붙인다", () => {
-    const src = readFileSync(path.join(ROOT, "server.js"), "utf8");
+  it("서버는 Origin 판정보다 먼저 공통 헤더를 붙인다", () => {
+    const src = readFileSync(path.join(ROOT, "lib", "server-main.js"), "utf8");
     const at  = src.indexOf("applyBaseResponseHeaders(res)");
     const vo  = src.indexOf("validateOrigin(req, res)");
     assert.ok(at > 0 && vo > 0 && at < vo);

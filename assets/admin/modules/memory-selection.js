@@ -74,7 +74,7 @@ export function renderDetailFilters(onApply) {
   ws.id       = "filter-workspace";
   const status = select(STATUS_OPTIONS, f.status ?? "", "상태");
   status.id   = "filter-status";
-  const session = textInput("세션 ID", f.session_id);
+  const session = textInput("세션 참조값 또는 세션 ID", f.session_id);
   session.id  = "filter-session-id";
   const client = textInput("클라이언트", f.client);
   client.id   = "filter-client";

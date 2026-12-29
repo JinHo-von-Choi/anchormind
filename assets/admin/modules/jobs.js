@@ -18,6 +18,7 @@ import {
 } from "./fragment-ui.js";
 import { JOB_KIND_LABELS, JOB_STATUS_LABELS, mountJob, renderJobSummary } from "./job-dialog.js";
 import { openRestore, openPurge, canRun }    from "./bulk-actions.js";
+import { settingLine }                       from "./settings-lines.js";
 
 const TRASH_PAGE_SIZE = 50;
 
@@ -111,7 +112,7 @@ async function renderTrash(slot, ctx, reload) {
   for (const node of [key, kind]) node.addEventListener("change", () => navigate("jobs", { tab: "trash", key: key.value, kind: kind.value }));
   const acts = el("div", "flex flex-wrap gap-2 ml-auto");
   const list = el("div", "");
-  put(slot, put(bar, kind, key, acts), put(list, loadingHtml()));
+  put(slot, settingLine("trash", "휴지통에 넣은 기억은 {v} 완전히 지운다."), put(bar, kind, key, acts), put(list, loadingHtml()));
 
   const filter = { status: view.kind, ...(view.key ? { key_id: view.key } : {}) };
   const res = await api(`/memory/fragments?${new URLSearchParams({ ...filter, detail: "true", limit: String(TRASH_PAGE_SIZE), page: String(view.page) })}`, { signal: ctx.signal });

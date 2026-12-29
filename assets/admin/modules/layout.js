@@ -54,6 +54,9 @@ const NAV_SECTIONS = [
     { id: "sessions", label: "세션",     icon: "settings_input_component" },
     { id: "logs",     label: "로그",     icon: "terminal" },
     { id: "audit",    label: "감사 로그", icon: "policy" }
+  ] },
+  { label: "시스템", items: [
+    { id: "settings", label: "설정", icon: "tune" }
   ] }
 ];
 

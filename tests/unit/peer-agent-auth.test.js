@@ -2,6 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 // This suite verifies the explicit strict-mode deployment contract.
 process.env.MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE = "false";
+// 저장소 없이 도는 시험이라 키의 허용 workspace를 조회할 수 없다. 그 거부는 workspace-read-authz 시험이 다룬다.
+process.env.MEMENTO_WORKSPACE_READ_AUTHZ = "warn";
 const { dispatchJsonRpc, handleToolsCall, handleToolsList } = await import("../../lib/jsonrpc.js");
 const { TOOL_REGISTRY } = await import("../../lib/tool-registry.js");
 

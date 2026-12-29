@@ -57,6 +57,8 @@ const ALLOWED = {
   "memory/LexicalCoverage.js": 1, // 어휘 채널 키별 채움 지표. 지표 수집 시점의 키별 집계 한 문장
   "memory/WorkingMemoryRows.js": 8, // 작업 기억 행의 조회와 삭제는 FragmentIndex의 작업 기억 계약 뒤에서 호출되며, FragmentWriter가 FragmentIndex를 가져오므로 데이터 계층으로 옮기면 가져오기 순환이 생긴다
   "memory/WorkingMemorySql.js": 1, // 키 삭제 트랜잭션이 키 행을 지우기 전에 그 키의 작업 기억 행을 지운다. 질의를 받는 client를 인자로 쓰므로 데이터 계층 객체를 거치지 않는다
+  "memory/embedding/rebuild.js": 1, // 임베딩 모델을 바꿀 때 모든 본문의 새 벡터를 만든다. 표 네 개를 같은 방식으로 읽는 작업이라 한곳에 둔다
+  "settings/recent.js": 1, // 설정 화면이 보여 주는 검토 대기 건수. 본문을 읽지 않는다
   "memory/consolidate/ConsolidatorGC.js": 12,
   "memory/consolidate/DigestBuilder.js": 5, // 정리 주기의 묶음 요약 생성: topic 묶음과 선호 묶음 선별, 묶음별 파편 조회, 출처가 닫힌 요약 판정. 묶음 집계와 요약 표 쓰기를 한 단계에 두어 FragmentReader에 일회성 집계 질의를 늘리지 않는다
   "memory/consolidate/FragmentGC.js": 11,

@@ -20,7 +20,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path             from "node:path";
 
 import { ROOT } from "./_source-scan.js";
-import { SAMPLE, routePairs, uncoveredRoutes } from "./_admin-checks.js";
+import { SAMPLE, HANDLE_SAMPLE, sampleOf, routePairs, uncoveredRoutes } from "./_admin-checks.js";
 import {
   ADMIN_ROUTES, ROUTE_SCOPES, findAdminRoute, compileRoutePath, isRateLimitedAdminRequest, RouteTableError
 } from "../../lib/admin/admin-route-table.js";
@@ -38,11 +38,10 @@ const NON_ROUTE_MODULES = new Set([
   "admin-principal", "admin-redact", "AdminUserStore", "admin-password", "admin-totp", "admin-seal",
   "admin-session-policy", "admin-user-rules", "ApiKeyLifecycleStore", "key-cidr", "admin-key-filter", "key-lifecycle", "key-lifecycle-limits",
   "key-material", "key-schema-state", "ReviewStore", "admin-handler-registry", "ToolCallUsage",
-  "fragment-write-rejection", "FragmentHealth", "group-access", "stats-aggregates", "RetentionPolicyStore",
+  "admin-step-up", "fragment-write-rejection", "FragmentHealth", "group-access", "stats-aggregates", "RetentionPolicyStore",
   "WorkspaceAliasStore", "search-event-queries", "fragment-edit", "fragment-filters", "fragment-target", "workspace-overview"
 ]);
 
-const sampleOf = (p) => p.split("/").map((seg) => (seg.startsWith(":") ? SAMPLE : seg)).join("/");
 const sourceOf = (module) => readFileSync(path.join(ADMIN_DIR, `${module}.js`), "utf8");
 
 /** 표에 오른 처리 모듈 */
@@ -83,7 +82,8 @@ describe("관리 라우트 표 항목 형식", () => {
   });
 
   it("형식이 붙은 경로 변수는 그 형식의 값만 받고, 같은 자리의 글자 그대로 조각은 받지 않는다", () => {
-    assert.equal(findAdminRoute("GET", `/sessions/${SAMPLE}`)?.entry.path, "/sessions/:id(uuid)");
+    assert.equal(findAdminRoute("GET", `/sessions/${HANDLE_SAMPLE}`)?.entry.path, "/sessions/:id(handle)");
+    assert.equal(findAdminRoute("GET", `/sessions/${SAMPLE}`), null, "세션 id 전체는 받지 않는다");
     for (const method of ["GET", "DELETE"]) assert.equal(findAdminRoute(method, "/sessions/purge"), null, method);
     assert.equal(findAdminRoute("POST", "/sessions/purge/reflect"), null);
     assert.throws(() => compileRoutePath("/x/:id(nope)"), RouteTableError);
@@ -156,6 +156,6 @@ describe("라우트 대응 검사의 변형 소스 시험", () => {
     const changed = sessions.replace('if (req.method === "DELETE" && sessionDeleteMatch) {', 'if (req.method === "PATCH" && sessionDeleteMatch) {');
     assert.notEqual(changed, sessions);
     const out = check(changed);
-    assert.ok(out.some((m) => m.includes(`PATCH /sessions/${SAMPLE}`)), out.join("; "));
+    assert.ok(out.some((m) => m.includes(`PATCH /sessions/${HANDLE_SAMPLE}`)), out.join("; "));
   });
 });

@@ -37,6 +37,7 @@ function makeDeps(overrides = {}) {
     admission            : async (args) => { calls.admission.push(args); return { seen: false, pending: 0 }; },
     enqueue              : async (event) => { calls.enqueue.push(event); return { id: "41" }; },
     scanMode             : () => "mask",
+    authorizeRead        : async () => ({ allowed: true }),
     now                  : () => new Date("2026-10-03T00:00:00Z"),
     ...overrides
   };

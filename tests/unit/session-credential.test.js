@@ -63,7 +63,17 @@ describe("세션 자격 증명 판정", () => {
     delete process.env.MEMENTO_SESSION_CREDENTIAL_CHECK;
   });
 
-  it("자격 증명이 없는 요청은 어느 모드에서도 거부하지 않는다", async () => {
+  it("세션 id만 보낸 요청은 기본값에서 401로 거부하고 warn에서는 통과시킨다", async () => {
+    delete process.env.MEMENTO_SESSION_CREDENTIAL_CHECK;
+    const absent = await checkSessionCredential(request(null), SESSION);
+    assert.deepEqual(absent, { result: "absent", reject: 401 });
+    const res = response();
+    assert.equal(rejectSessionCredential(request(null), res, absent, 3), true);
+    assert.equal(res.statusCode, 401);
+    assert.match(res.headers["www-authenticate"], /oauth-protected-resource/);
+    assert.match(JSON.parse(res.body).error.message, /on every request/);
+
+    process.env.MEMENTO_SESSION_CREDENTIAL_CHECK = "warn";
     assert.deepEqual(await checkSessionCredential(request(null), SESSION), { result: "absent", reject: null });
   });
 

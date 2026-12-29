@@ -11,7 +11,7 @@
  * 업데이트 확인을 수행하며, UPDATE_CHECK_DISABLED=true 로 비활성화할 수 있다.
  *
  * 지원 커맨드: serve, migrate, cleanup, backfill, stats, health, recall, remember,
- * inspect, update, export, import, completion, session, benchmark, anchor-scope, hook, init, audit, admin, group, workspace, key, retention.
+ * inspect, update, export, import, completion, session, benchmark, anchor-scope, hook, init, audit, admin, group, workspace, key, retention, settings, db.
  */
 import { parseArgs } from '../lib/cli/parseArgs.js';
 import { resolveHookRemote } from '../lib/cli/_remoteSettings.js';
@@ -27,6 +27,19 @@ import { withRowAuthorization } from '../lib/tools/row-authorization.js';
 const IS_HOOK                = process.argv[2] === "hook";
 const DOTENV_EXEMPT_COMMANDS = new Set(["hook", "init", "admin"]);
 if (!DOTENV_EXEMPT_COMMANDS.has(process.argv[2])) await import("../lib/env-file-load.js");
+
+/**
+ * 관리자 화면에서 저장한 설정을 얹지 않는 명령. serve는 서버가 스스로 읽고, settings와 db는 저장한 값을 고치거나 접속
+ * 계정을 바꾸는 명령이라 원래 환경으로 일한다. migrate는 설정 표를 만들기 전에도 실행된다.
+ */
+const SETTINGS_EXEMPT_COMMANDS = new Set([...DOTENV_EXEMPT_COMMANDS, "serve", "settings", "db", "migrate", "completion", "update", "health"]);
+
+/** 서버와 같은 값을 쓰도록 저장한 설정을 얹는다. 원격 서버에 맡기는 명령은 로컬 DB를 보지 않는다. */
+async function applySavedSettings(cmd, remoteUrl) {
+  if (remoteUrl || SETTINGS_EXEMPT_COMMANDS.has(cmd)) return;
+  const { loadSettingsForCli } = await import("../lib/settings/boot.js");
+  await loadSettingsForCli();
+}
 
 /** 서브커맨드 → lazy import 매핑. 각 모듈은 `default(args)`와 선택적 `usage` 문자열을 export한다. */
 const COMMANDS = {
@@ -55,10 +68,12 @@ const COMMANDS = {
   workspace:  () => import('../lib/cli/workspace.js'),
   retention:  () => import('../lib/cli/retention.js'),
   key:        () => import('../lib/cli/key.js'),
+  settings:   () => import('../lib/cli/settings.js'),
+  db:         () => import('../lib/cli/db.js'),
 };
 
 /** 원격 모드를 지원하지 않는 로컬 전용 명령 목록 */
-const LOCAL_ONLY_COMMANDS = new Set(["serve", "migrate", "cleanup", "backfill", "update", "export", "import", "benchmark", "anchor-scope", "audit", "admin", "group", "workspace", "retention", "key"]);
+const LOCAL_ONLY_COMMANDS = new Set(["serve", "migrate", "cleanup", "backfill", "update", "export", "import", "benchmark", "anchor-scope", "audit", "admin", "group", "workspace", "retention", "key", "settings", "db"]);
 
 /**
  * hook 명령의 서버 주소와 키. 프로세스 환경 변수만 읽는다(.env 파일은 읽지 않는다). Claude Code 플러그인
@@ -126,6 +141,8 @@ function printUsage() {
     '  workspace <suggest|aliases|alias|merge|move>  Manage workspace aliases, merge or move fragments between workspaces',
     '  key <transfer|purge>             Move or clear every memory of an API key (default: preview, --confirm)',
     '  retention <status|preview|set>   Automatic cleanup on/off and no-expiry per key or workspace',
+    '  settings <list|reset|seal-key>   Show or remove settings saved in the admin console',
+    '  db separate-role                 Create a DB account that row-level security applies to',
     '',
     'Options:',
     '  --help                      Show this help message',
@@ -135,7 +152,7 @@ function printUsage() {
     '  --timeout <ms>              원격 요청 타임아웃 밀리초 (default: 30000)',
     '',
     'Remote-capable commands: recall, remember, stats, inspect, context, health, session',
-    'Local-only commands: serve, migrate, cleanup, backfill, update, export, import, benchmark, anchor-scope, audit, admin, group, workspace, key, retention',
+    'Local-only commands: serve, migrate, cleanup, backfill, update, export, import, benchmark, anchor-scope, audit, admin, group, workspace, key, retention, settings, db',
   ];
   console.log(lines.join('\n'));
 }
@@ -187,6 +204,7 @@ async function main() {
   }
 
   try {
+    await applySavedSettings(cmd, remoteUrl);
     await runCommand(cmd, args, remoteUrl);
   } catch (err) {
     console.error(`[${cmd}] ${err.message}`);

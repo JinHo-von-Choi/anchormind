@@ -10,6 +10,7 @@ import { api }               from "./api.js";
 import { renderCommandBar }  from "./layout.js";
 import { loadStats }         from "./stats.js";
 import { createAutoRefresh } from "./auto-refresh.js";
+import { changedSettingsLine } from "./settings-lines.js";
 import { fmt, fmtBytes, loadingHtml, relativeTime } from "./format.js";
 
 /**
@@ -609,6 +610,7 @@ export function renderOpsPanel(stats) {
   const sw = stats?.switches;
   if (sw) {
     panel.appendChild(opsRow("기능 스위치", `켜짐 ${fmt(sw.on)} · 꺼짐 ${fmt(sw.off)} · 모드 ${fmt(sw.mode)} · 기본값과 다름 ${fmt(sw.nonDefaultCount)}`));
+    panel.appendChild(changedSettingsLine());
     if (Array.isArray(sw.invalid) && sw.invalid.length > 0) {
       panel.appendChild(opsRow("잘못된 설정값", sw.invalid.join(", "), "text-error"));
     }

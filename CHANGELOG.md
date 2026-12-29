@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-업그레이드 전에 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 10번을 확인한다.
+업그레이드 전에 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 10번과 11번을 확인한다.
 
 ### Added
 
@@ -15,9 +15,22 @@
 - 다국어 리랭커 모델 `RERANKER_MODEL=multilingual-small`.
 - 지표 `memento_input_rejected_total`, `memento_input_corrected_total`, `memento_input_recovered_total`.
 - `benchmark --token-budget`, 놓친 질의를 단계별로 나눈 `miss_stages`, 보정에 쓰지 않는 평가 자료 `tests/fixtures/recall-goldset-heldout.jsonl`, LoCoMo 변환 스크립트 `scripts/build-locomo-goldset.js`.
+- 관리 콘솔의 설정 화면. 서버 설정을 화면에서 찾아 바꾸고, 저장 전에 이전 값과 비교하고, 바꾼 기록에서 되돌린다. 재시작이 필요한 설정은 화면에서 서버를 다시 시작하고, 새 설정으로 뜨지 않으면 이전 값으로 돌아간다(migration-102).
+- 설정 화면에서 LLM 예비 목록과 API 키를 저장하고 연결을 시험하기, 임베딩 모델을 바꾸고 벡터를 다시 만들기.
+- 관리 콘솔 키 상세의 외부 전송 정책 카드, 공유 링크 화면의 "소유자가 다른 링크".
+- CLI `settings list|reset|seal-key`, `db separate-role`.
+- `MEMENTO_SETTINGS_SOURCE`, `MEMENTO_DB_OWNER_URL`.
 
 ### Changed
 
+- 세션 요청마다 자격 증명을 확인한다. 세션 ID만 보낸 요청은 401을 받는다.
+- `MEMENTO_WORKSPACE_READ_AUTHZ`, `MEMENTO_RESERVED_AGENT_IDS`, `MEMENTO_SESSION_ID_POLICY`의 기본값이 `enforce`다. 허용 workspace 밖을 읽어 거부하면 읽을 수 있는 workspace를 알려 준다.
+- 관리 API가 세션 id 대신 참조값을 돌려준다.
+- context의 미반영 세션 안내는 같은 키의 세션만 센다.
+- 표 소유자가 아닌 계정으로 접속하는 서버에서 행 수준 보안 정책이 검색을 느리게 하지 않는다(migration-103).
+- `LLM_TOKEN_BUDGET_INPUT`, `LLM_TOKEN_BUDGET_OUTPUT`에 이르면 다음 기간까지 LLM을 부르지 않는다.
+- 서버가 시작할 때 DB에 닿지 못하면 연결될 때까지 기다린다.
+- `.env.example`에는 서버를 띄우는 데 필요한 값만 있다.
 - `MEMENTO_TOOL_ARGS_VALIDATION`의 기본값이 `enforce`, `MEMENTO_MISSING_WORKSPACE`의 기본값이 `reject`다. 저장 상한을 넘는 본문은 잘라 저장하지 않고 거부한다.
 - recall 순위에서 유사도를 질의마다 저장된 파편 표본에 맞춰 0~1로 펴고, 가중치를 중요도 0.3, 최근성 0.1, 유사도 0.6으로 바꿨다. 기본 임베딩 모델로 저장 시각을 1년에 흩은 한국어 골드셋에서 정답이 1위인 비율이 6%에서 87%로 오른다.
 - 토큰 예산은 순위가 높은 파편부터 채운다.
@@ -25,6 +38,11 @@
 - `context(structured=true)`는 파편을 한 번씩만 싣고, `tokenBudget`을 응답 전체 크기로 센다. 최상위 `fragments` 목록은 없앴다.
 - 서버가 연결할 때 보내는 사용 안내를 3분의 1로 줄였다.
 - 리랭커는 최종 순위의 앞쪽 후보만 다시 줄 세우고, 나머지 후보도 뒤에 남긴다.
+
+### Removed
+
+- 읽는 곳이 없던 환경 변수 `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS`, `SSE_RETRY_MS`.
+- `.env.example.minimal`. `.env.example`을 쓴다.
 
 ### Fixed
 

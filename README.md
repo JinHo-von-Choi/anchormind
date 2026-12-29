@@ -106,13 +106,13 @@ git clone https://github.com/JinHo-von-Choi/anchormind.git
 cd anchormind
 npm install
 
-cp .env.example.minimal .env
+cp .env.example .env
 ```
 
 `.env`를 열고 두 가지만 바꾼다.
 
 - `MEMENTO_ACCESS_KEY`를 `change-me`가 아닌 값으로 바꾼다. 이 값은 마스터 키이며, `Authorization: Bearer` 토큰으로 쓰인다.
-- 아래 세 줄을 추가한다. 외부 API 키 없이 자연어 검색을 쓰기 위한 로컬 임베딩 설정이다.
+- 파일 끝에 있는 아래 세 줄의 주석을 푼다. 외부 API 키 없이 자연어 검색을 쓰기 위한 로컬 임베딩 설정이다.
 
 ```
 EMBEDDING_PROVIDER=transformers

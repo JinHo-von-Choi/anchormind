@@ -52,7 +52,7 @@ node bin/memento.js stats
 
 ### local-only (원격 접속 불가)
 
-`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, `retention` 는 직접 DB / 프로세스에 접근하는 명령이므로 `--remote` 플래그와 함께 사용하면 에러를 반환한다.
+`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, `retention`, `settings`, `db` 는 직접 DB / 프로세스에 접근하는 명령이므로 `--remote` 플래그와 함께 사용하면 에러를 반환한다.
 
 ### 원격 지원
 
@@ -93,6 +93,8 @@ node bin/memento.js stats
 | `workspace <sub>` | 키별 workspace 별칭, 병합, 파편 이동(suggest, aliases, alias, merge, move) | 아니오 |
 | `key <sub>` | 키의 기억을 다른 키로 옮기기와 비우기(transfer, purge) | 아니오 |
 | `retention <sub>` | 키·workspace별 자동 정리 켜고 끄기와 만료 없음(status, preview, set) | 아니오 |
+| `settings <sub>` | 관리자 화면에서 저장한 설정 보기와 지우기, 봉인 키 만들기(list, reset, seal-key) | 아니오 |
+| `db separate-role` | 표를 소유하지 않는 DB 계정을 만들어 서버가 쓰게 한다 | 아니오 |
 
 ---
 
@@ -678,6 +680,36 @@ memento-mcp retention set codex-key --workspace proj --auto-cleanup on --resume-
 - `preview`는 정리 주기와 같은 조건으로 센다. part_of 묶음 보호(`MEMENTO_RETENTION_PROTECT_PART_OF`)가 켜져 있으면 보호 중인 파편은 세지 않는다.
 - `--confirm`이 없으면 아무것도 바꾸지 않고, 자동 정리를 켜거나 만료 없음을 풀 때는 미리보기 수를 함께 보인다.
 - 바꾸면 감사 이벤트 `admin.key.retention_scope_update`를 outbox에 남긴다. Redis가 켜져 있으면 실행 중인 서버가 바로 반영하고, 없으면 최대 1분 뒤에 반영한다.
+
+---
+
+### settings
+
+관리자 화면에서 저장한 설정을 서버에서 본다. 잘못 저장한 값 때문에 화면에 들어갈 수 없을 때 쓴다.
+
+```bash
+anchormind settings list                      # 저장한 설정과 값, 바꾼 사람과 시각
+anchormind settings list --json
+anchormind settings reset ALLOWED_ORIGINS     # 저장한 값을 지우고 .env나 기본값으로 돌아간다
+anchormind settings seal-key --write          # 비밀값을 암호화할 봉인 키를 만들어 .env에 적는다
+```
+
+`list`는 비밀값을 `(비밀값)`으로만 보여 준다. `reset`은 바꾼 기록에 남고, 재시작해야 적용되는 설정이면 그렇게 알린다. `seal-key`는 이미 봉인 키가 있으면 바꾸지 않는다. 저장한 설정을 모두 무시하고 띄우려면 `MEMENTO_SETTINGS_SOURCE=env`로 서버를 시작한다.
+
+### db
+
+```bash
+anchormind db separate-role --dry-run         # 실행할 SQL만 본다
+anchormind db separate-role --write           # 계정을 만들고 .env를 고친다
+```
+
+서버가 표 소유자가 아닌 계정으로 접속하게 바꾼다. 그러면 PostgreSQL의 행 수준 보안이 키 사이의 기억을 한 번 더 막는다. 절차와 되돌리는 법은 [row-level-security.md](operations/row-level-security.md)에 있다.
+
+| 옵션 | 설명 |
+|-|-|
+| `--role <이름>` | 만들 계정 이름(기본 `memento_app`) |
+| `--dry-run` | SQL을 보여 주기만 한다 |
+| `--write` | 현재 폴더의 `.env`(또는 `DOTENV_CONFIG_PATH`)를 고친다. 없으면 바꿀 값을 출력한다 |
 
 ---
 

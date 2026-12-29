@@ -86,12 +86,13 @@ export const graphRoute = {
   fromQuery(query) {
     state.graphTopic = query.get("topic") ?? "";
     state.graphView  = query.get("view") === "links" ? "links" : "graph";
+    state.graphLinkOwner = query.get("owner") === "other" ? "other" : "";
     state.graphKeyId = query.get("key_id") ?? "";
     state.graphWorkspace = query.get("workspace") ?? "";
   },
   toQuery() {
     return state.graphView === "links"
-      ? { view: "links", key_id: state.graphKeyId, workspace: state.graphWorkspace }
+      ? { view: "links", owner: state.graphLinkOwner, key_id: state.graphKeyId, workspace: state.graphWorkspace }
       : { topic: state.graphTopic ?? "", workspace: state.graphWorkspace };
   }
 };
@@ -818,7 +819,7 @@ async function loadGraph() {
     if (ct) row("생성", ct);
     const at = relTime(d.accessed_at);
     if (at) row("최근 조회", at);
-    if (d.session_id) row("세션", d.session_id.slice(0, 16) + "…");
+    if (d.session_id) row("세션", d.session_id);
     tooltip.appendChild(grid);
 
     /* 에피소드 context_summary */

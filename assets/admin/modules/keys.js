@@ -13,6 +13,9 @@ import { renderKeyLifecycleCard, secretOnceDisplay } from "./key-lifecycle.js";
 import { renderKeyAccessCard }       from "./key-access.js";
 import { renderKeyRetentionCard }    from "./key-retention.js";
 import { renderKeyMemoryCard, showKeyInUse } from "./key-memory.js";
+import { renderKeyEgressCard }       from "./key-egress.js";
+import { settingLine }               from "./settings-lines.js";
+import { select }                    from "./fragment-ui.js";
 
 export function renderKeyKpiRow(keys) {
   const total    = keys.length;
@@ -106,10 +109,10 @@ export function parseWorkspaceLines(text) {
  * @returns {{ value: string, label: string }[]}
  */
 export function keyModeChoices(stored) {
-  const choices = [{ value: "", label: "(none)" }]
+  const choices = [{ value: "", label: "정하지 않음" }]
     .concat(KEY_MODE_OPTIONS.map(name => ({ value: name, label: name })));
   if (stored && !KEY_MODE_OPTIONS.includes(stored)) {
-    choices.push({ value: stored, label: stored + " (not editable here)" });
+    choices.push({ value: stored, label: stored + " (여기서 바꿀 수 없음)" });
   }
   return choices;
 }
@@ -156,14 +159,14 @@ function policyRow(labelText, control, hint) {
   const head = document.createElement("div");
   head.className = "flex justify-between items-center";
   const label = document.createElement("span");
-  label.className = "text-[10px] font-bold text-slate-500 uppercase tracking-wider";
+  label.className = "text-[11px] font-bold text-slate-400 whitespace-nowrap";
   label.textContent = labelText;
   head.appendChild(label);
   head.appendChild(control);
   row.appendChild(head);
   if (hint) {
     const note = document.createElement("p");
-    note.className = "text-[10px] text-slate-500";
+    note.className = "text-[11px] text-slate-400";
     note.textContent = hint;
     row.appendChild(note);
   }
@@ -184,7 +187,7 @@ export function renderKeyPolicyCard(key, container) {
 
   const title = document.createElement("h4");
   title.className = "text-[10px] font-bold text-slate-400 tracking-widest uppercase font-label";
-  title.textContent = "ACCESS POLICY";
+  title.textContent = "접근 정책";
   card.appendChild(title);
 
   const modeSelect = document.createElement("select");
@@ -198,7 +201,8 @@ export function renderKeyPolicyCard(key, container) {
     modeSelect.appendChild(opt);
   });
   modeSelect.value = key.default_mode ?? "";
-  card.appendChild(policyRow("DEFAULT MODE", modeSelect, "Applies to sessions opened after the change. A header or initialize mode takes precedence."));
+  card.appendChild(policyRow("기본 모드", modeSelect, key.default_mode ? "이 키로 여는 세션은 이 모드로 시작한다. 클라이언트가 헤더나 initialize로 모드를 보내면 그 값을 쓴다."
+      : "따로 정하지 않아 모든 도구를 쓰는 모드로 시작한다. 바꾸면 그 뒤에 여는 세션부터 적용된다."));
 
   const restrictCb = document.createElement("input");
   restrictCb.type = "checkbox";
@@ -209,16 +213,15 @@ export function renderKeyPolicyCard(key, container) {
   wsArea.className = "form-input w-full text-xs font-mono";
   wsArea.id = "key-policy-workspaces";
   wsArea.rows = 3;
-  wsArea.placeholder = "one workspace per line";
+  wsArea.placeholder = "한 줄에 하나씩";
   wsArea.value = Array.isArray(key.allowed_workspaces) ? key.allowed_workspaces.join("\n") : "";
   wsArea.disabled = !restrictCb.checked;
   restrictCb.addEventListener("change", () => { wsArea.disabled = !restrictCb.checked; });
-  card.appendChild(policyRow("RESTRICT WORKSPACES", restrictCb,
-    "Unchecked allows every workspace. A workspace outside the list raises a warning; the write is rejected only when "
-    + "MEMENTO_WORKSPACE_GATE=true and the hard gate is on. A write without a workspace always passes. An empty list "
-    + "treats every workspace claim as outside the set. Up to "
-    + KEY_WORKSPACE_LIMITS.count + " entries of " + KEY_WORKSPACE_LIMITS.length + " characters."));
+  card.appendChild(policyRow("허용 workspace", restrictCb,
+    "켜면 아래에 적은 workspace만 읽는다. 저장은 정책 위반 거부를 켜고 서버의 MEMENTO_WORKSPACE_GATE도 켰을 때만 막고, 그 밖에는 "
+    + `경고만 남긴다. 한 줄에 하나씩, ${KEY_WORKSPACE_LIMITS.length}자까지 ${KEY_WORKSPACE_LIMITS.count}개를 적을 수 있다. 목록을 비우면 모든 workspace가 제한 밖이 된다.`));
   card.appendChild(wsArea);
+  card.appendChild(settingLine("workspace_read", "제한 밖을 읽으려 하면 {v}."));
 
   /* default_workspace는 별도 경로(/keys/:id/workspace)로 저장한다 */
   const defaultWsWrap = document.createElement("div");
@@ -250,24 +253,24 @@ export function renderKeyPolicyCard(key, container) {
   });
   defaultWsWrap.appendChild(defaultWsInput);
   defaultWsWrap.appendChild(defaultWsSave);
-  card.appendChild(policyRow("DEFAULT WORKSPACE", defaultWsWrap,
-    "Workspace applied when a call names none. Clearing it stores calls without a workspace in the global scope."));
+  card.appendChild(policyRow("기본 workspace", defaultWsWrap,
+    "요청과 세션에 workspace가 없을 때 쓰는 이름이다."));
 
   const gateCb = document.createElement("input");
   gateCb.type = "checkbox";
   gateCb.id = "key-policy-hard-gate";
   gateCb.className = "accent-primary";
   gateCb.checked = key.symbolic_hard_gate === true;
-  card.appendChild(policyRow("SYMBOLIC HARD GATE", gateCb, "Rejects a remember call that violates a policy rule."));
+  card.appendChild(policyRow("정책 위반 거부", gateCb, key.symbolic_hard_gate ? "이 키는 정책 규칙에 어긋나는 저장을 거부한다." : "정책 규칙에 어긋나도 저장하고 경고만 남긴다. 켜면 거부한다."));
 
   const saveBtn = document.createElement("button");
   saveBtn.className = "btn btn-primary w-full";
   saveBtn.id = "key-policy-save";
-  saveBtn.textContent = "SAVE POLICY";
+  saveBtn.textContent = "정책 저장";
   let confirmingEmpty = false;
   const resetConfirm  = () => {
     confirmingEmpty     = false;
-    saveBtn.textContent = "SAVE POLICY";
+    saveBtn.textContent = "정책 저장";
   };
   [modeSelect, restrictCb, wsArea, gateCb].forEach(el => {
     el.addEventListener("change", resetConfirm);
@@ -280,16 +283,16 @@ export function renderKeyPolicyCard(key, container) {
       workspacesText: wsArea.value,
       hardGate      : gateCb.checked
     });
-    if (Object.keys(patch).length === 0) { showToast("No policy changes", "warning"); return; }
+    if (Object.keys(patch).length === 0) { showToast("바뀐 내용이 없다", "warning"); return; }
     if (needsEmptyWorkspaceConfirm(patch) && !confirmingEmpty) {
       confirmingEmpty     = true;
-      saveBtn.textContent = "CONFIRM: EMPTY LIST, EVERY WORKSPACE CLAIM IS OUTSIDE THE SET";
+      saveBtn.textContent = "목록이 비어 모든 workspace를 막는다. 한 번 더 누르면 저장";
       return;
     }
     resetConfirm();
     const r = await api("/keys/" + key.id + "/policy", { method: "PATCH", body: patch });
     if (r.ok) {
-      showToast("Policy updated", "success");
+      showToast("정책을 저장했다", "success");
       Object.assign(key, {
         default_mode      : r.data.default_mode,
         allowed_workspaces: r.data.allowed_workspaces,
@@ -688,6 +691,7 @@ export function renderKeyInspector(key, container) {
 
   panel.appendChild(idCard);
   panel.appendChild(renderKeyPolicyCard(key, container));
+  panel.appendChild(renderKeyEgressCard(key));
   panel.appendChild(renderKeyLifecycleCard(key, () => renderKeys(container)));
   panel.appendChild(renderKeyAccessCard(key, state.keys));
   panel.appendChild(renderKeyMemoryCard(key, () => renderKeys(container)));
@@ -836,15 +840,25 @@ export function renderKeyInspector(key, container) {
   return panel;
 }
 
+const STALE_KEY_MS = 90 * 86_400_000;
+
+/** 설정 첫 화면의 "확인이 필요한 것"에서 넘어오는 조건. lib/settings/attention.js의 조건과 같다. */
+export const KEY_CHECKS = [
+  ["", "모든 키", () => true],
+  ["open", "만료일도 허용 주소도 없는 키", (k) => k.status === "active" && !k.expires_at && !k.allowed_cidrs?.length],
+  ["stale", "90일 넘게 쓰지 않은 키", (k) => k.status === "active" && Date.now() - new Date(k.last_used_at ?? k.created_at).getTime() > STALE_KEY_MS]
+];
+
 /** 선택한 키, 목록 필터와 주소 질의를 서로 옮긴다. */
 export const keysRoute = {
   fromQuery(query) {
     state.selectedKeyId   = query.get("key") || null;
     state.keyFilterGroup  = query.get("group") ?? "";
     state.keyFilterStatus = query.get("status") ?? "";
+    state.keyFilterCheck  = query.get("check") ?? "";
   },
   toQuery() {
-    return { key: state.selectedKeyId, group: state.keyFilterGroup, status: state.keyFilterStatus };
+    return { key: state.selectedKeyId, group: state.keyFilterGroup, status: state.keyFilterStatus, check: state.keyFilterCheck };
   }
 };
 
@@ -953,6 +967,11 @@ export async function renderKeys(container, { refetch = true } = {}) {
   statusChip.appendChild(statusSelect);
   filterBar.appendChild(statusChip);
 
+  const checkSelect = select(KEY_CHECKS.map(([id, label]) => [id, label]), state.keyFilterCheck, "확인할 키", "bg-transparent border-none outline-none text-[11px] text-slate-400 cursor-pointer");
+  checkSelect.id = "key-filter-check";
+  checkSelect.addEventListener("change", () => { state.keyFilterCheck = checkSelect.value; renderKeys(container, { refetch: false }); });
+  filterBar.appendChild(checkSelect);
+
   const countLabel = document.createElement("span");
   countLabel.className = "ml-auto text-[10px] text-slate-500 font-mono";
   countLabel.id = "key-filter-count";
@@ -972,6 +991,7 @@ export async function renderKeys(container, { refetch = true } = {}) {
       (k.groups ?? []).some(g => (typeof g === "string" ? g : g.id) === state.keyFilterGroup)
     );
   }
+  filteredKeys = filteredKeys.filter(KEY_CHECKS.find(([id]) => id === state.keyFilterCheck)?.[2] ?? KEY_CHECKS[0][2]);
   countLabel.textContent = filteredKeys.length + " / " + state.keys.length;
 
   /* Split layout */

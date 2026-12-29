@@ -4,7 +4,7 @@
     "lib/admin/admin-keys.js": 39,
     "lib/admin/admin-logs.js": 31,
     "lib/admin/admin-routes.js": 28,
-    "lib/admin/admin-sessions.js": 45,
+    "lib/admin/admin-sessions.js": 31,
     "lib/cli/anchor-scope.js": 25,
     "lib/cli/inspect.js": 38,
     "lib/cli/remember.js": 32,
@@ -14,7 +14,6 @@
     "lib/handlers/sse-handler.js": 21,
     "lib/jsonrpc.js": 42,
     "lib/llm/index.js": 31,
-    "lib/llm/registry.js": 24,
     "lib/llm/util/retry-hints.js": 32,
     "lib/memory/admin/AgentScopeBackfill.js": 24,
     "lib/memory/consolidate/ConsolidatorGC.js": 31,
@@ -35,19 +34,19 @@
     "lib/memory/write/FragmentFactory.js": 26,
     "lib/memory/write/FragmentWriter.js": 64,
     "lib/oauth.js": 45,
+    "lib/server-main.js": 50,
     "lib/sessions.js": 30,
     "lib/tools/memory.js": 36,
-    "lib/updater/update-executor.js": 28,
-    "server.js": 50
+    "lib/updater/update-executor.js": 28
   },
   "max-lines-per-function": {
-    "lib/admin/admin-sessions.js": 188,
+    "lib/admin/admin-sessions.js": 168,
     "lib/cli/inspect.js": 142,
     "lib/cli/stats.js": 121,
     "lib/memory/consolidate/ConsolidatorGC.js": 128,
     "lib/memory/link/ContradictionDetector.js": 130,
     "lib/memory/read/CaseRecall.js": 124,
-    "server.js": 127
+    "lib/server-main.js": 127
   },
   "max-lines": {
     "lib/admin/admin-memory.js": 852,

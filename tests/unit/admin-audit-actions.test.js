@@ -61,7 +61,8 @@ function declaredMethods(name) {
 }
 
 /** 선언 경로의 대표 경로 */
-const sampleOf = (p) => p.split("/").map(seg => (seg.startsWith(":") ? SAMPLE_ID : seg)).join("/");
+const HANDLE   = "6f1c0f7e22224000";
+const sampleOf = (p) => p.split("/").map(seg => (seg.startsWith(":") ? (seg.endsWith("(handle)") ? HANDLE : SAMPLE_ID) : seg)).join("/");
 
 describe("비GET 관리 라우트의 감사 행위 선언", () => {
   it("admin-keys 라우트 표의 비GET 항목마다 선언이 있다", () => {
@@ -118,6 +119,16 @@ describe("비GET 관리 라우트의 감사 행위 선언", () => {
     for (const r of routes) assert.equal(findAdminAuditAction(r.method, r.sample)?.entry.module, "admin-jobs", `${r.method} ${r.sample}`);
   });
 
+  it("admin-settings 라우트 표의 비GET 항목마다 설정 행위 선언이 있다", () => {
+    const line   = /\{\s*method:\s*"([A-Z]+)",\s*match:\s*(?:exact|regex)\("([^"]+)"\)/g;
+    const routes = [...source("admin-settings").matchAll(line)].filter(([, method]) => MUTATING.includes(method));
+    assert.ok(routes.length > 0);
+    for (const [, method, raw] of routes) {
+      const sample = raw.replace(/\([^)]+\)/g, SAMPLE_ID);
+      assert.equal(findAdminAuditAction(method, sample)?.entry.module, "admin-settings", `${method} ${sample}`);
+    }
+  });
+
   it("admin-consolidation 라우트 표의 비GET 항목마다 되돌리기 행위 선언이 있다", () => {
     const routes = keyRoutes("admin-consolidation").filter(r => MUTATING.includes(r.method));
     assert.equal(routes.length, 1);
@@ -137,7 +148,7 @@ describe("비GET 관리 라우트의 감사 행위 선언", () => {
 
   it("비GET 라우트를 판정하는 관리 모듈은 모두 위 검사 대상이다", () => {
     const covered = new Set(["admin-keys", "admin-memory", "admin-sessions", "admin-export", "admin-routes", "admin-audit",
-      "admin-users", "admin-user-auth", "admin-review", "admin-key-policies", "admin-consolidation", "admin-jobs"]);
+      "admin-users", "admin-user-auth", "admin-review", "admin-key-policies", "admin-consolidation", "admin-jobs", "admin-settings"]);
     for (const file of readdirSync(ADMIN_DIR).filter(f => f.endsWith(".js") && f !== "admin-audit-actions.js" && f !== "admin-route-table.js")) {
       const name = file.replace(/\.js$/, "");
       const text = source(name);
@@ -182,9 +193,9 @@ describe("감사 이벤트 값", () => {
     assert.deepEqual(event.detail, { method: "PATCH", path: "/keys/6f1c0f7e/policy", status: 200 });
   });
 
-  it("세션 대상은 앞 8자만 남긴다", () => {
-    const event = adminAuditEvent({ method: "DELETE", subPath: `/sessions/${SAMPLE_ID}`, maskedPath: "/sessions/6f1c0f7e", status: 200, outcome: "success", actor });
-    assert.deepEqual(event.target, { type: "session", id: SAMPLE_ID.slice(0, 8) });
+  it("세션 대상은 요청 경로의 참조값이다", () => {
+    const event = adminAuditEvent({ method: "DELETE", subPath: `/sessions/${HANDLE}`, maskedPath: `/sessions/${HANDLE}`, status: 200, outcome: "success", actor });
+    assert.deepEqual(event.target, { type: "session", id: HANDLE });
   });
 
   it("처리기 메모의 대상 id와 detail을 합친다", () => {

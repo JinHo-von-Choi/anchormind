@@ -89,7 +89,7 @@ const REVIEWED = new Map([
   ["lib/memory/consolidate/FragmentGC.js|inc|transition",                         "countTier 호출부의 고정 문자열(preference_permanent, hub_permanent, importance_permanent, warm_cold, permanent_cold)"],
   ["lib/memory/link/LinkStore.js|inc|producer",                                   "LINK_PRODUCERS 목록 또는 other로 닫는다"],
   ["lib/memory/link/LinkStore.js|inc|r.relationType",                             "fragment_links 관계 CHECK 제약을 통과한 값이다(쓰기가 성공한 뒤에만 센다)"],
-  ["server.js|recordHttpRequest|req.method",                                      "Node HTTP 파서가 http.METHODS(35개) 밖 메서드를 400으로 끊는다"],
+  ["lib/server-main.js|recordHttpRequest|req.method",                                      "Node HTTP 파서가 http.METHODS(35개) 밖 메서드를 400으로 끊는다"],
   ["lib/handlers/health-handler.js|recordHttpRequest|req.method",                 "Node HTTP 파서가 http.METHODS(35개) 밖 메서드를 400으로 끊는다"],
   ["lib/handlers/health-handler.js|recordHttpRequest|statusCode",                 "200 또는 503"],
   ["lib/handlers/mcp-handler.js|recordHttpRequest|req.method",                    "Node HTTP 파서가 http.METHODS(35개) 밖 메서드를 400으로 끊는다"],
@@ -114,7 +114,7 @@ const REVIEWED = new Map([
   ["lib/llm/index.js|observe|provider.name",                                      "등록된 provider 이름"],
   ["lib/llm/index.js|dec|provider.name",                                          "등록된 provider 이름"],
   ["lib/llm/index.js|inc|primaryName",                                            "등록된 provider 이름"],
-  ["lib/llm/providers/OpenAICompatibleProvider.js|inc|this.name",                 "등록된 provider 이름"],
+  ["lib/llm/token-budget.js|inc|provider",                                        "등록된 provider 이름"],
   ["lib/llm/EgressGate.js|inc|this.label",                                        "stageLabel이 KNOWN_STAGES 또는 other로 닫는다"],
   ["lib/llm/EgressGate.js|inc|stageLabel(stage)",                                 "stageLabel이 KNOWN_STAGES 또는 other로 닫는다"],
   ["lib/llm/EgressGate.js|inc|provider.name",                                     "체인의 provider는 registry.createProvider가 등록된 이름으로만 만든다"],
@@ -175,7 +175,7 @@ function listJs(dir) {
 /** 운영 코드에서 검토 대상 라벨 식을 모은다. */
 function collectLabelExpressions() {
   const found = [];
-  const files = [...listJs(path.join(ROOT, "lib")), path.join(ROOT, "server.js")];
+  const files = [...listJs(path.join(ROOT, "lib")), path.join(ROOT, "lib", "server-main.js")];
   for (const file of files) {
     const rel    = path.relative(ROOT, file).split(path.sep).join("/");
     const linter = new Linter();

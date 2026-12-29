@@ -11,6 +11,9 @@ import { describe, it, mock, beforeEach } from "node:test";
 import assert                              from "node:assert/strict";
 import { Readable }                        from "node:stream";
 
+/** 세션 id만 보내는 요청으로 시험한다. 자격 증명 확인은 session-credential.test.js가 다룬다 */
+process.env.MEMENTO_SESSION_CREDENTIAL_CHECK = "off";
+
 let keyState;
 
 const realDb = await import("../../lib/tools/db.js");

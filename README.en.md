@@ -106,13 +106,13 @@ git clone https://github.com/JinHo-von-Choi/anchormind.git
 cd anchormind
 npm install
 
-cp .env.example.minimal .env
+cp .env.example .env
 ```
 
 Open `.env` and do two things.
 
 - Change `MEMENTO_ACCESS_KEY` to something other than `change-me`. It is the master key and is used as the `Authorization: Bearer` token.
-- Append the three lines below. They enable local embeddings so natural-language search works without an external API key.
+- Uncomment the three lines below at the end of the file. They enable local embeddings so natural-language search works without an external API key.
 
 ```
 EMBEDDING_PROVIDER=transformers

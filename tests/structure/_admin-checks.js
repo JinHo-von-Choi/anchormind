@@ -15,6 +15,13 @@ import { scanSource } from "./_source-scan.js";
 
 export const SAMPLE = "6f1c0f7e-2222-4000-8000-000000000003";
 
+/** 세션 참조값(lib/logging/session-handle.js) 형식의 예 */
+export const HANDLE_SAMPLE = "6f1c0f7e22224000";
+
+/** 라우트 표 경로의 변수 자리를 예로 채운다 */
+export const sampleOf = (route) =>
+  route.split("/").map((seg) => (seg.startsWith(":") ? (seg.endsWith("(handle)") ? HANDLE_SAMPLE : SAMPLE) : seg)).join("/");
+
 /** 처리기가 접두를 뺀 하위 경로로 비교하는 모듈 */
 const SUB_PATH_PREFIX = Object.freeze({ "admin-memory": "/memory" });
 
@@ -28,7 +35,8 @@ function samplesFromRegexSource(source) {
   const body     = source.replace(/^\^/, "").replace(/\$$/, "").replace(/\\\//g, "/");
   const optional = /\((\/[a-z-]+)\)\?/;
   const variants = optional.test(body) ? [body.replace(optional, "$1"), body.replace(optional, "")] : [body];
-  return variants.map((v) => v.replace(/\(\[\^\/\]\+\)|\(\[0-9a-f-\]\{36\}\)/g, SAMPLE));
+  return variants.map((v) => v.replace(/\(\[0-9a-f\]\{16\}\)/g, HANDLE_SAMPLE)
+    .replace(/\(\[\^\/\]\+\)|\(\[0-9a-f-\]\{36\}\)|\(\\\\d\{1,18\}\)|\(\[a-z_-\]\+\)/g, SAMPLE));
 }
 
 /** const NAME = `${BASE}/x` 형태의 경로 상수 */
@@ -54,13 +62,15 @@ function pathTokens(line, consts, prefix) {
     if (consts.has(m[1]) && m[1] !== "ADMIN_BASE") tokens.push([consts.get(m[1])]);
   }
   for (const m of line.matchAll(new RegExp(`/\\^${ADMIN_BASE_RE}(\\\\/[^\\s]*?)\\$/`, "g"))) tokens.push(samplesFromRegexSource(m[1]));
+  for (const m of line.matchAll(/match:\s*(?:exact|regex)\("(\/[^"]+)"\)/g)) tokens.push(samplesFromRegexSource(m[1]));
   if (prefix) {
     for (const m of line.matchAll(/\.match\(\/\^(\\\/[a-z][^\s]*?)\$\//g)) tokens.push(samplesFromRegexSource(m[1]).map((s) => prefix + s));
     for (const m of line.matchAll(/subPath\s*===\s*"(\/[^"]*)"/g)) tokens.push([prefix + m[1]]);
     for (const m of line.matchAll(/subPath\.startsWith\(\s*"(\/[^"]*\/)"\s*\)/g)) tokens.push([prefix + m[1] + SAMPLE]);
   }
   for (const m of line.matchAll(/url\.pathname\.endsWith\(\s*"(\/[^"]*)"\s*\)/g)) tokens.push([m[1]]);
-  return tokens;
+  /** 경로 표를 만드는 도우미의 정의(`${path}`)는 경로가 아니다 */
+  return tokens.filter((variants) => !variants.some((path) => path.includes("${")));
 }
 
 /** match 변수와 거기서 이어진 변수를 쓰는 메서드 비교의 메서드 목록 */
@@ -157,6 +167,8 @@ const GATE_CALL       = "requireFullScope";
 export const NON_DATA_IMPORTS = Object.freeze({
   "../logger.js"                        : null,
   "../utils.js"                         : null,
+  "../safe-compare.js"                  : null,
+  "../logging/session-handle.js"        : null,
   "../config.js"                        : null,
   "../env-parse.js"                     : null,
   "../ignored-errors.js"                : null,

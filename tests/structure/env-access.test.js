@@ -15,7 +15,7 @@ import fs               from "node:fs";
 import path             from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { scanTree, scanSource, kindOf, findViolations } from "../../scripts/env-access-report.mjs";
+import { scanTree, scanTreeReaders, scanSource, kindOf, findViolations, findUnlisted } from "../../scripts/env-access-report.mjs";
 import { ENV_ACCESS, CENTRAL_MODULES }                  from "../../config/env-access.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -26,6 +26,10 @@ const refsOf = (rel, source) => scanSource(rel, source);
 describe("환경 변수 접근 대장과 코드의 일치", () => {
   it("등록되지 않았거나 코드에 없거나 분류가 어긋난 접근이 없다", () => {
     assert.deepEqual(findViolations(scanTree()), []);
+  });
+
+  it("코드가 읽는 변수는 관리자 화면에 나오도록 설정 대장에 있다", () => {
+    assert.deepEqual(findUnlisted([...scanTree(), ...scanTreeReaders()]), []);
   });
 
   it("대장의 모든 항목이 분류, 변수, 사유를 갖추고 파일이 실제로 있다", () => {

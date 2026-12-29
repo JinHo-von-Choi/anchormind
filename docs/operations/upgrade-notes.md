@@ -36,6 +36,7 @@
 | slot 목록 도구와 모순 목록 색인이 들어간 업데이트 (migration-090 ~ 093) | [아래 8번](#8-slot-목록과-모순-목록-색인-migration-090--093) |
 | 세션 workspace와 관리 작업이 들어간 업데이트 (migration-094 ~ 098) | [아래 9번](#9-세션-workspace와-관리-작업-migration-094--098) |
 | 거부 응답과 검색 순위가 바뀌는 업데이트 (migration-099 ~ 101) | [아래 10번](#10-거부-응답과-검색-순위-migration-099--101) |
+| 세션 요청 인증이 바뀌고 관리자 화면 설정이 들어간 업데이트 (migration-102, 103) | [아래 11번](#11-세션-요청-인증과-관리자-화면-설정-migration-102-103) |
 
 ## 1. 앵커 권한, 관리자 계정, 본문 어휘 검색 (migration-053 ~ 060)
 
@@ -287,3 +288,44 @@ workspace는 호출 인자, 세션, 키의 `default_workspace` 순으로 정한�
 ### 검색 순위
 
 순위에서 유사도의 비중이 0.3에서 0.6으로 커지고 최근성은 0.3에서 0.1로 줄었다. 오래된 기억도 질문과 맞으면 앞에 나온다. `config/memory.js`의 `ranking`을 직접 고쳐 쓰던 설치는 [configuration.md](../configuration.md#임베딩-모델별-시맨틱-하한-semanticsearchmodelcalibration)를 보고 값을 다시 맞춘다.
+
+## 11. 세션 요청 인증과 관리자 화면 설정 (migration-102, 103)
+
+### 기본값이 거부로 바뀐 보안 설정
+
+`.env`에 값을 적어 둔 설치는 그 값이 그대로 적용된다.
+
+| 스위치 | 이전 기본값 | 새 기본값 | 달라지는 동작 |
+|-|-|-|-|
+| `MEMENTO_WORKSPACE_READ_AUTHZ` | `warn` | `enforce` | 키의 허용 workspace 밖을 읽는 요청을 거부하고 읽을 수 있는 workspace를 알려 준다 |
+| `MEMENTO_RESERVED_AGENT_IDS` | `warn` | `enforce` | API 키 요청이 `agentId`로 `system`이나 `admin`을 쓰면 거부한다 |
+| `MEMENTO_SESSION_ID_POLICY` | `warn` | `enforce` | 쿼리스트링으로 보낸 세션 ID는 400, UUID가 아닌 세션 ID의 복구는 404를 받는다 |
+
+`MEMENTO_SESSION_CREDENTIAL_CHECK=enforce`(기본)는 이제 자격 증명을 보내지 않은 세션 요청도 401로 거부한다. 첫 `initialize`에만 키를 보내던 클라이언트는 모든 요청에 `Authorization: Bearer <키>`를 보내야 한다. 바로 고칠 수 없는 클라이언트가 있거나 `MEMENTO_SSE_QUERY_KEY=allow`로 옛 SSE를 쓰면 `MEMENTO_SESSION_CREDENTIAL_CHECK=warn`으로 둔다.
+
+허용 workspace를 정해 둔 키는 아래 질의로 찾는다. 이 키를 쓰는 클라이언트가 목록 밖의 workspace를 읽고 있었다면 관리자 화면의 키 상세에서 목록에 더한다.
+
+```sql
+SELECT id, name, allowed_workspaces, default_workspace
+  FROM agent_memory.api_keys
+ WHERE status = 'active' AND allowed_workspaces IS NOT NULL;
+```
+
+### 관리 API의 세션 id
+
+`GET /sessions`와 로그, 검색 기록 응답은 세션 id 대신 16자리 참조값을 돌려준다. 세션 상세, 요약, 종료 경로는 이 참조값을 받는다. 세션 id로 관리 API를 부르던 스크립트는 목록에서 받은 값을 쓰게 바꾼다.
+
+### 설정
+
+- migration-102가 관리자 화면에서 저장한 설정을 담는 표를 만든다. 화면에서 아무것도 저장하지 않으면 지금까지처럼 `.env`와 환경 변수를 쓴다.
+- migration-103은 행 수준 보안 정책이 세션 변수를 질의마다 한 번만 읽게 바꾼다. 허용하는 행은 그대로고, 표 소유자가 아닌 계정으로 접속하는 서버의 검색이 빨라진다.
+- 화면에서 저장한 값은 `.env`보다 먼저다. 순서와 되돌리는 방법은 [configuration.md](../configuration.md#관리자-화면에서-바꾸기)에 있다.
+- 서버가 시작할 때 DB에 닿지 못하면 끝나지 않고 연결될 때까지 기다린다. 그동안 `/health/live`는 200, `/health/ready`는 503이다.
+- LLM API 키 같은 비밀값을 화면에서 저장하려면 `anchormind settings seal-key --write`로 봉인 키를 만들고 서버를 다시 시작한다. `MEMENTO_ADMIN_SEAL_KEY`가 이미 있으면 그대로 쓴다.
+- `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS`, `SSE_RETRY_MS`는 더 이상 읽지 않는다. 남아 있으면 기동할 때 경고가 나온다. `MEMENTO_CONFIG_STRICT=true`인 설치는 `.env`에서 지워야 서버가 뜬다.
+- `LLM_TOKEN_BUDGET_INPUT`이나 `LLM_TOKEN_BUDGET_OUTPUT`을 정해 둔 설치는 한도에 이르면 다음 기간까지 LLM을 부르지 않는다.
+- 예시 환경 파일은 `.env.example` 하나다. `.env.example.minimal`을 복사하던 스크립트는 이름을 바꾼다.
+
+### DB 계정 나누기
+
+서버가 표 소유자 계정으로 접속하면 PostgreSQL의 행 수준 보안이 적용되지 않는다. `anchormind db separate-role --write`로 서버가 쓸 계정을 따로 만들 수 있다. 하지 않아도 서버는 전처럼 동작한다. 절차는 [row-level-security.md](row-level-security.md)에 있다.

@@ -36,6 +36,7 @@ Most upgrades stop here. Only the cases below need extra work.
 | Update adds the slot list tool and the conflict list index (migration-090 to 093) | [Section 8](#8-slot-list-and-conflict-list-indexes-migration-090-to-093) |
 | Update adds the session workspace and admin jobs (migration-094 to 098) | [Section 9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
 | Update changes rejection responses and search ranking (migration-099 to 101) | [Section 10](#10-rejection-responses-and-search-ranking-migration-099-to-101) |
+| Update changes session request authentication and adds settings to the admin console (migration-102, 103) | [Section 11](#11-session-request-authentication-and-console-settings-migration-102-103) |
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
@@ -287,3 +288,44 @@ The workspace comes from the call argument, then the session, then the key's `de
 ### Search ranking
 
 Similarity now weighs 0.6 instead of 0.3 in the ranking, and recency 0.1 instead of 0.3, so an old memory that matches the question ranks first. If you edited `ranking` in `config/memory.js`, review the values against [configuration.en.md](../configuration.en.md#per-model-semantic-thresholds-semanticsearchmodelcalibration).
+
+## 11. Session request authentication and console settings (migration-102, 103)
+
+### Security settings whose default is now reject
+
+Installs that set a value in `.env` keep that value.
+
+| Switch | Old default | New default | What changes |
+|-|-|-|-|
+| `MEMENTO_WORKSPACE_READ_AUTHZ` | `warn` | `enforce` | Reads outside a key's allowed workspaces are rejected, and the response lists the workspaces the key can read |
+| `MEMENTO_RESERVED_AGENT_IDS` | `warn` | `enforce` | API-key requests that use `system` or `admin` as `agentId` are rejected |
+| `MEMENTO_SESSION_ID_POLICY` | `warn` | `enforce` | A session ID in the query string gets 400, and recovery of a session ID that is not a UUID gets 404 |
+
+`MEMENTO_SESSION_CREDENTIAL_CHECK=enforce` (default) now also rejects session requests without a credential with 401. Clients that sent the key only on the first `initialize` must send `Authorization: Bearer <key>` on every request. If a client cannot be changed yet, or you use the legacy SSE with `MEMENTO_SSE_QUERY_KEY=allow`, set `MEMENTO_SESSION_CREDENTIAL_CHECK=warn`.
+
+This query finds the keys with allowed workspaces. If a client of such a key was reading a workspace outside the list, add it to the list in the key detail of the admin console.
+
+```sql
+SELECT id, name, allowed_workspaces, default_workspace
+  FROM agent_memory.api_keys
+ WHERE status = 'active' AND allowed_workspaces IS NOT NULL;
+```
+
+### Session ids in the admin API
+
+`GET /sessions` and the log and search event responses return a 16-character reference instead of the session id. The session detail, reflect and terminate paths take this reference. Scripts that called the admin API with a session id should use the value from the list.
+
+### Settings
+
+- migration-102 creates the tables that hold settings saved in the admin console. Until you save something there, `.env` and environment variables are used as before.
+- migration-103 makes the row-level security policies read their session variables once per query instead of once per row. The visible rows stay the same, and searches get faster on servers that connect as a role that does not own the tables.
+- Values saved in the console take precedence over `.env`. The order and the ways back are in [configuration.en.md](../configuration.en.md#changing-settings-in-the-admin-console).
+- When the database cannot be reached at startup, the server waits for it instead of exiting. Meanwhile `/health/live` returns 200 and `/health/ready` 503.
+- To save secrets such as LLM API keys in the console, create a seal key with `anchormind settings seal-key --write` and restart the server. An existing `MEMENTO_ADMIN_SEAL_KEY` is used as is.
+- `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS` and `SSE_RETRY_MS` are no longer read. A warning appears at startup while they are set. With `MEMENTO_CONFIG_STRICT=true`, remove them from `.env` or the server does not start.
+- Installs that set `LLM_TOKEN_BUDGET_INPUT` or `LLM_TOKEN_BUDGET_OUTPUT` stop calling LLMs once the limit is reached, until the next period.
+- `.env.example` is the only example environment file. Scripts that copied `.env.example.minimal` need the new name.
+
+### Separating the database role
+
+PostgreSQL does not apply row-level security while the server connects as the table owner. `anchormind db separate-role --write` creates a separate role for the server. The server works as before without it. Steps are in [row-level-security.md](row-level-security.md).

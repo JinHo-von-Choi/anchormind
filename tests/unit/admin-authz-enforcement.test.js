@@ -33,7 +33,8 @@ function fakeRes() {
   };
 }
 
-const sampleOf = (p) => p.split("/").map((seg) => (seg.startsWith(":") ? SAMPLE : seg)).join("/");
+const HANDLE = "6f1c0f7e22224000";
+const sampleOf = (p) => p.split("/").map((seg) => (seg.startsWith(":") ? (seg.endsWith("(handle)") ? HANDLE : SAMPLE) : seg)).join("/");
 /** workspace를 주면 그룹 g-a(멤버 k-1)에 묶은 workspace 바인딩이다. */
 const groupBinding = (role, workspace) => ({ role, workspace, group_id: "g-a", key_ids: ["k-1"] });
 const session  = (role, workspace = null) => ({
@@ -95,8 +96,8 @@ describe("authorizeAdminRoute", () => {
     assert.equal(denied.res.statusCode, 403);
   });
 
-  it("세션 id 형식이 아닌 경로(GET /sessions/purge)는 /sessions/:id의 능력을 물려받지 않고 owner만 통과한다", () => {
-    assert.equal(authorize(session("viewer"), "GET", `/sessions/${SAMPLE}`).ok, true);
+  it("세션 참조값 형식이 아닌 경로(GET /sessions/purge)는 /sessions/:id의 능력을 물려받지 않고 owner만 통과한다", () => {
+    assert.equal(authorize(session("viewer"), "GET", `/sessions/${HANDLE}`).ok, true);
     assert.equal(authorize(session("viewer"), "GET", "/sessions/purge").ok, false);
     assert.equal(authorize(session("admin"), "DELETE", "/sessions/purge").ok, false);
     assert.equal(authorize(masterPrincipal(), "GET", "/sessions/purge").ok, true);

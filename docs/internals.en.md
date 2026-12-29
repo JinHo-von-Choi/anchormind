@@ -256,7 +256,7 @@ When an MCP session opened with an API key is used, `getCachedKeyState` rereads 
 
 ### Session ID Receipt Policy
 
-`MEMENTO_SESSION_ID_POLICY` (`warn` default, `enforce`) sets how session IDs are received (`lib/session-id.js`). Under `warn`, an ID received in the query string (`?sessionId=`, `?mcp-session-id=`) and the automatic recovery of an ID that does not have the server-issued format (UUID) only produce a warning log and are handled normally. Under `enforce`, a query ID receives 400 and the recovery of a non-UUID ID receives 404. UUID sessions sent in the `MCP-Session-Id` header and Legacy `/message?sessionId=` are not affected. Logs and reflect prompts show only the first 8 characters of a session ID (`lib/logging/session-ref.js`).
+`MEMENTO_SESSION_ID_POLICY` (`warn`, `enforce` default) sets how session IDs are received (`lib/session-id.js`). Under `warn`, an ID received in the query string (`?sessionId=`, `?mcp-session-id=`) and the automatic recovery of an ID that does not have the server-issued format (UUID) only produce a warning log and are handled normally. Under `enforce`, a query ID receives 400 and the recovery of a non-UUID ID receives 404. UUID sessions sent in the `MCP-Session-Id` header and Legacy `/message?sessionId=` are not affected. Logs and reflect prompts show only the first 8 characters of a session ID (`lib/logging/session-ref.js`).
 
 ### SSE Disconnect
 

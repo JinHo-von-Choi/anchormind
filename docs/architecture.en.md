@@ -214,10 +214,24 @@ lib/handlers/
 +-- sse-handler.js     handleLegacySseGet/Post (Legacy SSE)
 +-- oauth-handler.js   OAuth 5 endpoints (ServerMetadata, ResourceMetadata, Register, Authorize, Token)
 
+lib/settings/
++-- boot.js           Reads saved settings at startup and applies them to the environment. Waits while the database is unreachable
++-- startup.js        Judges a startup with new settings (goes back to the previous values on failure or when not ready within 60 seconds)
++-- restart.js        Re-executes the server under the same process id
++-- store.js          Reads, saves and undoes `server_settings` and change sets (`server_setting_revisions`)
++-- overlay.js        Resolves saved value, environment variable, default, in that order
++-- sync.js           Picks up changes made on other servers every 10 seconds
++-- secrets.js        Seals and opens secrets (`MEMENTO_ADMIN_SEAL_KEY`)
++-- validate.js, probe.js, probe-child.js Value checks before saving and connection tests in a separate process
++-- service.js        Read, save and undo used by the admin API
++-- attention.js, recent.js, key-overrides.js Items that need attention, recent rejection counts, keys with their own value
+
 lib/admin/
 +-- ApiKeyStore.js     API key CRUD, group CRUD, authentication verification (SHA-256 hash storage, raw key returned once only). `getGroupKeyIds(keyId)` -- returns the key IDs keyId can read (its own key and keys readable through group permissions; null input returns null immediately, no DB query)
 +-- group-access.js    Key group access decisions (readable key list, link/amend/forget permissions on other members' fragments) and member permission storage. Permission rules live in `lib/memory/groupGrants.js`
 +-- OAuthClientStore.js OAuth client CRUD (client_id/secret validation, redirect_uri whitelist)
++-- admin-settings.js Settings routes: read, save, undo, restart, connection test, embedding model change (`/settings`)
++-- admin-step-up.js  Authentication again before changing security settings (TOTP, password, master key)
 +-- admin-routes.js    Admin HTTP dispatcher (routes UI, images, static files, REST API)
 +-- admin-auth.js      Admin auth routes (POST /auth, session cookie issuance)
 +-- admin-login-guard.js Admin auth failure accumulation and per-account delay (delay applies only when `MEMENTO_ADMIN_AUTH_BACKOFF=on`)
@@ -369,6 +383,8 @@ lib/cli/
 +-- inspect.js          Fragment detail
 +-- benchmark.js        Goldset recall measurement (Recall@k, MRR, latency)
 +-- anchor-scope.js     Non-default anchor scope inventory, approved shared-anchor normalization, snapshot backfill (dry-run by default)
++-- settings.js         Show and remove settings saved in the console, create the seal key (`settings list|reset|seal-key`)
++-- db.js               Separate the DB role the server uses (`db separate-role`)
 +-- session.js          Session listing, cleanup, rotation
 +-- hook.js             Claude Code and Codex hook runner (`anchormind hook <event> --client <name>`, remote server only, does not read `.env`)
 +-- init.js             Claude Code and Codex plugin generation (`anchormind init --target claude|codex`, dry-run by default)

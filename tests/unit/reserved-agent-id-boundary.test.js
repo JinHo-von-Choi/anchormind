@@ -32,12 +32,12 @@ describe("isReservedAgentId", () => {
 });
 
 describe("assertAuthenticatedAgentScope", () => {
-  it("기본(warn)은 예약 agentId를 기록만 하고 통과시킨다", () => {
+  it("warn은 예약 agentId를 기록만 하고 통과시킨다", () => {
+    process.env.MEMENTO_RESERVED_AGENT_IDS = "warn";
     assert.equal(assertAuthenticatedAgentScope({ agentId: "sy.stem", _keyId: "k" }).agentId, "sy.stem");
   });
 
-  it("enforce는 API 키의 예약 agentId를 FORBIDDEN으로 거부한다", () => {
-    process.env.MEMENTO_RESERVED_AGENT_IDS = "enforce";
+  it("기본값은 API 키의 예약 agentId를 FORBIDDEN으로 거부한다", () => {
     assert.throws(() => assertAuthenticatedAgentScope({ agentId: "admin", _keyId: "k" }), (e) => e.code === "FORBIDDEN");
   });
 
