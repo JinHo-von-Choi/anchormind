@@ -145,9 +145,12 @@ node bin/memento.js cleanup           # dry-run (미리보기만)
 node bin/memento.js cleanup --execute  # 실제 삭제 실행
 node bin/memento.js cleanup --execute --include-nli  # NLI 충돌 파편도 삭제
 node bin/memento.js cleanup --execute --include-manual  # 자동 정리가 꺼진 범위의 파편도 삭제
+node bin/memento.js cleanup --lossy-splits  # 분할하면서 이름을 잃은 파편 보기
 ```
 
 자동 정리가 꺼진 범위(`MEMENTO_RETENTION_MODE=manual`, `retention set --auto-cleanup off`, 관리 콘솔 Cleanup Settings)의 파편은 기본으로 건너뛰고, 미리보기에 건너뛴 수를 보여 준다. `--include-manual`을 주면 함께 지운다. 삭제는 forget과 같은 삭제 문장을 쓰고, 지운 파편의 링크, 사례 사본, 색인도 정리한다.
+
+`--lossy-splits`는 노이즈를 지우는 대신, 긴 파편을 나누면서 원문의 파일명, 경로, 식별자를 잃은 경우를 찾는다. 대상 목록을 먼저 보여 주고, `--execute`를 주면 원문을 되살리고 나눈 파편을 닫는다.
 
 직접 실행 대안:
 

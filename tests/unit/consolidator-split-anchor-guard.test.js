@@ -119,7 +119,7 @@ const { ConsolidatorGC } = await import("../../lib/memory/consolidate/Consolidat
 const PARENT_CONTENT =
   "A사는 2026-07-15 서면을 제출하여 대리인 지위를 취득했고 담당 부서는 접수 사실을 통지했다. " +
   "내부 검토 결과 인용 가능성은 75~85%로 평가되었으며 평가 근거가 함께 정리되었다. " +
-  "증거 목록은 총 14건으로 확정되었고 추가 제출 계획은 없다고 기록되었다. " +
+  "증거 목록은 총 14건으로 확정되었고 제출 일정이 함께 기록되었다. " +
   "후속 절차와 담당자는 별도 문서에 정리되어 공유되었다.";
 
 function makeStubs() {

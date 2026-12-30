@@ -3,7 +3,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isAcceptableSplitChild, clampChildImportance } from "../../lib/memory/consolidate/split-gate.js";
+import { isAcceptableSplitChild, clampChildImportance, splitLoss } from "../../lib/memory/consolidate/split-gate.js";
 
 describe("isAcceptableSplitChild", () => {
   it("rejects empty / whitespace", () => {
@@ -43,5 +43,23 @@ describe("clampChildImportance", () => {
 
   it("allows non-fact child below 0.4", () => {
     assert.equal(clampChildImportance(0.5, "procedure"), 0.35);
+  });
+});
+
+describe("splitLoss: 나누면서 잃은 것", () => {
+  const lossOf = (parent, children) => splitLoss(parent, children)?.reason ?? null;
+
+  it("파일 이름과 함수 이름이 사라지면 잃은 것으로 본다", () => {
+    assert.equal(lossOf("설정은 lib/config/ports.js에서 읽는다", ["설정은 설정 파일에서 읽는다"]), "identifier_loss");
+    assert.equal(lossOf("handleToolsCall이 인자를 점검한다", ["요청 처리기가 인자를 점검한다"]), "identifier_loss");
+    assert.equal(lossOf("파일 이름은 port.js다", ["파일 이름은 export.js다"]), "identifier_loss");
+  });
+
+  it("금지와 부정이 사라지면 잃은 것으로 본다", () => {
+    assert.equal(lossOf("운영에서는 재시작을 하지 않는다", ["운영에서 재시작을 한다"]), "negation_loss");
+  });
+
+  it("날짜와 두 낱말을 나란히 적은 것은 이름으로 보지 않는다", () => {
+    assert.equal(lossOf("2023/02/26에 and/or 조건을 정했다", ["2023년 02월 26일에 두 조건을 정했다"]), null);
   });
 });

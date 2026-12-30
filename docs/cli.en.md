@@ -144,9 +144,12 @@ node bin/memento.js cleanup            # dry-run (preview only)
 node bin/memento.js cleanup --execute  # execute deletions
 node bin/memento.js cleanup --execute --include-nli  # also delete NLI-conflict fragments
 node bin/memento.js cleanup --execute --include-manual  # also delete fragments in scopes with automatic cleanup off
+node bin/memento.js cleanup --lossy-splits  # list fragments whose split lost a name
 ```
 
 Fragments in scopes with automatic cleanup off (`MEMENTO_RETENTION_MODE=manual`, `retention set --auto-cleanup off`, Cleanup Settings in the admin console) are skipped by default, and the preview shows how many were skipped. `--include-manual` deletes them too. Deletion uses the same delete statement as forget and also cleans up links, case copies and index entries of the deleted fragments.
+
+`--lossy-splits` does not remove noise. It finds long fragments whose split lost a file name, path or identifier of the source, and lists them first. With `--execute` it restores the source and closes the split fragments.
 
 Alternative direct invocation:
 
