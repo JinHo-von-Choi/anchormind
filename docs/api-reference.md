@@ -885,6 +885,8 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 | `recurring_mistake` | 이 키의 호출이 최근 14일 동안 같은 이유로 되풀이해서 거부됨 | 적힌 방법대로 호출 |
 | `feedback_sampled` | 쓰기 결과의 평가 요청 | [피드백 샘플링 힌트](#피드백-샘플링-힌트) 참조 |
 
+`stored_not_found`와 `unanswered_questions`는 Redis가 있고, 클라이언트가 자기 세션을 따로 쓸 때만 나온다. 세션 ID 없이 같은 키로 `initialize`를 다시 보내 이어 쓰는 세션에서는 다른 대화의 질문이 섞일 수 있어 질문을 기억하지 않는다. `initialize`에서 `roots` 기능을 알리는 클라이언트는 접속할 때마다 새 세션을 받는다.
+
 `explanation` (`MEMENTO_SYMBOLIC_EXPLAIN=true` 시에만 포함): 해당 파편이 검색 결과에 포함된 이유를 최대 3개 reason code로 설명한다. 코드는 그 파편을 찾은 검색 계층으로 정하므로 파편마다 다르다.
 
 ```json

@@ -874,6 +874,8 @@ Recommended action:
 | `recurring_mistake` | Calls from this key were rejected repeatedly for the same reason in the last 14 days | Call as described |
 | `feedback_sampled` | A request to rate a write result | See [Feedback sampling hint](#feedback-sampling-hint) |
 
+`stored_not_found` and `unanswered_questions` appear only when Redis is available and the client has a session of its own. When clients rejoin a session by sending `initialize` again with the same key and no session ID, questions are not kept, because those of another conversation could mix in. A client that announces the `roots` capability in `initialize` gets a new session on every connection.
+
 `explanation` (included only when `MEMENTO_SYMBOLIC_EXPLAIN=true`): Explains why the fragment was included in the search results, using up to 3 reason codes. The codes come from the search layers that found that fragment, so they differ per fragment.
 
 ```json

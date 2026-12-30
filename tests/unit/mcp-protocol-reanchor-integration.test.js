@@ -153,6 +153,7 @@ const { handleMcpPost }                         = await import("../../lib/handle
 const { streamableSessions, createStreamableSessionWithId } = await import("../../lib/sessions.js");
 const { protocolVersionReanchoredTotal }        = await import("../../lib/metrics.js");
 const { MemoryManager }                         = await import("../../lib/memory/MemoryManager.js");
+const { requestSession }                        = await import("../../lib/request-session.js");
 
 const MASTER_KEY   = process.env.MEMENTO_ACCESS_KEY;
 const rateLimiter  = { allow: () => true, acquirePreAuth: () => () => {} };
@@ -397,6 +398,27 @@ describe("MCP protocol-version 자가치유 — 실제 핸들러 통합 테스�
     const { sessionId } = await initializeSession({ protocolVersion: "2025-11-25" });
     const persisted = await fakeRedisModule.getSession(sessionId);
     assert.strictEqual(persisted.negotiatedVersion, "2025-11-25", "initialize 응답 직후 Redis에 즉시 저장되어야 한다");
+  });
+
+  it("같은 키로 다시 접속해 이어 쓰는 세션에서는 질문을 적을 세션 id를 주지 않는다", async () => {
+    const mgr  = MemoryManager.getInstance();
+    const seen = [];
+    const originalRecall = mgr.recall;
+    mgr.recall = async () => { seen.push(requestSession()); return { fragments: [], totalTokens: 0 }; };
+    /** 헤더로 workspace를 정한 클라이언트끼리도 세션을 이어 쓴다 */
+    const headers = { "x-memento-workspace": "alpha" };
+    try {
+      const { sessionId } = await initializeSession({ headers });
+      await callRecall(sessionId, { keywords: ["synthetic"] }, headers);
+      assert.equal((await initializeSession({ headers })).sessionId, sessionId);
+      await callRecall(sessionId, { keywords: ["synthetic"] }, headers);
+      /** 재시작한 뒤 Redis에서 복원한 세션에도 표시가 남아야 한다 */
+      streamableSessions.delete(sessionId);
+      await callRecall(sessionId, { keywords: ["synthetic"] }, headers);
+      assert.deepEqual(seen, [sessionId, null, null]);
+    } finally {
+      mgr.recall = originalRecall;
+    }
   });
 
   it("A1 (회귀 가드): SUPPORTED_PROTOCOL_VERSIONS의 어떤 값도 400을 유발하지 않는다", async () => {
