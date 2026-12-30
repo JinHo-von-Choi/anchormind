@@ -68,6 +68,8 @@ const ALLOWED = {
   "memory/consolidate/MemoryConsolidator.js": 13,
   "memory/consolidate/ChangeLog.js": 2, // 정리 단계의 닫기와 변경 기록을 한 문장(CTE)으로 만드는 공용 조각. 변경과 기록이 갈라지지 않게 데이터 계층 메서드가 아니라 SQL 조각으로 둔다
   "memory/consolidate/SessionLessons.js": 2, // 세션 사이 정리의 사례 선별(이미 제안한 사례 제외 EXISTS)과 사건 근거 파편의 등급을 사건 조회와 한 문장으로 읽는다
+  "memory/consolidate/SplitRepair.js": 5, // 나누면서 이름을 잃은 원본을 고르고, 나눈 기억이 그대로일 때만 원본을 열고 나눈 기억을 닫는 일을 한 문장으로 한다
+  "memory/signals/QuestionCheck.js": 1, // 임베딩을 저장한 파편 한 건을 검색 범위 판정에 필요한 열과 함께 읽는다
   "memory/consolidate/ConsolidationRollback.js": 5, // 주기 되돌리기는 다시 열기, 생성 파편 삭제, 앵커 해제, EMA 복원, 존재 확인을 변경 기록 잠금과 같은 트랜잭션 클라이언트로 한다
   "memory/consolidate/DailyMetrics.js": 1, // 일별 지표의 30일 미사용률은 30일 전 그날 만든 파편을 사용 사건 표와 한 문장에서 센다. 정리 주기의 집계 전용 질의다
   "memory/consolidate/LessonProbe.js": 3, // 교훈 자기 점검은 저장된 cue 벡터와 교훈 본문 벡터로 이웃을 찾는다(LIMIT 안쪽 색인 탐색 뒤 키와 유효성 조건). 하루 한 번 도는 보고 전용 질의다

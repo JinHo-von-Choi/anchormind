@@ -109,6 +109,13 @@ outbox 게이지는 작업자를 돌리는 프로세스만 갱신한다. 작업�
 
 `signal` 값은 `header`, `meta`, `header_and_meta` 세 값이고 기록 함수가 그 밖의 값을 `unknown`으로 닫는다. 지원 목록 안의 헤더나 헤더 없음만으로는 세지 않는다. 본문이 배열(일괄 요청)이면 원소 중 하나라도 `_meta`에 프로토콜 버전을 가지면 `meta` 신호로 보고 요청 하나를 한 번 센다. 세션 없는 initialize는 세지 않는다. 분모로 쓰는 `mcp_protocol_version_negotiations_total`은 `/mcp`와 레거시 SSE 경로의 initialize를 모두 센다.
 
+### 응답 크기와 안내 지표
+
+| 지표 | 라벨 | 의미 |
+|-|-|-|
+| `memento_tool_response_chars` | `tool` | 도구 응답 본문(JSON)의 글자 수. 필드 이름, 메타, 연결 미리보기까지 센다 |
+| `memento_guidance_total` | `code`, `outcome`(shown, followed) | shown은 응답에 실은 안내 수, followed는 안내한 파편에 같은 도구를 불러 성공한 수. followed 비율이 낮은 `code`는 문구나 조건이 상황과 맞는지 본다 |
+
 ### 행 잠금 지표
 
 | 지표 | 라벨 | 의미 |

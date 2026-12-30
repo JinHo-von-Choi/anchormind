@@ -34,7 +34,8 @@ AnchorMind는 세션 간 지식을 파편(원자적 사실 1~2개) 단위로 저
 | 지시대명사("그거", "그 문제") | `recall(text=직전 맥락 요약)` |
 
 - 정확한 용어는 `keywords`, 자연어 질문은 `text`, 둘 다 있으면 함께 준다.
-- 0건이면 키워드 재구성, `text` 전환, `contextText` 추가, `type` 제거 순으로 다시 찾는다.
+- 이미 받은 id의 본문은 `recall(ids=[...])`로 연다(최대 20개). 검색 인자와 함께 쓰지 않는다.
+- 0건이면 키워드 재구성, `text` 전환, `type` 제거 순으로 다시 찾는다.
 - `topic` 필터 때문에 0건이면 `_meta.outside_topic`에 같은 키·workspace의 후보가 최대 3건 실린다.
 
 ## 3. remember 저장 계약
@@ -59,7 +60,7 @@ AnchorMind는 세션 간 지식을 파편(원자적 사실 1~2개) 단위로 저
 - 기존 내용이 바뀌면 새로 저장하지 않고 `amend`하거나 `supersedes`·`slot`으로 대체한다.
 - 재시도할 수 있는 쓰기에는 `idempotencyKey`(`{작업명}-{날짜}-{순번}`)를 준다.
 - 여러 건은 `batch_remember`(최대 200건)로 저장한다. 상한 초과 항목만 거부되면 실패 항목만 고쳐 새 `idempotencyKey`로 다시 보낸다.
-- 응답에 `validation_warnings`, `content_truncated`, `importance_capped`, `quotaNearLimit`이 와도 저장은 끝났다. 같은 내용을 다시 저장하지 말고, 수정이 필요하면 `_meta.fixes`를 보고 해당 id를 `amend`한다(`sensitive.*`, `importance_capped`, `quotaNearLimit`은 재호출·수정 불필요).
+- 응답에 `validation_warnings`, `content_truncated`, `importance_capped`, `quotaNearLimit`이 와도 저장은 끝났다. 같은 내용을 다시 저장하지 말고, 수정이 필요하면 `_meta.hints`를 보고 해당 id를 `amend`한다(`sensitive.*`, `importance_capped`, `quotaNearLimit`은 재호출·수정 불필요).
 
 ## 4. 호출이 거부되면
 
@@ -68,6 +69,7 @@ AnchorMind는 세션 간 지식을 파편(원자적 사실 1~2개) 단위로 저
 - `retryable: true`면 `fix`와 `example`대로 고쳐 다시 부른다.
 - `retryable: false`면 다시 부르지 않는다. 원래 작업을 계속하고 저장·처리하지 못한 사실을 사용자에게 알린다. 같은 잘못된 호출을 3회 반복하면 서버가 `retryable: false`로 바꾼다.
 - 비밀값 때문에 거부되면 그 값을 지우고 저장한다.
+- `example`의 `<<…>>`는 서버가 모르는 값이다. 확인한 값으로 바꾸거나 그 인자를 뺀다. 그대로 보내면 거부한다.
 - 별칭이나 JSON 문자열 배열처럼 뜻이 하나뿐인 입력은 서버가 고쳐 받고 `_meta.corrected_args`로 알린다.
 
 ## 5. workspace
@@ -87,25 +89,25 @@ AnchorMind는 세션 간 지식을 파편(원자적 사실 1~2개) 단위로 저
 - `other_workspaces`는 근거 부족으로 다른 workspace에서 찾은 파편(최대 5건)이다. 절차·결정은 참고하고 포트·경로 같은 fact는 현재 프로젝트에서 다시 확인한다.
 - `device_warning`이 붙은 fact는 다른 장비 기록이므로 현재 장비에서 다시 확인한다.
 - `_meta.evidence.weak_match`가 `true`이면 근거가 약하므로 추가 검색하거나 확인한다.
-- 응답 메타는 `_meta.searchEventId`, `_meta.hints`, `_meta.suggestion`으로만 읽는다.
+- 응답 메타는 `_meta.searchEventId`, `_meta.hints`로만 읽는다.
 - recall 결과를 쓴 뒤 `tool_feedback`을 보낸다: `tool_feedback(tool_name="recall", relevant=true|false, sufficient=true|false, fragment_ids=[...], search_event_id=_meta.searchEventId)`.
   - `relevant=false`: `irrelevance_reason`(`not_stored`, `search_miss`, `scope_leak`, `topic_mismatch`, `not_needed`, `other`)을 넣는다.
   - `relevant=true, sufficient=false`: `insufficiency_reason`(`missing_detail`, `outdated`, `truncated`, `too_few`, `other`)을 넣는다.
-- `_meta.hints[0].signal` 처리:
+- `_meta.hints`의 `suggestion`은 서버가 확인한 사실과 그때 할 일이고, `example`은 빈자리만 채우면 부를 수 있는 호출이다. 상황에 맞는지 읽고 판단한다.
 
 | signal | 행동 |
 |-|-|
-| `topic_mismatch` | 제안된 유사 topic으로 다시 검색 |
-| `no_results` | 다른 검색어로 재시도, 작업 뒤 remember |
-| `contradiction_pending` | 상충 파편 확인 후 amend 또는 forget |
-| `stale_results` | timeRange로 좁히거나 amend로 갱신 |
-| `consider_context` | `includeContext=true`로 다시 검색 |
-| `active_errors` | 해결된 error 파편은 procedure 저장 뒤 forget |
-| `feedback_sampled` | `hints[0].args`대로 직전 쓰기 결과에 tool_feedback |
+| `contradiction_pending` | 두 기억을 열어 읽고 확인한 뒤, 맞는 사실을 `supersedes`와 함께 저장 |
+| `active_errors` | 해결된 것을 확인했으면 amend로 해결 상태와 방법 기록 |
+| `stored_not_found` | 그 기억이 질문의 답일 때만 질문의 낱말을 키워드에 추가 |
+| `topic_mismatch`, `no_results` | 비슷한 topic, 조건을 뺀 검색, 다른 표현으로 다시 검색 |
+| `unanswered_questions` | 답을 알아낸 질문이면 저장 |
+| `recurring_mistake` | 적힌 방법대로 호출 |
+| `feedback_sampled` | `example`의 빈자리를 채워 tool_feedback |
 
 ## 7. forget, link, amend, 케이스 추적
 
-- 에러를 해결하면 원인과 해결을 `procedure`로 저장한 뒤 해당 `error` 파편을 `forget`한다(permanent 계층이면 `force=true`).
+- 에러를 해결하면 해당 `error` 파편을 `amend(resolutionStatus="resolved", outcome="해결한 방법")`로 닫는다. 다시 쓸 절차가 있으면 `procedure`로 따로 저장한다.
 - 인과 관계는 `link`로 잇는다: 에러→해결 `resolved_by`, 원인→결과 `caused_by`, 모순 `contradicts`. 잘못된 링크는 `unlink(fromId, toId, relationType)`로 해제한다.
 - 가설 검증 후 `amend(assertionStatus="verified")` 또는 `rejected`로 전환한다.
 - 2단계 이상 작업은 `caseId` 형식 `{debug|feat|incident}-{주제}-{YYYY-MM-DD}`로 묶고, 완료 시 `amend(resolutionStatus="resolved", outcome="...")`로 닫는다.

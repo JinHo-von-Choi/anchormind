@@ -21,6 +21,9 @@ mock.module("../../lib/redis.js", {
     deleteSession: async () => true
   }
 });
+mock.module("../../lib/memory/signals/OpenQuestions.js", {
+  exports: { clearQuestions: async () => {} }
+});
 mock.module("../../lib/memory/processors/AutoReflect.js", {
   exports: { autoReflect: async () => null }
 });

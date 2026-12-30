@@ -193,7 +193,7 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_fragments_idempotency_master
 
 구버전 클라이언트에서 발생할 수 있는 호환성 항목.
 
-응답 메타데이터는 `_meta.searchEventId` / `_meta.hints` / `_meta.suggestion`에서만 읽는다. top-level mirror 필드는 v3.1.0에서 제거됐으므로 `response._meta.searchEventId` 경로로 클라이언트 코드를 전환한다.
+응답 메타데이터는 `_meta.searchEventId`와 `_meta.hints`에서만 읽는다. top-level mirror 필드는 v3.1.0에서 제거됐으므로 `response._meta.searchEventId` 경로로 클라이언트 코드를 전환한다.
 
 ## 12. 서버가 기동하지 않고 종료 코드 78로 끝남
 

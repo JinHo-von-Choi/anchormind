@@ -616,12 +616,9 @@ architecture.md의 Symbolic Memory Layer 섹션이 전체 설계를 다룬다. �
 
 ### PolicyRules
 
-`lib/symbolic/PolicyRules.js`. 5개 predicate를 순수 동기 함수로 구현한다:
-1. `decisionHasRationale`: decision 타입에서 `linked_to >= 2` 또는 `RATIONALE_REGEX` 매칭
-2. `errorHasResolutionPath`: error 타입에서 `CAUSE_FIX_REGEX` 매칭 또는 `resolution_status` 존재
-3. `procedureHasStepMarkers`: procedure 타입에서 단계 표시(`STEP_MARKER_REGEX`)나 원인·해결 표현 매칭
-4. `caseIdHasResolutionStatus`: 호출자가 case_id를 준 파편이 `resolution_status` 누락
-5. `fragmentHasWorkspace`: workspace를 인자, 세션, 키 default 어디에서도 정하지 못한 경우
+`lib/symbolic/PolicyRules.js`. 저장된 값만으로 판정할 수 있는 규칙 2개를 순수 동기 함수로 구현한다:
+1. `caseIdHasResolutionStatus`: 호출자가 case_id를 준 파편이 `resolution_status` 누락
+2. `fragmentHasWorkspace`: workspace를 인자, 세션, 키 default 어디에서도 정하지 못한 경우
 
 `check(fragment)` 반환: `[{ rule, severity, detail, ruleVersion }]`. DB 조회 없음, 순수 JS 동기.
 
@@ -756,15 +753,12 @@ MCP 2026-07-28 개정을 먼저 시도하는 클라이언트는 400 본문이 �
 
 ## RecallSuggestionEngine 내부 동작
 
-`lib/memory/read/RecallSuggestionEngine.js`. `MemoryManager.recall()` 완료 직후 fail-open 방식으로 호출된다. 예외 발생 시 null을 반환하여 recall 응답 자체에는 영향을 주지 않는다.
+`lib/memory/read/RecallSuggestionEngine.js`. `MemoryManager.recall()`이 끝난 직후 호출되어 `_meta.hints`에 실을 안내 후보를 돌려준다. 예외가 나면 안내 없이 응답한다.
 
-응답의 `_suggestion` 필드로 클라이언트에 비침습적 힌트를 주입한다. 4개 규칙을 우선순위 순으로 평가하며, 첫 매치에서 즉시 반환한다(중복 제안 없음).
-
-| 규칙 코드 | 감지 조건 | 권장 도구 |
+| 안내 | 감지 조건 | 할 일 |
 |----------|---------|---------|
-| `repeat_query` | 같은 키가 5분 내 같은 검색 조건으로 3회 이상 호출 | reconstruct_history 또는 graph_explore |
-| `empty_result_no_context` | 결과 0건 + contextText 미제공 | recall (contextText 추가) |
-| `page_cut_by_budget` | 건수 지정 + tokenBudget 미지정 + 예산 때문에 요청보다 적게 반환 | recall (nextCursor로 이어 읽기) |
+| `repeat_query` | 같은 키가 5분 안에 같은 검색 조건으로 3회 이상 호출 | 조건을 바꾸거나 받은 결과 사용 |
+| `page_cut_by_budget` | 건수 지정 + 본문 예산 때문에 요청보다 적게 반환 | nextCursor로 이어 읽기 |
 
 `repeat_query` 규칙은 키와 검색 조건별 최근 5분 호출을 프로세스 메모리에서 센다. cursor 호출은 세지 않는다.
 

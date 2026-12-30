@@ -11,12 +11,12 @@ Names in parentheses are the environment variables that turn each feature on or 
 - `remember`: splits important material into one- or two-sentence fragments and stores them. With `MEMENTO_REMEMBER_ATOMIC=true`, the quota check and insert run in a single transaction.
 - `batch_remember`: stores many fragments at once. With `async: true`, the server handles them in the background and retries failures up to 3 times. Check progress with `batch_status(jobId)`.
 - `recall`: searches in three steps (keyword, morpheme, meaning) and returns only what is needed. Scopes such as workspace, caseId and affect apply the same way to all three steps.
-- `context`: restores core memory in one call at session start. With `agentId=X`, it returns X's memory plus shared memory; without it, it returns shared memory only. `view: "index"` is a list showing only the first sentence of each fragment, so more fit in the same budget; open a body with `recall` by id.
+- `context`: restores core memory in one call at session start. With `agentId=X`, it returns X's memory plus shared memory; without it, it returns shared memory only. `view: "index"` is a list showing only the first sentence of each fragment, so more fit in the same budget; open a body with `recall(ids=[...])`.
 - `reflect`: saves a summary at session end. Episodes from consecutive sessions are linked automatically with `preceded_by`, preserving the flow of experience.
 - Lessons: pass `{cue, lesson, evidence}` items in `reflect` `lessons`. The lesson is stored as a procedure and the cue (the situation it applies to) is registered as an extra search phrase, so a later `recall` describing a similar situation finds the lesson. Items with an empty field are not stored.
 - Lesson outcomes: pass applied lesson ids and their result (`helped`, `failed`, `not_applicable`) in `reflect` `lessons_applied`; each lesson counts once per session. A lesson's reliability is the mean of Beta(1+helped, 1+failed), and a lesson whose failures from different sessions outnumber its successes becomes `contested` and leaves the context. `recall` returns lessons with `lesson_outcome`.
-- Lesson index: `context` lists the cue line and id of lessons in the same workspace in a `[LESSON INDEX]` block. Bodies are not included; recall the id of a matching line to get the body (`MEMENTO_LESSON_INDEX`, `MEMENTO_LESSON_INDEX_LIMIT`).
-- Already-seen notice: fragments already injected by `context` in the same session lose their body in `recall`, and up to 5 of them are listed with id and first sentence in the response `alreadySeen`. If the conversation was compacted and the body is gone, query that id again.
+- Lesson index: `context` lists the cue line and id of lessons in the same workspace in a `[LESSON INDEX]` block. Bodies are not included; open the body of a matching line with `recall(ids=[...])` (`MEMENTO_LESSON_INDEX`, `MEMENTO_LESSON_INDEX_LIMIT`).
+- Already-seen notice: fragments already injected by `context` in the same session lose their body in `recall`, and up to 5 of them are listed with id and first sentence in the response `alreadySeen`. If the conversation was compacted and the body is gone, open it with `recall(ids=[...])`.
 
 ### Making search accurate
 
@@ -28,7 +28,8 @@ Names in parentheses are the environment variables that turn each feature on or 
 - Local embeddings: `EMBEDDING_PROVIDER=transformers` creates embeddings without an external API. The default model is `Xenova/multilingual-e5-small` (384 dimensions).
 - Embedding model check: at startup the provider and model of the stored embeddings (`embedding_profile`) are compared with the current settings, with a warning that re-embedding is needed when a different model of the same dimension is configured.
 - Affect tags: tag fragments with `affect` (neutral, frustration, confidence, surprise, doubt, satisfaction) and filter searches by that tag.
-- Search hints: `_meta.suggestion` in the `recall` response flags inefficient queries: repeated queries, empty results without context, a large `limit` without a budget, and noisy queries without a type. You can ignore it.
+- Call guidance: `_meta.hints` in the response states what the server confirmed, what to do about it, and a call that can be made as is (`example`). A rejected call returns how to fix it (`fix`) with an example, and values the server does not know are left as `<<…>>`.
+- Unanswered questions: questions that found no answer in the session are kept, and a newly stored fragment is checked against them. When it does not come up for its question, the response suggests adding the words of the question to its keywords. The questions are deleted when the session ends.
 - Time awareness: when something was said (`mentionTime`) and when it happened (`eventTime`) are stored separately; without them, dates are read from the content. `recall` filters by event time (`timeRange.basis: "event"`) and sorts by the order of events (`order: "chronological"`) (`MEMENTO_EVENT_TIME_EXTRACT`).
 - Evidence check: `_meta.evidence` in the `recall` response reports the evidence status (`no_evidence`, `partial`, `conflicting`, `supported`) and the question words missing from the results. Questions such as "how many" or "when" also get the evidence as a time-ordered table.
 - Changed values and conflicting memories: `includeHistory` adds the previous value after the current one, and unsettled contradictions are marked with `conflicts_with`.
@@ -86,7 +87,7 @@ AnchorMind is optimized for fact caching. When narrative context matters:
 
 ## API response meta
 
-`recall` / `context` responses include a `_meta: { searchEventId, hints, suggestion, serverTime }` field. `serverTime` exposes the server's current time on every response to counter LLM clients anchoring to their training cutoff.
+`recall` / `context` responses include a `_meta: { searchEventId, hints, serverTime }` field. `serverTime` exposes the server's current time on every response to counter LLM clients anchoring to their training cutoff.
 
 ```json
 {
@@ -94,9 +95,8 @@ AnchorMind is optimized for fact caching. When narrative context matters:
   "_meta": {
     "searchEventId": 1234,
     "hints": [
-      { "signal": "consider_context", "suggestion": "...", "trigger": "recall" }
+      { "signal": "no_results", "suggestion": "...", "example": { "tool": "recall", "arguments": { "text": "<<보낸 text 그대로>>" } } }
     ],
-    "suggestion": { "code": "empty_result_no_context", "message": "..." },
     "serverTime": {
       "iso"        : "2026-05-15T06:32:11.000Z",
       "epoch_ms"   : 1747291931000,
@@ -107,7 +107,7 @@ AnchorMind is optimized for fact caching. When narrative context matters:
 }
 ```
 
-Successful `remember` / `amend` / `forget` responses carry a `feedback_sampled` signal in `_meta.hints` with a fixed probability. Pass the hint's `args` straight into `tool_feedback` to rate the result (disable with `MEMENTO_FEEDBACK_SAMPLING=false`).
+Successful `remember` / `amend` / `forget` responses carry a `feedback_sampled` signal in `_meta.hints` with a fixed probability. Fill the blanks in the hint's `example` and call `tool_feedback` to rate the result (disable with `MEMENTO_FEEDBACK_SAMPLING=false`).
 
 `remember` / `link` / `unlink` / `forget` / `amend` accept a `dryRun: true` parameter that returns the expected result with no side effects. `POST /mcp` responses for API-key sessions carry `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Resource: fragments` headers (fragment quota); they are omitted for the master key or when the quota is null. `recall` accepts a `fields` array that picks the keys of each returned fragment. It can select keys of the default response plus `keywords`, `valid_to`, `affect` and `ema_activation`; linked-fragment markers and warning fields are attached regardless of `fields`. The supported keys are listed in the `fields` description of the recall schema. `remember` / `batchRemember` accept an `idempotencyKey` parameter (max 128 chars) that prevents duplicate storage within the same key_id scope. `content` on `remember`, `batchRemember` items, and `amend` is not stored once it exceeds the storage limit (300 characters, 1000 for episode); the response says how to fix it. `overflow: "truncate"` cuts and stores it, but content over 4000 characters is still rejected. `batchRemember` rejects only the offending item and stores the rest.
 

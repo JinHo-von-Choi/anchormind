@@ -289,7 +289,7 @@ describe("buildAnswerPack 날짜, 유효성, 묶음", () => {
     const pack = buildAnswerPack([frag("f1")], { partial: true });
     assert.equal(pack.partial, true);
     const { estimatedTokens, ...rest } = pack;
-    assert.equal(estimatedTokens, Math.ceil(JSON.stringify(rest, null, 2).length / 4));
+    assert.equal(estimatedTokens, Math.ceil(JSON.stringify(rest).length / 4));
   });
 
   it("estimatedTokens는 넘겨받은 countTokens로 직렬화한 꾸러미를 센다", () => {
@@ -298,7 +298,7 @@ describe("buildAnswerPack 날짜, 유효성, 묶음", () => {
     const pack    = buildAnswerPack([frag("f1"), frag("f2")], { countTokens: count });
     const { estimatedTokens, ...rest } = pack;
     assert.equal(counted.length, 1);
-    assert.equal(counted[0], JSON.stringify(rest, null, 2));
+    assert.equal(counted[0], JSON.stringify(rest));
     assert.equal(estimatedTokens, counted[0].length * 3);
   });
 });

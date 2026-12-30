@@ -265,7 +265,7 @@ LLM과 임베딩 API 키 같은 비밀값을 화면에서 저장하려면 봉인
 | MEMENTO_FEEDBACK_SAMPLING | true | remember·amend·forget 성공 응답에 `feedback_sampled` 힌트를 확률적으로 동봉(`config/memory.js` `feedback.sampling.enabled`). `false` 시 힌트 부착 자체를 생략한다 |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | 분할 자식이 부모의 주어 앵커를 하나도 담지 못하면 해당 자식을 폐기(`fragmentSplit.requireSubjectAnchor`). `false` 시 주어 검사를 건너뛴다 |
 | MEMENTO_SPLIT_MODALITY_GATE | true | 분할 자식이 부모에 없던 양상(예정·의도·추측·당위)을 도입하면 해당 자식을 폐기(`fragmentSplit.rejectIntroducedModality`). `false` 시 양상 검사를 건너뛴다 |
-| MEMENTO_SPLIT_RETRY_BACKOFF | true | 긴 파편 분할의 대상을 고르는 방식. `true`면 한 회차의 80%는 실패 기록이 없는 파편, 20%는 가장 오래전에 실패한 파편으로 고르고 모자란 쪽은 다른 쪽으로 채운다. 같은 사유(`low_yield`, `anchor_loss`)로 거듭 실패한 파편은 다음 시도까지 24시간, 72시간, 7일을 기다린다. 본문을 고치면 실패 기록을 지운다. `false`면 긴 파편부터 고르고 실패한 파편은 사유와 관계없이 24시간 뒤 다시 고른다 |
+| MEMENTO_SPLIT_RETRY_BACKOFF | true | 긴 파편 분할의 대상을 고르는 방식. `true`면 한 회차의 80%는 실패 기록이 없는 파편, 20%는 가장 오래전에 실패한 파편으로 고르고 모자란 쪽은 다른 쪽으로 채운다. 같은 사유(`low_yield`, `anchor_loss`)로 거듭 실패한 파편은 다음 시도까지 24시간, 72시간, 7일을 기다린다. 식별자나 부정 표현을 잃은 파편(`identifier_loss`, `negation_loss`)은 본문을 고칠 때까지 다시 나누지 않는다. 본문을 고치면 실패 기록을 지운다. `false`면 긴 파편부터 고르고 실패한 파편은 사유와 관계없이 24시간 뒤 다시 고른다 |
 
 #### workspace 스코프 & 세션 세그먼트
 
@@ -326,7 +326,7 @@ LLM과 임베딩 API 키 같은 비밀값을 화면에서 저장하려면 봉인
 | MEMENTO_SYMBOLIC_ENABLED | false | 0 | 전체 symbolic 서브시스템 on/off (마스터 킬 스위치) |
 | MEMENTO_SYMBOLIC_SHADOW | false | 1 | shadow mode: symbolic 결과를 기록만 하고 미적용 |
 | MEMENTO_SYMBOLIC_CLAIM_EXTRACTION | false | 1 | RememberPostProcessor에서 ClaimExtractor 호출 |
-| MEMENTO_SYMBOLIC_EXPLAIN | false | 2 | recall 응답 fragment에 `explanations: [{code, detail, ruleVersion}]` 필드 포함 (violations 있을 때만) |
+| MEMENTO_SYMBOLIC_EXPLAIN | false | 2 | recall 응답 fragment에 `explanations: [{code, detail, ruleVersion}]` 필드 포함 (이유가 있을 때만). 켜면 recall 응답이 약 18% 커진다 |
 | MEMENTO_SYMBOLIC_LINK_CHECK | false | 3 | LinkIntegrityChecker advisory 경로 활성화 |
 | MEMENTO_SYMBOLIC_POLARITY_CONFLICT | false | 3 | ClaimConflictDetector advisory warning 기록 |
 | MEMENTO_SYMBOLIC_POLICY_RULES | false | 4 | PolicyRules soft gating — `remember` 응답에 `validation_warnings: string[]` (violations 있을 때만 포함), DB 영속화 |
@@ -993,7 +993,13 @@ LLM 재작성이 수반되어 파편 내용을 변경할 수 있는 3개 stage�
 
 LLM이 돌려준 항목이나 Phase 1(gate-only)을 통과한 자식이 `minItems`보다 적으면 DB insert 없이 해당 파편의 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total{reason="low_yield"}`를 증가시킨다. 분할 성공 시 원본은 `valid_to = NOW()`, `ttl_tier = 'cold'`, `importance = GREATEST(0.2, importance × 0.3)` 처리된다.
 
-앵커 커버리지 검사: 분할은 원문을 자르지 않고 LLM이 다시 쓰므로 명제 하나가 통째로 누락될 수 있다. 자식 저장 직전에 원문의 수치 앵커(날짜·금액·비율·측정값)가 자식 합집합에 모두 남아 있는지 대조하고, 하나라도 빠지면 자식을 저장하지 않고 원본을 그대로 둔다. 이때 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total{reason="anchor_loss"}`를 증가시킨다. 날짜 `2026-07-15`는 `2026`/`07`/`15`로, 범위 `75~85`는 `75`/`85`로 분해 비교하므로 표기가 바뀌어도 구성 숫자가 남으면 보존으로 판정한다. 자릿수 구분자는 무시하며, 한 자리 숫자와 수치가 전혀 없는 원문은 판정 대상에서 제외한다.
+원문 보존 검사: 분할은 원문을 자르지 않고 LLM이 다시 쓰므로 명제 하나가 통째로 누락되거나 뜻이 뒤집힐 수 있다. 자식 저장 직전에 아래 셋을 원문과 자식 합집합 사이에서 대조하고, 하나라도 빠지면 자식을 저장하지 않고 원본을 그대로 둔다. 이때 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total`을 사유와 함께 증가시킨다.
+
+- `identifier_loss`: 파일명, 경로, 환경 변수, 버전, 커밋 해시, 코드 이름 가운데 하나라도 빠짐. 대소문자 차이만 허용한다
+- `negation_loss`: "않다", "없다", "금지" 같은 부정 표현의 수가 원문보다 적음
+- `anchor_loss`: 수치 앵커(날짜, 금액, 비율, 측정값)가 빠짐
+
+날짜 `2026-07-15`는 `2026`/`07`/`15`로, 범위 `75~85`는 `75`/`85`로 분해 비교하므로 표기가 바뀌어도 구성 숫자가 남으면 보존으로 판정한다. 자릿수 구분자는 무시하며, 한 자리 숫자와 수치가 전혀 없는 원문은 판정 대상에서 제외한다.
 
 ### feedback.sampling
 
@@ -1008,7 +1014,7 @@ LLM이 돌려준 항목이나 Phase 1(gate-only)을 통과한 자식이 `minItem
 | `maxHintsPerSession` | `2` | 세션당 힌트 상한. 초과 시 무음 |
 | `cooldownSeconds` | `900` | 직전 힌트 이후 재발행 금지 시간 |
 
-recall은 자체 힌트 경로를 이미 갖고 있어 `rates`에서 제외된다. 상한·쿨다운 카운터는 Redis(`frag:fbhint:count:*`, `frag:fbhint:cd:*`)에 보관하며, Redis 미가용 시에는 상한·쿨다운 없이 확률 판정만 적용된다(fail-open). `remember(dryRun=true)`·`forget(dryRun=true)`과 실제 갱신이 없었던 `amend`는 표집 대상이 아니다. 표집된 응답에는 `_meta.hints[0]`에 `signal: "feedback_sampled"`와 `args: {tool_name, trigger_type: "sampled"}`가 실린다.
+recall은 자체 힌트 경로를 이미 갖고 있어 `rates`에서 제외된다. 상한·쿨다운 카운터는 Redis(`frag:fbhint:count:*`, `frag:fbhint:cd:*`)에 보관하며, Redis 미가용 시에는 상한·쿨다운 없이 확률 판정만 적용된다(fail-open). `remember(dryRun=true)`·`forget(dryRun=true)`과 실제 갱신이 없었던 `amend`는 표집 대상이 아니다. 표집된 응답에는 `_meta.hints`에 `signal: "feedback_sampled"`와 `tool_feedback` 호출 예시(`example`)가 실린다.
 
 ### queryProfiles (질의 의도별 검색 프로파일)
 

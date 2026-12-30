@@ -577,7 +577,7 @@ describe("LinkStore SQL agent/workspace 격리", () => {
     assert.ok((sql.match(/f\.workspace/g) ?? []).length >= 4);
     assert.ok((sql.match(/\(f\.agent_id = \$4 OR f\.agent_id = 'default'\)/g) ?? []).length >= 2);
     assert.ok((sql.match(/\(f\.workspace = \$5 OR f\.workspace IS NULL\)/g) ?? []).length >= 2);
-    assert.deepEqual(params, [["seed"], ["caused_by", "resolved_by", "related", "co_retrieved"], ["key-1"], "agent-a", "ws-a", "key-1"]);
+    assert.deepEqual(params, [["seed"], ["resolved_by", "caused_by", "related"], ["key-1"], "agent-a", "ws-a", "key-1"]);
   });
 
   it("includePeerAgents=true는 agent 일치 조건만 생략하고 귀속 불명 파편 제외와 key_id/workspace 조건은 유지한다", async () => {
@@ -595,7 +595,7 @@ describe("LinkStore SQL agent/workspace 격리", () => {
     assert.equal((sql.match(/f\.agent_id IS NOT NULL/g) ?? []).length, 2);
     assert.match(sql, /f\.key_id = ANY\(\$3(::text\[\])?\)/);
     assert.match(sql, /\(f\.workspace = \$5 OR f\.workspace IS NULL\)/);
-    assert.deepEqual(params, [["seed"], ["caused_by", "resolved_by", "related", "co_retrieved"], ["key-1"], "agent-a", "ws-a", "key-1"]);
+    assert.deepEqual(params, [["seed"], ["resolved_by", "caused_by", "related"], ["key-1"], "agent-a", "ws-a", "key-1"]);
   });
 
   it("isAnchor=false를 양방향 UNION SQL에 동일하게 적용한다", async () => {
@@ -642,7 +642,7 @@ describe("LinkStore SQL agent/workspace 격리", () => {
     const { sql, params } = vectorQueries.at(-1);
     assert.equal((sql.match(/f\.valid_to IS NULL/g) || []).length, 2);
     assert.doesNotMatch(sql, /f\.is_anchor = \$/);
-    assert.deepEqual(params, [["seed"], ["caused_by", "resolved_by", "related", "co_retrieved"], ["key-1"], "agent-a", "key-1"]);
+    assert.deepEqual(params, [["seed"], ["resolved_by", "caused_by", "related"], ["key-1"], "agent-a", "key-1"]);
   });
 
   it("opts.isAnchor=null은 미지정으로 정규화한다", async () => {

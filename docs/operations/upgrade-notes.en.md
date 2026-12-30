@@ -37,6 +37,7 @@ Most upgrades stop here. Only the cases below need extra work.
 | Update adds the session workspace and admin jobs (migration-094 to 098) | [Section 9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
 | Update changes rejection responses and search ranking (migration-099 to 101) | [Section 10](#10-rejection-responses-and-search-ranking-migration-099-to-101) |
 | Update changes session request authentication and adds settings to the admin console (migration-102, 103) | [Section 11](#11-session-request-authentication-and-console-settings-migration-102-103) |
+| A client reads fragment fields of the recall response, `_meta.suggestion` or `_meta.fixes` | [Section 12](#12-recall-response-fields-and-guidance) |
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
@@ -329,3 +330,31 @@ SELECT id, name, allowed_workspaces, default_workspace
 ### Separating the database role
 
 PostgreSQL does not apply row-level security while the server connects as the table owner. `anchormind db separate-role --write` creates a separate role for the server. The server works as before without it. Steps are in [row-level-security.md](row-level-security.md).
+
+## 12. Recall response fields and guidance
+
+There is no migration and no new setting. Restarting the server is enough.
+
+### Fragment fields
+
+- `age_days`, `access_count`, `confidence` and empty values are left out of the response. A client that reads them names them in the `fields` argument of recall. Fields named there arrive with the same values as before.
+- Times are given to the minute (`2026-01-15T09:30Z`), and `importance` and `similarity` to two decimal places.
+- Tool response JSON has no line breaks or indentation. Scripts that cut the response by character position should parse it as JSON.
+
+### Guidance
+
+| Read before | Read now |
+|-|-|
+| `_meta.suggestion` | `suggestion` and `example` in `_meta.hints[]` |
+| `_meta.fixes` | `suggestion` and `example` in `_meta.hints[]` |
+| `_meta.hints[].args`, `_meta.hints[].trigger` | `_meta.hints[].example` (`tool`, `arguments`) |
+
+A `<<…>>` slot in `example` is a value the server does not know. A call that still contains one is rejected, so fill it with a value you have checked or drop the argument.
+
+### Linked fragments
+
+Recall adds only fragments joined by a resolution link (`resolved_by`, `caused_by`) or by a `related` link that was created by hand. Pass `linkRelationType="related"` to include links the server made from similar content.
+
+### Fragments split earlier
+
+Automatic splitting of long fragments sometimes lost file names, paths, identifiers or negations. `anchormind cleanup --lossy-splits` lists them, and `--execute` restores the original text. Newly split fragments are not affected, whether or not you run it.

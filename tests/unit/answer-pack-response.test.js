@@ -159,7 +159,7 @@ describe("recall format", () => {
     const response = await tool_recall({ keywords: ["k"], format: "pack" });
     const { estimatedTokens, ...rest } = response.pack;
 
-    assert.equal(estimatedTokens, countTokens(JSON.stringify(rest, null, 2)));
+    assert.equal(estimatedTokens, countTokens(JSON.stringify(rest)));
     assert.ok(!("policy" in response.pack));
     assert.equal(typeof response.pack.policy_id, "string");
   });

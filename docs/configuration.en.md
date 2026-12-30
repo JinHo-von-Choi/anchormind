@@ -264,7 +264,7 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_FEEDBACK_SAMPLING | true | Attaches a `feedback_sampled` hint to successful remember/amend/forget responses with a fixed probability (`config/memory.js` `feedback.sampling.enabled`). When `false`, no hint is attached |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | Discards a split child that carries none of the parent's subject anchors (`fragmentSplit.requireSubjectAnchor`). When `false`, the subject check is skipped |
 | MEMENTO_SPLIT_MODALITY_GATE | true | Discards a split child that introduces a modality absent from the parent (planned/intended/conjectured/obligatory) (`fragmentSplit.rejectIntroducedModality`). When `false`, the modality check is skipped |
-| MEMENTO_SPLIT_RETRY_BACKOFF | true | How long fragments are chosen for splitting. With `true`, 80% of a run goes to fragments without a failure record and 20% to the fragments that failed longest ago; when one side runs short, the other fills it. A fragment that keeps failing for the same reason (`low_yield`, `anchor_loss`) waits 24 hours, 72 hours and then 7 days before the next attempt. Editing the body clears the failure record. With `false`, the longest fragments come first and a failed fragment is chosen again after 24 hours regardless of the reason |
+| MEMENTO_SPLIT_RETRY_BACKOFF | true | How long fragments are chosen for splitting. With `true`, 80% of a run goes to fragments without a failure record and 20% to the fragments that failed longest ago; when one side runs short, the other fills it. A fragment that keeps failing for the same reason (`low_yield`, `anchor_loss`) waits 24 hours, 72 hours and then 7 days before the next attempt. A fragment that lost an identifier or a negation (`identifier_loss`, `negation_loss`) is not split again until its body is edited. Editing the body clears the failure record. With `false`, the longest fragments come first and a failed fragment is chosen again after 24 hours regardless of the reason |
 
 #### Workspace Scoping & Session Segmentation
 
@@ -331,7 +331,7 @@ All flags default to `false` / noop. For phased activation, follow the recommend
 | MEMENTO_SYMBOLIC_ENABLED | false | 0 | Master kill switch for the entire symbolic subsystem |
 | MEMENTO_SYMBOLIC_SHADOW | false | 1 | Shadow mode: symbolic results are recorded but not applied |
 | MEMENTO_SYMBOLIC_CLAIM_EXTRACTION | false | 1 | Enables ClaimExtractor call in RememberPostProcessor |
-| MEMENTO_SYMBOLIC_EXPLAIN | false | 2 | Includes `explanations: [{code, detail, ruleVersion}]` field in recall response fragments (only when explanations exist) |
+| MEMENTO_SYMBOLIC_EXPLAIN | false | 2 | Includes `explanations: [{code, detail, ruleVersion}]` field in recall response fragments (only when explanations exist). A recall response grows by about 18% when enabled |
 | MEMENTO_SYMBOLIC_LINK_CHECK | false | 3 | Enables LinkIntegrityChecker advisory path |
 | MEMENTO_SYMBOLIC_POLARITY_CONFLICT | false | 3 | Records ClaimConflictDetector advisory warnings |
 | MEMENTO_SYMBOLIC_POLICY_RULES | false | 4 | PolicyRules soft gating — `remember` response includes `validation_warnings: string[]` (only when violations present), persisted to DB |
@@ -954,7 +954,13 @@ Split child quality gate (`split-gate.js`): a child is rejected when it is short
 
 Split children receive their `keywords` from their own body via `FragmentFactory.extractKeywords`, the same path `remember` uses. The parent's keywords are not copied.
 
-Anchor coverage check for `splitLongFragments`: the split rewrites the source through an LLM rather than cutting it, so an entire proposition can go missing. Right before the children are stored, the numeric anchors of the source (dates, amounts, ratios, measurements) are matched against the union of the children. If any anchor is absent, no child is stored, the original is left intact, `split_attempt_failed_at` is refreshed, and `memento_consolidate_split_skipped_total{reason="anchor_loss"}` is incremented. A date such as `2026-07-15` is compared as `2026`/`07`/`15` and a range such as `75~85` as `75`/`85`, so rephrasing passes as long as the component digits survive. Digit group separators are ignored; single digits and sources without any numeric token are excluded from the check.
+Source preservation check for `splitLongFragments`: the split rewrites the source through an LLM rather than cutting it, so an entire proposition can go missing or be reversed. Right before the children are stored, the three items below are compared between the source and the union of the children. If any is lost, no child is stored, the original is left intact, `split_attempt_failed_at` is refreshed, and `memento_consolidate_split_skipped_total` is incremented with the reason.
+
+- `identifier_loss`: a file name, path, environment variable, version, commit hash or code name is missing. Only a difference in letter case is allowed
+- `negation_loss`: fewer negative expressions (such as "않다", "없다", "금지") than the source
+- `anchor_loss`: a numeric anchor (date, amount, ratio, measurement) is missing
+
+A date such as `2026-07-15` is compared as `2026`/`07`/`15` and a range such as `75~85` as `75`/`85`, so rephrasing passes as long as the component digits survive. Digit group separators are ignored; single digits and sources without any numeric token are excluded from the check.
 
 Subject anchor gate (`fragmentSplit.requireSubjectAnchor`, default `true`, ENV `MEMENTO_SPLIT_SUBJECT_GATE`): up to `subjectAnchorMax` (default 12) subject anchors are extracted from the parent body — proper-noun/foreign/Han tokens from the morphological analyzer plus code identifiers (camelCase, PascalCase, snake_case) and Latin+Hangul compounds such as `A사`. A child carrying none of them is discarded and `memento_consolidate_split_skipped_total{reason="subject_loss"}` is incremented. Single-character Hangul tokens are not used as anchors because they collide by chance. Only when no anchor can be extracted at all does the gate pass (fail-open). Even if the morphological analyzer fails to load, code identifiers and Latin+Hangul compounds are still extracted by regex, so an unloaded analyzer does not by itself disable the gate.
 
@@ -975,7 +981,7 @@ Write-path tools attach a `tool_feedback` request hint with a fixed probability.
 | `maxHintsPerSession` | `2` | Per-session hint cap. Silent beyond the cap |
 | `cooldownSeconds` | `900` | Minimum interval before another hint may be issued |
 
-recall is excluded from `rates` because it already has its own hint path. Cap and cooldown counters live in Redis (`frag:fbhint:count:*`, `frag:fbhint:cd:*`); when Redis is unavailable only the probability check applies (fail-open). `remember(dryRun=true)`, `forget(dryRun=true)`, and an `amend` that changed nothing are never sampled. A sampled response carries `signal: "feedback_sampled"` and `args: {tool_name, trigger_type: "sampled"}` in `_meta.hints[0]`.
+recall is excluded from `rates` because it already has its own hint path. Cap and cooldown counters live in Redis (`frag:fbhint:count:*`, `frag:fbhint:cd:*`); when Redis is unavailable only the probability check applies (fail-open). `remember(dryRun=true)`, `forget(dryRun=true)`, and an `amend` that changed nothing are never sampled. A sampled response carries `signal: "feedback_sampled"` and an example `tool_feedback` call (`example`) in `_meta.hints`.
 
 ### SearchParamAdaptor (Automatic Search Parameter Learning)
 

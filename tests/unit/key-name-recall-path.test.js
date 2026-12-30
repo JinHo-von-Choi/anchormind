@@ -20,7 +20,6 @@ after(async () => {
 const __dirname    = path.dirname(fileURLToPath(import.meta.url));
 const searchSrc    = readFileSync(path.resolve(__dirname, "../../lib/memory/read/FragmentSearch.js"), "utf8");
 const recallerSrc  = readFileSync(path.resolve(__dirname, "../../lib/memory/processors/MemoryRecaller.js"), "utf8");
-const toolsSrc     = readFileSync(path.resolve(__dirname, "../../lib/tools/memory.js"), "utf8");
 
 describe("includeKeyName 배선 — 정적 가드", () => {
   it("FragmentSearch ALLOWED_FIELDS에 key_id/key_name이 포함된다", () => {
@@ -43,10 +42,5 @@ describe("includeKeyName 배선 — 정적 가드", () => {
 
   it("MemoryRecaller.context가 includeKeyName 시 enrichWithKeyNames를 적용한다", () => {
     assert.match(recallerSrc, /enrichWithKeyNames/);
-  });
-
-  it("buildRecallResponse 화이트리스트가 key_id/key_name을 통과시킨다", () => {
-    assert.match(toolsSrc, /key_id:\s+f\.key_id/);
-    assert.match(toolsSrc, /key_name:\s*f\.key_name/);
   });
 });

@@ -4,12 +4,7 @@
  * 작성자: 최진호
  * 작성일: 2026-04-15
  *
- * 5개 predicate 독립 검증:
- * 1. decisionHasRationale
- * 2. errorHasResolutionPath
- * 3. procedureHasStepMarkers
- * 4. caseIdHasResolutionStatus
- * 5. fragmentHasWorkspace
+ * caseIdHasResolutionStatus와 fragmentHasWorkspace를 따로 검증한다.
  */
 
 import { describe, it } from "node:test";
@@ -17,127 +12,13 @@ import assert           from "node:assert/strict";
 
 import { PolicyRules } from "../../../lib/symbolic/PolicyRules.js";
 
-describe("PolicyRules.check — decisionHasRationale", () => {
-
-  const rules = new PolicyRules();
-
-  it("decision + linked_to 2건 이상 → 위반 없음", () => {
-    const v = rules.check({
-      type     : "decision",
-      content  : "사용자 인증 방식을 OAuth2로 변경",
-      linked_to: ["a", "b"]
-    });
-    assert.equal(v.filter(x => x.rule === "decisionHasRationale").length, 0);
+describe("PolicyRules.check: 본문의 낱말로는 판정하지 않는다", () => {
+  it("이유, 원인, 순서를 가리키는 낱말이 없는 본문도 위반이 아니다", () => {
+    const rules = new PolicyRules();
+    for (const [type, content] of [["decision", "OAuth2로 전환"], ["error", "이상한 에러 발생"], ["procedure", "그냥 배포하면 됩니다"]]) {
+      assert.deepEqual(rules.check({ type, content, workspace_source: "explicit" }), [], type);
+    }
   });
-
-  it("decision + linked_to 1건 + 근거 키워드 없음 → 위반", () => {
-    const v = rules.check({
-      type     : "decision",
-      content  : "OAuth2로 전환",
-      linked_to: ["a"]
-    });
-    const m = v.find(x => x.rule === "decisionHasRationale");
-    assert.ok(m, "decisionHasRationale 위반 필수");
-    assert.equal(m.severity, "medium");
-  });
-
-  it("decision + linked_to 없음 + '근거' 키워드 있음 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "decision",
-      content: "OAuth2로 전환한다. 근거는 보안 강화."
-    });
-    assert.equal(v.filter(x => x.rule === "decisionHasRationale").length, 0);
-  });
-
-  it("decision + 'because' 키워드 있음 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "decision",
-      content: "Switch to OAuth2 because of security requirements"
-    });
-    assert.equal(v.filter(x => x.rule === "decisionHasRationale").length, 0);
-  });
-
-});
-
-describe("PolicyRules.check — errorHasResolutionPath", () => {
-
-  const rules = new PolicyRules();
-
-  it("error + '원인' 키워드 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "error",
-      content: "DB 연결 실패. 원인은 네트워크 타임아웃."
-    });
-    assert.equal(v.filter(x => x.rule === "errorHasResolutionPath").length, 0);
-  });
-
-  it("error + 'cause' 키워드 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "error",
-      content: "Connection refused; root cause under investigation"
-    });
-    assert.equal(v.filter(x => x.rule === "errorHasResolutionPath").length, 0);
-  });
-
-  it("error + resolution_status 있음 → 위반 없음", () => {
-    const v = rules.check({
-      type             : "error",
-      content          : "잘못된 입력",
-      resolution_status: "resolved"
-    });
-    assert.equal(v.filter(x => x.rule === "errorHasResolutionPath").length, 0);
-  });
-
-  it("error + 키워드 없음 + resolution_status 없음 → 위반", () => {
-    const v = rules.check({
-      type   : "error",
-      content: "이상한 에러 발생"
-    });
-    const m = v.find(x => x.rule === "errorHasResolutionPath");
-    assert.ok(m);
-    assert.equal(m.severity, "low");
-  });
-
-});
-
-describe("PolicyRules.check — procedureHasStepMarkers", () => {
-
-  const rules = new PolicyRules();
-
-  it("procedure + '1.' 마커 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "procedure",
-      content: "1. npm install\n2. npm test"
-    });
-    assert.equal(v.filter(x => x.rule === "procedureHasStepMarkers").length, 0);
-  });
-
-  it("procedure + '단계' 키워드 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "procedure",
-      content: "배포 단계를 순서대로 수행한다"
-    });
-    assert.equal(v.filter(x => x.rule === "procedureHasStepMarkers").length, 0);
-  });
-
-  it("procedure + bullet 마커 → 위반 없음", () => {
-    const v = rules.check({
-      type   : "procedure",
-      content: "설치 절차:\n - 의존성 설치\n - 환경변수 설정"
-    });
-    assert.equal(v.filter(x => x.rule === "procedureHasStepMarkers").length, 0);
-  });
-
-  it("procedure + 마커 없음 → 위반", () => {
-    const v = rules.check({
-      type   : "procedure",
-      content: "그냥 배포하면 됩니다"
-    });
-    const m = v.find(x => x.rule === "procedureHasStepMarkers");
-    assert.ok(m);
-    assert.equal(m.severity, "low");
-  });
-
 });
 
 describe("PolicyRules.check — caseIdHasResolutionStatus", () => {

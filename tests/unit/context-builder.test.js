@@ -14,13 +14,13 @@ import { poolWithProvenance } from "./_provenance-pool.js";
 
 import {
   ContextBuilder,
-  buildContextHint,
   buildRankedInjection,
   collectGuaranteedContextFragments,
   deduplicateContextSections,
   seedGuaranteed,
   selectGuaranteedCoreFragments
 } from "../../lib/memory/read/ContextBuilder.js";
+import { contextHints } from "../../lib/memory/read/ContextHints.js";
 import { countContentTokens } from "../../lib/memory/read/BudgetSelector.js";
 import { REVIEW_VIEWER_NONE } from "../../lib/memory/read/ReviewVisibility.js";
 
@@ -33,41 +33,37 @@ function frag(id, type, content, extra = {}) {
   };
 }
 
-/* ── buildContextHint 단위 테스트 ── */
-describe("buildContextHint", () => {
-  it("error 파편이 있으면 active_errors 힌트 반환", () => {
-    const hint = buildContextHint([frag("1", "error", "err"), frag("2", "fact", "ok")]);
-    assert.equal(hint.signal, "active_errors");
-    assert.equal(hint.trigger, "forget");
-  });
+/* ── contextHints 단위 테스트 ── */
+describe("contextHints", () => {
+  const hintsOf = (core, request = {}) => contextHints({ core }, { mode: "workspace", ...request });
 
-  it("해결 표시(resolution_status=resolved, [해결됨] 접두사)가 있는 error는 active_errors로 세지 않는다", () => {
-    const hint = buildContextHint([
+  it("해결 표시가 없는 에러만 id와 함께 알리고, 지우지 말고 해결 상태를 넣으라고 한다", () => {
+    const [hint] = hintsOf([
       frag("1", "error", "nginx 오류 원인 확인", { resolution_status: "resolved" }),
       frag("2", "error", "[해결됨] 원인: X → 해결: Y"),
-      frag("3", "fact", "ok")
+      frag("3", "error", "아직 원인 모름")
     ]);
-    assert.equal(hint, null);
-    const open = buildContextHint([frag("4", "error", "아직 원인 모름"), frag("5", "error", "[해결됨] 원인: X")]);
-    assert.match(open.suggestion, /미해결 에러 파편 1개/);
+    assert.equal(hint.signal, "active_errors");
+    assert.deepEqual(hint.targets, ["3"]);
+    assert.equal(hint.example.tool, "amend");
+    assert.equal(hint.example.arguments.id, "3");
+    assert.equal(hint.example.arguments.resolutionStatus, "resolved");
   });
 
-  it("파편이 비어 있으면 empty_context 힌트 반환", () => {
-    const hint = buildContextHint([]);
+  it("다른 키의 에러는 이 키가 고칠 수 없으므로 알리지 않는다", () => {
+    assert.deepEqual(hintsOf([frag("1", "error", "err", { key_id: "other" })], { keyId: "mine" }), []);
+  });
+
+  it("전역에서만 찾았는데 비었으면 workspace를 넣으라고 알린다", () => {
+    const [hint] = hintsOf([], { mode: "global_only" });
     assert.equal(hint.signal, "empty_context");
-    assert.equal(hint.trigger, "remember");
+    assert.match(hint.suggestion, /전역 기억에서만/);
+    assert.ok(hint.resend.workspace);
   });
 
-  it("global-only 빈 컨텍스트는 workspace 재조회 안내", () => {
-    const hint = buildContextHint([], { mode: "global_only" });
-    assert.equal(hint.signal, "empty_context");
-    assert.equal(hint.trigger, "context");
-    assert.match(hint.suggestion, /전역\(workspace 없음\).*workspace를 지정/);
-  });
-
-  it("error 없고 파편 존재 시 null 반환", () => {
-    const hint = buildContextHint([frag("1", "fact", "ok")]);
-    assert.equal(hint, null);
+  it("types로 걸러 비었으면 types를 뺀 호출을 권하고, 파편이 있으면 안내하지 않는다", () => {
+    assert.deepEqual(Object.keys(hintsOf([], { types: ["error"] })[0].resend), ["types"]);
+    assert.deepEqual(hintsOf([frag("1", "fact", "ok")]), []);
   });
 });
 
@@ -588,16 +584,15 @@ describe("ContextBuilder.build()", () => {
     assert.ok(result.totalTokens > 100);
   });
 
-  it("파편이 비어 있으면 _memento_hint에 empty_context 포함", async () => {
+  it("파편이 비어 있으면 안내 후보에 empty_context 포함", async () => {
     recallMock = mock.fn(async () => ({ fragments: [] }));
     builder    = new ContextBuilder({ recall: recallMock, store: storeMock, index: indexMock, getPool: () => null });
 
     const result = await builder.build({});
-    assert.ok(result._memento_hint);
-    assert.equal(result._memento_hint.signal, "empty_context");
+    assert.deepEqual(result._hints.map(hint => hint.signal), ["empty_context"]);
   });
 
-  it("error 파편 존재 시 _memento_hint에 active_errors 포함", async () => {
+  it("error 파편 존재 시 안내 후보에 active_errors 포함", async () => {
     recallMock = mock.fn(async (params) => {
       if (params.topic === "session_reflect") return { fragments: [] };
       if (params.type === "error") {
@@ -608,8 +603,7 @@ describe("ContextBuilder.build()", () => {
     builder = new ContextBuilder({ recall: recallMock, store: storeMock, index: indexMock, getPool: () => null });
 
     const result = await builder.build({});
-    assert.ok(result._memento_hint);
-    assert.equal(result._memento_hint.signal, "active_errors");
+    assert.deepEqual(result._hints.map(hint => hint.signal), ["active_errors"]);
   });
 });
 

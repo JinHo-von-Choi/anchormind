@@ -115,8 +115,8 @@ printf "  session: %s\n" "$SESSION"
 check "session id 획득" "$([ -n "$SESSION" ] && echo 1 || echo 0)"
 
 # ─── Case 2: good decision remember ─────────────────────────────────
-say "2. remember good decision (rationale 있음) — validation_warnings 없어야"
-GOOD_RAW=$(mcp_call '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"remember","arguments":{"agentId":"smoke","type":"decision","content":"스모크 테스트에는 curl을 쓴다. 이유: 별도 의존성 없이 즉시 실행 가능하고 CI 환경에서도 동작함.","importance":0.6,"keywords":["smoke","curl","test"],"topic":"smoke-test"}}}')
+say "2. remember good decision — validation_warnings 없어야"
+GOOD_RAW=$(mcp_call '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"remember","arguments":{"agentId":"smoke","type":"decision","content":"스모크 테스트에는 curl을 쓴다. 이유: 별도 의존성 없이 즉시 실행 가능하고 CI 환경에서도 동작함.","importance":0.6,"keywords":["smoke","curl","test"],"topic":"smoke-test","workspace":""}}}')
 GOOD_TEXT=$(echo "$GOOD_RAW" | python3 -c "import sys,json; r=json.load(sys.stdin); print(r['result']['content'][0]['text'])" 2>/dev/null || echo "{}")
 GOOD_ID=$(echo   "$GOOD_TEXT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('id',''))"                    2>/dev/null || echo "")
 GOOD_WARN=$(echo "$GOOD_TEXT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('validation_warnings',[])))" 2>/dev/null || echo "-1")
@@ -125,21 +125,21 @@ check "good decision 저장 성공"              "$([ -n "$GOOD_ID" ] && echo 1 
 check "good decision에 validation_warnings 없음" "$([ "$GOOD_WARN" = "0" ] && echo 1 || echo 0)"
 
 # ─── Case 3: bad decision remember (soft gate) ───────────────────────
-say "3. remember bad decision (rationale 없음) — validation_warnings 포함"
-BAD_RAW=$(mcp_call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"remember","arguments":{"agentId":"smoke","type":"decision","content":"일단 이거로 한다","importance":0.5,"keywords":["smoke","bad"],"topic":"smoke-test"}}}')
+say "3. caseId만 넣고 resolutionStatus 없이 remember — validation_warnings 포함"
+BAD_RAW=$(mcp_call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"remember","arguments":{"agentId":"smoke","type":"error","content":"스모크 테스트에서 배포가 502로 실패한다","importance":0.5,"keywords":["smoke","bad"],"topic":"smoke-test","workspace":"","caseId":"smoke-502"}}}')
 BAD_TEXT=$(echo "$BAD_RAW" | python3 -c "import sys,json; r=json.load(sys.stdin); print(r['result']['content'][0]['text'])" 2>/dev/null || echo "{}")
 BAD_ID=$(echo   "$BAD_TEXT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('id',''))"                   2>/dev/null || echo "")
 BAD_WARN=$(echo "$BAD_TEXT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(','.join(d.get('validation_warnings',[])))" 2>/dev/null || echo "")
 printf "  id=%s  warnings=%s\n" "$BAD_ID" "$BAD_WARN"
-check "bad decision 저장됨 (soft gate 통과)"      "$([ -n "$BAD_ID" ] && echo 1 || echo 0)"
-check "validation_warnings에 decisionHasRationale 포함" "$(echo "$BAD_WARN" | grep -q "decisionHasRationale" && echo 1 || echo 0)"
+check "경고가 있어도 저장됨 (soft gate 통과)"      "$([ -n "$BAD_ID" ] && echo 1 || echo 0)"
+check "validation_warnings에 caseIdHasResolutionStatus 포함" "$(echo "$BAD_WARN" | grep -q "caseIdHasResolutionStatus" && echo 1 || echo 0)"
 
 # ─── Case 4: DB 영속화 확인 ─────────────────────────────────────────
 say "4. DB 확인: fragments.validation_warnings 컬럼 영속화"
 if [ -n "$BAD_ID" ]; then
   DB_VAL=$($PSQL_CMD "SELECT validation_warnings FROM agent_memory.fragments WHERE id='${BAD_ID}';" 2>/dev/null || echo "")
   printf "  DB value: %s\n" "$DB_VAL"
-  check "DB에 validation_warnings 저장됨" "$(echo "$DB_VAL" | grep -q "decisionHasRationale" && echo 1 || echo 0)"
+  check "DB에 validation_warnings 저장됨" "$(echo "$DB_VAL" | grep -q "caseIdHasResolutionStatus" && echo 1 || echo 0)"
 else
   printf "  SKIP: BAD_ID 없음 — Case 3 저장 실패\n"
   fail=$((fail+1))
@@ -226,7 +226,7 @@ if [ -n "$HG_KEY" ]; then
   rm -f "$HG_HDR"
 
   HG_RESP=$(mcp_call \
-    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"remember","arguments":{"agentId":"hg","type":"decision","content":"hard gate smoke test: 이 의사결정은 아무런 설명 없이 그냥 선택한 것입니다.","importance":0.5,"keywords":["hg","gate","test"]}}}' \
+    '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"remember","arguments":{"agentId":"hg","type":"error","content":"hard gate 스모크 테스트에서 배포가 502로 실패한다","importance":0.5,"keywords":["hg","gate","test"],"topic":"smoke-test","workspace":"","caseId":"smoke-502"}}}' \
     "$HG_KEY" "$HG_SESSION")
   printf "  response: %s\n" "$HG_RESP"
 
@@ -245,7 +245,7 @@ print(','.join(viols))
 
   printf "  error_code=%s  violations=%s\n" "$HG_CODE" "$HG_VIOL"
   check "JSON-RPC 에러 코드 -32003"                            "$([ "$HG_CODE" = "-32003" ] && echo 1 || echo 0)"
-  check "error.data.violations에 decisionHasRationale 포함"   "$(echo "$HG_VIOL" | grep -q "decisionHasRationale" && echo 1 || echo 0)"
+  check "error.data.violations에 caseIdHasResolutionStatus 포함"   "$(echo "$HG_VIOL" | grep -q "caseIdHasResolutionStatus" && echo 1 || echo 0)"
 else
   printf "  SKIP: API 키 생성 실패로 hard gate 테스트 불가\n"
   fail=$((fail+2))

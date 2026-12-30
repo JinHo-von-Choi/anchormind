@@ -64,7 +64,7 @@ server.js  (HTTP server)
             |   +-- Reranker.js           Cross-Encoder reranking (disabled by default; enable via MEMENTO_RERANKER_ENABLED or RERANKER_URL)
             |   +-- CaseRecall.js         Dedicated caseMode: true path. Returns (goal, events[], outcome) triple per case_id
             |   +-- LinkedFragmentLoader.js Bulk linked fragment load (1-hop neighbor batch query)
-            |   +-- RecallSuggestionEngine.js Analyzes recall results and generates _suggestion meta field
+            |   +-- RecallSuggestionEngine.js Builds guidance candidates for repeated searches and budget-cut results
             |   +-- assistant-query.js    Assistant-side query helper
             |   +-- SearchScope.js        Search coherence filter contract. Encapsulates workspace/caseId/resolutionStatus/phase/affect/type/topic/isAnchor/keyId. applyTo(fragment) -> boolean. L1 HotCache, L2, L3, and Graph prefilters are backed by a final common filter in search(). With a read authorization range (readRange), fragments in workspaces outside the range are excluded
             |   +-- workspace-read-policy.js Pure read-path workspace authorization (decideWorkspaceRead, isWorkspaceReadable), the gated tool table and the exempt table, and the decision errors (WorkspaceReadDeniedError, ModePresetRejectedError)
@@ -1145,7 +1145,7 @@ After the three layers' results are merged via RRF, time-semantic composite rank
 
 **Content lexical channel (`LexicalSearch`, L2b).** A text search opened by recall calls the lexical channel in parallel with L2 and L3 (`lexicalChannel: true` on the search query is set only by the recall entry point; internal searches of the write paths such as conflict detection and auto linking never call the channel). The write paths (remember, batch_remember, amend that changes content, reflect, import, split) store the morpheme tokens of the content plus numbers of 3 or more digits (`LexicalTokens`, first 2000 characters, long runs without whitespace are not tokenized) joined by spaces into `fragments.content_tokens` (`to_tsvector('simple', ...)`, migration 053) in the same statement. The search turns the query into an OR tsquery with the same tokenization, reads up to 2,000 matching rows within the key, workspace and agent scope and the search filters, and returns the top 200 of them by `ts_rank_cd`. A query that exceeds `MEMENTO_LEXICAL_TIMEOUT_MS` (default 120 ms) is cancelled and the channel is left out of that request only. `ts_rank_cd` looks only at one document and the query, so data of other keys does not affect the ranking. With embeddings on, the candidates join RRF as the `lexical` layer (weight `lexicalWeightFactor`); with embeddings off, only candidates that no other layer returned are appended to the fallback result. For candidates that another layer also returned, the channel contributes only through the RRF input. Lexical-only candidates are placed after the candidates of other channels, and among them the score relative to the best `ts_rank_cd` of that search (`_lexicalScore`) takes the similarity slot in both the search-layer order and the recall final score (`computeRecallScore`). The score is removed from responses. When every seed is a lexical-only candidate (a `text` query on an install with embeddings off), linked fragments are placed in the same tier. Rows whose `content_tokens` is NULL are left out of the channel; `scripts/backfill-content-tokens.mjs` fills them. `LexicalSchema` decides participation: the channel takes part only while a valid GIN index exists; without the column, or with the index missing or invalid, it does not take part (one warning each).
 
-When `includeLinks: true` (default) is set on recall, linked fragments are fetched via a 1-hop traversal. The `linkRelationType` parameter filters for specific relation types. When unspecified, candidate expansion uses caused_by, resolved_by, related and co_retrieved, and the response `linked` preview picks up to 3 outgoing links in the order resolved_by, caused_by, related, by weight within a relation. Deleted links (rows with `deleted_at`) are used by no path. The linked fragment fetch limit is `MEMORY_CONFIG.linkedFragmentLimit` (default 10), applied after sorting by relation priority and weight.
+When `includeLinks: true` (default) is set on recall, linked fragments are fetched via a 1-hop traversal. The `linkRelationType` parameter filters for specific relation types. When unspecified, candidate expansion and the response `linked` preview both use resolved_by, caused_by and related links that a caller created. Related links created automatically from similar content and co_retrieved links are left out of the default expansion because they lengthen the lookup without raising evidence recall. The `linked` preview picks up to 3 outgoing links in the order resolved_by, caused_by, related, by weight within a relation. Deleted links (rows with `deleted_at`) are used by no path. The linked fragment fetch limit is `MEMORY_CONFIG.linkedFragmentLimit` (default 10), applied after sorting by relation priority and weight.
 
 > **Note:** The L1 Redis index currently supports namespace isolation by API key (keyId) only. Agent-level isolation is enforced at L2/L3, so final result accuracy is unaffected. In multi-agent deployments, L1 candidate sets may include fragments from other agents.
 
@@ -1389,12 +1389,12 @@ ModeRegistry.resolve(mode)
 
 ### RecallSuggestionEngine
 
-`lib/memory/read/RecallSuggestionEngine.js`. Analyzes recall call results and generates the `_suggestion` meta field.
+`lib/memory/read/RecallSuggestionEngine.js`. Finds repeated searches and results cut by the budget, and builds guidance candidates for `_meta.hints`.
 
 - Counts recent calls per key and search conditions in process memory
-- Fail-open design: on internal engine error, falls back to `_suggestion: null` with no impact on the main search path
-- 3 detection rules: `repeat_query`, `empty_result_no_context`, `page_cut_by_budget`
-- `_suggestion` object: `{code, message, recommendedTool, recommendedArgs}` or null
+- On an internal engine error the response goes out without guidance
+- Guidance: `repeat_query`, `page_cut_by_budget`
+- `lib/tools/guidance.js` picks what to include: everything that happened, one recommended action in a fixed order, and the same guidance about the same fragment once per session
 
 ### LocalTransformersEmbedder
 
@@ -1483,9 +1483,9 @@ LLM_PRIMARY=gemini-cli
 **Complete LLM_PRIMARY allowed values**:
 `gemini-cli`, `agy-cli`, `anthropic`, `openai`, `gemini`, `groq`, `openrouter`, `xai`, `ollama`, `vllm`, `deepseek`, `mistral`, `cohere`, `zai`, `codex-cli`, `copilot-cli`, `qwen-cli`, `opencode-cli`
 
-### Search Pipeline -- _suggestion Post-Processing
+### Search Pipeline -- Choosing Guidance
 
-The end of the search pipeline includes a `_suggestion` injection step.
+After the search, guidance candidates are collected and the ones to send are placed in `_meta.hints`.
 
 ```
 L1 + L2 + L2.5 + L3
@@ -1499,11 +1499,13 @@ Symbolic hook chain
     v
 RecallSuggestionEngine.analyze()
     |
-    +-- _suggestion generated (when a rule fires)
-    +-- null (normal pattern)
+    +-- repeat_query, page_cut_by_budget candidates (when they apply)
     |
     v
-Response returned (fragments + _suggestion)
+finishGuidance() -- merges candidates from recall-hints.js and picks what to send
+    |
+    v
+Response returned (fragments + _meta.hints)
 ```
 
 ### DB Schema -- Migrations

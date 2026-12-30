@@ -17,9 +17,9 @@ import {
   lengthStep,
   isGateEligible,
   truncationInfo,
-  truncationField,
-  CONTENT_TRUNCATED_RULE
+  truncationField
 } from "../../lib/memory/write/WriteGate.js";
+import { CONTENT_TRUNCATED_RULE } from "../../lib/memory/contentGuard.js";
 
 const stateOf = (fields, base = null) => ({ entry: "remember", op: "create", mode: "production", fields, base, draft: null, ctx: { overflow: "truncate" }, violations: [] });
 

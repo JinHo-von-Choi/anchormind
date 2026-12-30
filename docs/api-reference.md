@@ -744,14 +744,15 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 
 | 이름 | 타입 | 필수 | 설명 |
 |------|------|------|------|
-| keywords | string[] | - | 키워드 검색 (L1→L2). text 미지정 시 keywords(+contextText) 합성 텍스트로 L3 시맨틱 보조 검색이 병렬 수행되어 저장 keywords에 없는 용어도 content 기반 회수된다 (`semanticSearch.keywordFallback`으로 제어, searchPath에 `L3kw:N` 세그먼트). |
+| keywords | string[] | - | 키워드 검색 (L1→L2). text 미지정 시 keywords를 이은 글로 L3 시맨틱 보조 검색이 병렬 수행되어 저장 keywords에 없는 용어도 content 기반 회수된다 (`semanticSearch.keywordFallback`으로 제어, searchPath에 `L3kw:N` 세그먼트). |
 | text | string | - | 자연어 쿼리 (L3 시맨틱) |
 | query | string | - | `text`의 별칭. 둘 다 주면 `text`를 쓴다 |
 | topic | string | - | 주제 필터 |
 | type | string | - | 타입 필터 (fact, decision, error, preference, procedure, relation, episode) |
-| tokenBudget | number | - | 한 응답(페이지)의 최대 반환 토큰. 기본 1000. 연결 파편을 포함한 후보에 최종 점수를 매긴 뒤 이 예산 안에서 고르고, 연결 파편도 같은 예산을 쓴다. 예산에 들지 못한 결과는 `nextCursor`로 이어 받는다. |
+| ids | string[] | - | 본문을 열 파편 id(최대 20개). 검색 인자와 함께 쓰면 거부한다. 열지 못한 id는 응답 `missing_ids`에 실린다. |
+| tokenBudget | number | - | 한 응답(페이지)에서 고르는 파편 본문의 토큰 예산. 기본 1000. 연결 파편을 포함한 후보에 최종 점수를 매긴 뒤 이 예산 안에서 고르고, 연결 파편도 같은 예산을 쓴다. 필드 이름과 메타를 더한 응답 전체는 이보다 크다. 예산에 들지 못한 결과는 `nextCursor`로 이어 받는다. |
 | includeLinks | boolean | - | 연결 파편 포함. 기본 true. true면 1-hop 연결 파편을 검색 후보에 더하고 각 파편의 `linked`에 나가는 링크 미리보기를 최대 3건 싣는다. false면 둘 다 하지 않는다. |
-| linkRelationType | string | - | 연결 파편 관계 유형 필터 (related, caused_by, resolved_by, part_of, contradicts). 지정하면 후보 확장과 `linked` 미리보기 모두 그 관계만 쓴다. 미지정 시 `linked`는 resolved_by → caused_by → related 순으로 고르고 같은 관계 안에서는 가중치 순이다. 후보 확장은 caused_by, resolved_by, related, co_retrieved를 쓴다. |
+| linkRelationType | string | - | 연결 파편 관계 유형 필터 (related, caused_by, resolved_by, part_of, contradicts). 지정하면 후보 확장과 `linked` 미리보기 모두 그 관계만 쓴다. 미지정 시 둘 다 resolved_by, caused_by, 직접 만든 related를 쓰고 `linked`는 이 순서로 고른다. 같은 관계 안에서는 가중치 순이다. 내용이 비슷해 자동으로 이은 related는 이 값을 `related`로 지정했을 때만 쓴다. |
 | threshold | number | - | similarity 임계값 (0~1) |
 | includeSuperseded | boolean | - | 만료(superseded) 파편 포함. 기본 false. |
 | slot | string | - | remember의 slot과 같은 이름. 그 자리의 현재 값을 찾는다. 슬롯 키워드를 `keywords`에 더하고, `intent`를 주지 않으면 `state`(`includeHistory` 기본 true)로 본다. |
@@ -761,7 +762,7 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 | includePeerAgents | boolean | - | master 전용. true 시 같은 키/workspace 스코프 내 다른 agentId 파편 포함. 일반 API 키는 권한 오류. 기본 false. |
 | includeKeyName | boolean | - | true 시 각 파편에 key_id와 key_name(액세스 키 라벨)을 포함한다. 같은 키 그룹 스코프의 정보만 노출된다. 기본 false. |
 | asOf | string | - | ISO 8601. 해당 시점에 가까운 파편을 상위로 올리는 시간 근접 랭킹 기준으로만 쓰인다. 그 시점에 유효했던 버전만 남기는 필터가 아니며, 기간을 한정하려면 `timeRange`를 쓴다. |
-| excludeSeen | boolean | - | 같은 세션의 context()가 이미 주입한 파편은 본문을 빼고, 점수 순 최대 5개를 응답 `alreadySeen`(`id`, `type`, 첫 문장 `summary`)에 싣는다. 대화 압축으로 본문을 잃었으면 그 id로 다시 조회하거나 `excludeSeen:false`로 본문을 받는다. 기본 true. |
+| excludeSeen | boolean | - | 같은 세션의 context()가 이미 주입한 파편은 본문을 빼고, 점수 순 최대 5개를 응답 `alreadySeen`(`id`, `type`, 첫 문장 `summary`)에 싣는다. 대화 압축으로 본문을 잃었으면 `recall(ids=[...])`로 열거나 `excludeSeen:false`로 본문을 받는다. 기본 true. |
 | sessionId | string | - | context에 넘긴 것과 같은 세션 ID. excludeSeen은 이 세션에 주입된 파편을 빼고, 문맥 활성화와 함께 검색된 파편 링크, 검색 기록(`search_events.session_id`)도 이 세션으로 남긴다. 생략하면 연결 세션을 쓴다. |
 | includeKeywords | boolean | - | 각 파편의 keywords 배열을 응답에 포함 |
 | includeContext | boolean | - | context_summary + 인접 파편(`nearby_context`) 포함. 조합할 재료가 있는 상위 3건에는 `stitched_context`도 함께 반환 |
@@ -784,10 +785,12 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 | minImportance | number | - | 최소 중요도 필터 (0~1). 이 값 이상의 importance를 가진 파편만 반환. |
 | isAnchor | boolean | - | 앵커 필터. `true`는 앵커만, `false`는 비앵커만 반환하며 미지정 시 둘 다 반환. |
 | affect | string \| string[] | - | 정서 태그 필터. 단일 문자열 또는 배열. 해당 affect 값을 가진 파편만 반환. 유효값: neutral, frustration, confidence, surprise, doubt, satisfaction |
-| fields | string[] | - | 응답에 포함할 파편 필드 목록. 미지정 시 전체 필드 반환. 지원 키: id / content / type / topic / keywords / importance / created_at / access_count / confidence / linked / explanations / workspace / context_summary / case_id / valid_to / affect / ema_activation / key_id / key_name |
+| fields | string[] | - | 응답에 포함할 파편 필드 목록. 미지정 시 기본 필드 반환(아래 「응답 파편 필드」). 지원 키: id / content / type / topic / keywords / importance / created_at / access_count / confidence / linked / explanations / workspace / context_summary / case_id / valid_to / affect / ema_activation / key_id / key_name |
 | format | string | - | 응답 형식. `default`(기본)는 기존 응답이고, `pack`은 `fragments` 대신 답 꾸러미 `pack`을 반환한다(아래 「답 꾸러미 (format: pack)」). caseMode에는 적용하지 않는다. |
 
 ### 응답 파편 필드 (주요)
+
+`fields`를 적지 않은 응답은 빈 값과 `age_days`, `access_count`, `confidence`를 싣지 않는다. 시각은 분까지, `importance`와 `similarity`는 소수 둘째 자리까지 싣는다. `fields`에 이름을 적은 필드는 원래 값 그대로 나온다.
 
 각 반환 파편에는 `key_id` 필드가 포함된다. master key 호출 시 타 API 키 소유 파편도 반환될 수 있으며, 이 경우 `key_id` 값으로 소유 키를 식별할 수 있다. API key 호출 시에는 자신이 소유한 파편(`key_id` 일치) 또는 그룹 공유 파편만 반환된다.
 
@@ -818,13 +821,10 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 `_meta`: recall/context 응답 최상위의 메타데이터 래퍼.
 
 - `searchEventId`: 검색 이벤트 식별자. 후속 `tool_feedback` 호출 시 FK로 사용.
-- `hints`: 검색 결과 신호 배열(`no_results`, `topic_mismatch`, `contradiction_pending`, `stale_results`, `active_errors` 등). `topic_mismatch`는 지정한 topic으로 0건이면서 키 스코프 내에 유사 topic이 존재할 때 발화하며 제안된 topic으로의 재검색을 권고한다. topic을 빼면 찾을 수 있는 파편이 있으면 `found_outside_topic`이 앞에 오고, 그 파편을 최대 3건 `_meta.outside_topic`에 싣는다(`fragments`는 비어 있다). `contradiction_pending`은 반환 파편에 미해결 contradicts 링크가 있을 때 발화하며 amend 정리를 권고한다. workspace, 세션 workspace, key default가 모두 없는 global-only 조회가 0건이면 `no_results`의 제안은 해당 workspace를 지정해 재검색하도록 안내한다.
+- `hints`: 서버가 저장된 값과 호출 기록으로 확인한 일과 그때 할 일. [응답 안내](#응답-안내)를 참조한다.
 
 `default_workspace`가 없는 공유 키에서 저장 시 workspace를 명시했다면 recall/context에도 같은 workspace를 전달한다. 생략한 조회는 세션 workspace를 쓰고, 세션 값도 없으면 전역(NULL) 파편만 대상으로 하므로 저장된 workspace 파편이 사라진 것처럼 보일 수 있다. 업그레이드 전 Redis Working Memory 항목은 workspace 필드가 없어 scoped/global-only context에서 제외되며, master의 `allWorkspaces=true`에서만 포함된다.
-- `suggestion`: 사용 패턴 기반 도구 제안.
 - `serverTime`: 응답 생성 시점의 서버 시각. LLM 클라이언트의 학습 시점 시간 고착을 방지하기 위해 모든 recall/context 응답에 일관되게 포함된다. `iso`(UTC ISO 8601), `epoch_ms`(Unix ms), `display_kst`(Asia/Seoul 한국어 표기), `timezone` 4필드 구성.
-
-쓰기 도구(remember/amend/forget)의 성공 응답에도 `_meta` 블록이 실릴 수 있다. 이 경우 `hints`에는 `feedback_sampled` 신호 1건과 `serverTime`만 포함되며, `searchEventId`·`suggestion`은 없다. 상세는 [피드백 샘플링 힌트](#피드백-샘플링-힌트)를 참조한다.
 
 ```json
 {
@@ -833,11 +833,10 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
     "hints": [
       {
         "signal"    : "no_results",
-        "suggestion": "이 주제에 대한 기억이 없습니다. 중요한 내용이라면 remember로 저장하세요.",
-        "trigger"   : "remember"
+        "suggestion": "이번 검색에서 찾지 못했습니다. type 조건에 맞는 것만 찾았으므로, 조건을 빼면 나올 수 있습니다.",
+        "example"   : { "tool": "recall", "arguments": { "text": "<<보낸 text 그대로>>", "workspace": "my-project" } }
       }
     ],
-    "suggestion": { "code": "empty_result_no_context", "recommendedTool": "recall" },
     "serverTime": {
       "iso"        : "2026-05-15T06:32:11.000Z",
       "epoch_ms"   : 1747291931000,
@@ -848,34 +847,43 @@ Agent 조회는 생략 시 `default`, 지정 시 해당 agent와 `default`를 �
 }
 ```
 
-| 필드 | 설명 |
+스키마에 없어 쓰지 않은 인자가 있으면 모든 도구가 응답의 `_meta.ignored_args`에 그 이름을 싣는다.
+
+### 응답 안내
+
+모든 기억 도구의 응답에 `_meta.hints`가 실릴 수 있다. 항목은 `signal`(안내 이름), `suggestion`(확인한 사실과 할 일), `example`(그대로 부를 수 있는 호출)로 이뤄진다. `suggestion`은 한국어로 나간다.
+
+- `example`의 `<<…>>`는 서버가 모르는 값이다. 확인한 값으로 바꿔 보낸다. 바꾸지 않은 호출은 거부한다.
+- 일어난 일을 알리는 신호는 모두 싣고, 권하는 행동은 아래 순서로 한 응답에 하나만 싣는다.
+- 같은 파편에 대한 같은 안내는 한 세션에 한 번만 싣는다.
+
+일어난 일:
+
+| signal | 조건 |
 |------|------|
-| `_meta.searchEventId` | tool_feedback 호출 시 `search_event_id` 파라미터로 전달할 FK 값. `commitSearchSideEffects`가 영속화한 검색 이벤트 ID. |
-| `_meta.hints` | 시스템이 제안하는 검색 개선 힌트 배열 |
-| `_meta.suggestion` | RecallSuggestionEngine 생성 힌트 객체 (감지된 문제 없으면 null) |
+| `items_rejected` | `batch_remember`나 `reflect`의 일부 항목을 저장하지 않음 |
+| `working_memory_unavailable`, `working_memory_fallback` | 작업 기억을 저장하지 못했거나 PostgreSQL에 대신 저장함 |
+| `found_outside_topic` | 지정한 topic에는 없고 topic을 빼면 있음. 찾은 파편을 최대 3건 `_meta.outside_topic`에 싣는다(`fragments`는 비어 있다) |
+| `found_in_other_workspace` | 다른 workspace에서 찾음(`other_workspaces`) |
 
-`_meta.suggestion`: RecallSuggestionEngine이 현재 검색 패턴을 분석하여 생성한 힌트 객체. 감지된 문제가 없으면 `null`이다.
+권하는 행동:
 
-```json
-{
-  "_suggestion": {
-    "code": "empty_result_no_context",
-    "message": "결과가 없습니다. contextText 파라미터로 현재 맥락을 전달하면 SpreadingActivation이 관련 파편을 선제 활성화합니다.",
-    "recommendedTool": "recall",
-    "recommendedArgs": { "contextText": "현재 작업 맥락 요약" }
-  }
-}
-```
-
-`_suggestion` 감지 규칙:
-
-| code | 트리거 조건 | 권유 |
-|------|------------|------|
-| `repeat_query` | 같은 키가 같은 검색 조건(keywords, text, topic, type, workspace, caseId)으로 5분 이내 3회 이상 호출. keywords의 순서와 대소문자는 무시하고, cursor 호출은 세지 않으며, 서버 프로세스별로 센다 | 케이스 타임라인 조회 — `reconstruct_history`(상위 case_id 존재 시) 또는 `graph_explore` |
-| `empty_result_no_context` | 결과 0건이고 contextText가 없는 경우 | contextText 추가 |
-| `page_cut_by_budget` | 건수(`pageSize`, `limit`)를 지정하고 tokenBudget은 지정하지 않았는데 예산 때문에 요청보다 적게 돌아온 경우 | `nextCursor`로 이어 읽기 또는 tokenBudget 증가 |
-
-규칙은 위 순서대로 평가되어 최초 1건만 `_meta.suggestion`에 실린다. 조건에 해당하지 않으면 필드는 생략된다. 스키마에 없어 쓰지 않은 인자가 있으면 모든 도구가 응답의 `_meta.ignored_args`에 그 이름을 싣는다.
+| signal | 조건 | 할 일 |
+|------|------|------|
+| `contradiction_pending` | 결과의 파편에 해결되지 않은 contradicts 링크가 있음 | 두 파편을 열어 읽고 지금 환경에서 확인 |
+| `active_errors` | context가 불러온 error 파편에 해결 상태가 없음 | 해결된 것을 확인했으면 amend로 해결 상태와 방법 기록 |
+| `caseIdHasResolutionStatus` | caseId가 있는 파편에 해결 상태가 없음 | amend로 상태 입력 |
+| `stored_not_found` | 이 세션에서 저장한 파편이 앞서 답을 못 찾은 질문으로 나오지 않음 | 그 파편이 질문의 답일 때만 질문의 낱말을 키워드에 추가 |
+| `topic_mismatch` | 지정한 topic에 파편이 없고 이름이 비슷한 topic이 있음 | topic을 바꿔 다시 검색 |
+| `no_results` | 이번 검색에서 찾지 못함 | 결과를 줄인 조건을 빼거나 다른 표현으로 다시 검색 |
+| `empty_context` | context가 불러온 파편이 없음 | workspace 이름 확인 |
+| `page_cut_by_budget` | 건수(`pageSize`, `limit`)를 지정했는데 본문 예산 때문에 요청보다 적게 반환 | 나머지가 필요하면 `nextCursor`로 이어 읽기 |
+| `repeat_query` | 같은 키가 같은 검색 조건으로 5분 안에 3회 이상 호출. keywords의 순서와 대소문자는 무시하고 cursor 호출은 세지 않으며 서버 프로세스별로 센다 | 조건을 바꾸거나 받은 결과 사용 |
+| `missing_detail`, `outdated`, `truncated`, `too_few`, `not_stored`, `search_miss` | `tool_feedback`에 적은 이유 | 이유에 맞는 다음 호출 |
+| `irrelevance_reason_missing`, `insufficiency_reason_missing` | `tool_feedback`에 이유가 없음 | 같은 `search_event_id`로 이유를 넣어 다시 호출 |
+| `unanswered_questions` | 이 세션에서 답을 못 찾았고 관련 파편도 저장되지 않은 질문이 있음 | 답을 알아냈으면 저장 |
+| `recurring_mistake` | 이 키의 호출이 최근 14일 동안 같은 이유로 되풀이해서 거부됨 | 적힌 방법대로 호출 |
+| `feedback_sampled` | 쓰기 결과의 평가 요청 | [피드백 샘플링 힌트](#피드백-샘플링-힌트) 참조 |
 
 `explanation` (`MEMENTO_SYMBOLIC_EXPLAIN=true` 시에만 포함): 해당 파편이 검색 결과에 포함된 이유를 최대 3개 reason code로 설명한다. 코드는 그 파편을 찾은 검색 계층으로 정하므로 파편마다 다르다.
 
@@ -1073,7 +1081,7 @@ violations 없는 경우 (정상 저장):
 }
 ```
 
-violations 있는 경우 (soft gate — 저장됨):
+경고가 있는 경우(저장됨):
 ```json
 {
   "success": true,
@@ -1082,11 +1090,11 @@ violations 있는 경우 (soft gate — 저장됨):
   "ttl_tier": "warm",
   "scope": "permanent",
   "conflicts": [],
-  "validation_warnings": ["decisionHasRationale"]
+  "validation_warnings": ["caseIdHasResolutionStatus"]
 }
 ```
 
-`validation_warnings`: PolicyRules soft gating violations rule 이름 string[]. violations 없으면 필드 자체 생략. `MEMENTO_SYMBOLIC_POLICY_RULES=false` (기본값) 시 항상 생략. atomic 경로(`MEMENTO_REMEMBER_ATOMIC=true`)와 non-atomic 경로 모두 같은 의미 쓰기 관문(`WriteGate.check`)을 거치므로 포맷이 동일하다. 활성화 시 다음 6가지 predicate 중 실패한 것이 누적된다:
+`validation_warnings`: PolicyRules soft gating violations rule 이름 string[]. violations 없으면 필드 자체 생략. `MEMENTO_SYMBOLIC_POLICY_RULES=false` (기본값) 시 항상 생략. atomic 경로(`MEMENTO_REMEMBER_ATOMIC=true`)와 non-atomic 경로 모두 같은 의미 쓰기 관문(`WriteGate.check`)을 거치므로 포맷이 동일하다. 켜면 아래 두 규칙(`caseIdHasResolutionStatus`, `fragmentHasWorkspace`)을 검사한다.
 
 `importance_capped`: 요청한 importance를 낮춰 저장했을 때만 붙는다. `{ requested, stored, reason }`이며 `reason`은 `type_limit`(유형별 상한: error와 procedure 0.6, fact, decision, relation, episode 0.7, preference 0.9) 또는 `short_content`(본문 20자 미만은 0.2)다. 앵커에는 상한이 없다. 낮춘 값은 사용 기록에 따라 다시 오르므로 재호출하지 않는다.
 
@@ -1094,9 +1102,6 @@ violations 있는 경우 (soft gate — 저장됨):
 
 `quota`: 저장 뒤 남은 파편 수가 상한 × `MEMENTO_QUOTA_WARN_RATIO`(기본 0.1) 이하일 때만 붙는다. `{ used, limit, remaining, scope, groupId? }`이며 `scope`는 `key`(키 상한) 또는 `group`(그룹 상한)이다. 키와 그룹 상한 가운데 남은 수가 적은 쪽을 보여 준다. 같은 경우 `validation_warnings`에 `quotaNearLimit`이 들어간다. 저장은 끝난 상태이므로 다시 저장하지 않는다. 상한이 없는 키와 마스터 키, 중복으로 기존 파편을 돌려준 응답에는 붙지 않는다. `batch_remember`와 `reflect`는 같은 두 필드를 최상위에 싣는다.
 
-- `decisionHasRationale` — decision 타입이 linked_to 2건 이상 또는 근거 키워드 미포함
-- `errorHasResolutionPath` — error 타입이 cause/fix 키워드 또는 resolution_status 미포함
-- `procedureHasStepMarkers` — procedure 타입에 단계 표시(번호, 글머리표, `→`, "한 뒤")도 원인·해결 표현도 없음
 - `caseIdHasResolutionStatus` — 호출자가 caseId를 넣고 resolutionStatus를 넣지 않음. 서버가 붙인 case_id에는 적용하지 않는다
 - `fragmentHasWorkspace` — workspace를 인자, 세션, 키 default 어디에서도 정하지 못함. 빈 문자열로 전역 저장을 밝힌 호출은 해당하지 않는다 (severity: low)
 
@@ -1124,9 +1129,11 @@ violations 있는 경우 (soft gate — 저장됨):
     "hints": [
       {
         "signal": "feedback_sampled",
-        "suggestion": "방금 remember 결과가 의도한 대로 유용했는지 tool_feedback으로 평가해 주세요. relevant=false인 경우 irrelevance_reason도 함께 보내면 원인별 개선에 반영됩니다.",
-        "trigger": "tool_feedback",
-        "args": { "tool_name": "remember", "trigger_type": "sampled" }
+        "suggestion": "방금 remember의 결과가 의도와 맞았는지 tool_feedback으로 알려 주세요. 맞지 않았으면 relevant를 false로 두고 이유(irrelevance_reason)도 넣으세요.",
+        "example": {
+          "tool": "tool_feedback",
+          "arguments": { "tool_name": "remember", "relevant": "<<의도와 맞았으면 true>>", "sufficient": "<<더 할 일이 없으면 true>>", "trigger_type": "sampled" }
+        }
       }
     ],
     "serverTime": { "iso": "..." }
@@ -1134,7 +1141,7 @@ violations 있는 경우 (soft gate — 저장됨):
 }
 ```
 
-힌트를 받은 클라이언트는 `hints[0].args`를 그대로 `tool_feedback` 인자로 사용해 평가를 보내는 것이 권장된다(`trigger_type="sampled"`). 무관 판정 시에는 `irrelevance_reason`을 함께 보낸다.
+`example.arguments`의 빈자리를 채워 `tool_feedback`을 부른다. 무관 판정 시에는 `irrelevance_reason`을 함께 보낸다.
 
 표집 규칙은 `config/memory.js`의 `feedback.sampling`을 따른다. 도구별 확률은 remember 0.10, amend 0.25, forget 0.25이며, 세션당 최대 2건·직전 힌트 이후 900초 쿨다운이 적용된다(Redis 미가용 시 상한과 쿨다운은 적용되지 않는다). `MEMENTO_FEEDBACK_SAMPLING=false`로 전체 비활성화할 수 있다. `remember(dryRun=true)`·`dryRun=true` 호출(remember·forget)과 실제 갱신이 없었던 `amend`(`updated=false`)는 표집 대상에서 제외된다. recall은 자체 힌트 경로를 이미 갖고 있어 표집 대상이 아니다.
 
@@ -1456,7 +1463,7 @@ Anchor + Core + Learning + Working Memory와 session_reflect를 분리 로드한
 | workspace | string | - | 워크스페이스 필터. 지정 시 해당 workspace + 전역(NULL), 미지정 시 세션 workspace나 key default + 전역(NULL), 모두 없으면 전역(NULL)만 반환. |
 | allWorkspaces | boolean | - | master 전용 전체 workspace context 조회. anchor/core/learning/working memory에 동일 적용. |
 | structured | boolean | - | true이면 파편을 `core`(유형별), `working`, `anchors`, `learning`에 나눠 싣는다. false나 미지정이면 `fragments` 목록과 `injectionText`를 돌려준다 (기본값: false) |
-| view | string | - | `index`는 파편마다 첫 문장 60자만 담은 목록으로 고르고 주입한다(`index: true` 표시). 토큰 예산도 목록 줄 길이로 세므로 같은 tokenBudget에 더 많은 파편이 들어간다. 필요한 파편은 id로 recall해 본문을 연다. 목록으로만 본 파편은 이미 본 파편(excludeSeen)으로 표시하지 않는다. 기본 `full` |
+| view | string | - | `index`는 파편마다 첫 문장 60자만 담은 목록으로 고르고 주입한다(`index: true` 표시). 토큰 예산도 목록 줄 길이로 세므로 같은 tokenBudget에 더 많은 파편이 들어간다. 필요한 파편은 `recall(ids=[...])`로 본문을 연다. 목록으로만 본 파편은 이미 본 파편(excludeSeen)으로 표시하지 않는다. 기본 `full` |
 | includeKeyName | boolean | - | true 시 fragments 각 항목에 key_id와 key_name(액세스 키 라벨)을 포함한다. 같은 키 그룹 스코프의 정보만 노출되며, structured=true 트리 응답에는 적용되지 않는다. 기본 false. |
 
 응답의 `budget`은 `requested`, 사용한 토큰 수인 `used`, 보장 슬롯 때문에 넘긴 `exceededByGuaranteed`를 제공한다. flat 응답의 `used`는 본문 토큰 수이고 `totalTokens`와 같다. structured 응답의 `used`는 본문에 필드와 순위 줄까지 더한 토큰 수라, 같은 `tokenBudget`이면 실제 응답 크기가 예산에 맞는다.
@@ -1826,7 +1833,7 @@ curl -si -X POST https://anchormind.example.com/mcp \
 ## 권장 사용 흐름
 
 1. 세션 시작 — `context()`로 핵심 기억을 로드한다. 선호, 에러 패턴, 절차가 복원된다. 미반영 세션이 있으면 힌트가 표시된다.
-2. 작업 중 — 중요한 결정, 에러, 절차 발생 시 `remember()`로 저장한다. 저장 시 유사 파편과 자동으로 링크가 생성된다. 과거 경험이 필요하면 `recall()`로 검색한다. 에러를 해결하면 먼저 원인과 해결을 `remember(type="procedure")`로 기록하고, 그다음 `forget()`으로 에러 파편을 정리한다(permanent이면 `force=true`). 에러 파편을 지우면 그 파편의 링크도 함께 지워진다.
+2. 작업 중 — 중요한 결정, 에러, 절차 발생 시 `remember()`로 저장한다. 저장 시 유사 파편과 자동으로 링크가 생성된다. 과거 경험이 필요하면 `recall()`로 검색한다. 에러를 해결하면 에러 파편을 `amend(resolutionStatus="resolved", outcome="해결한 방법")`로 닫는다. 다음에도 쓸 절차가 있으면 `remember(type="procedure")`로 따로 저장한다.
 3. 세션 종료 — `reflect()`로 세션 내용을 구조화된 파편으로 영속화한다. 수동 호출 없이도 세션 종료/만료 시 AutoReflect가 자동으로 실행된다. 자동 요약은 그 세션의 API 키로 저장되고, 세션 요청이 workspace를 하나만 썼으면 그 workspace에, 아니면 키 기본 workspace에 들어간다. 비활성이거나 쓰기 권한이 없는 키의 세션은 요약하지 않는다.
 
 ---

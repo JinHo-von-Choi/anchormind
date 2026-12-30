@@ -4,7 +4,8 @@
  * 작성자: 최진호
  * 작성일: 2026-12-29
  *
- * 안내대로 부른 호출이 다시 거부되면 안내가 없는 것보다 나쁘다. 그래서 모든 규칙의 예시를 실제 인자 점검에 통과시킨다.
+ * 안내대로 부른 호출이 다시 거부되면 안내가 없는 것보다 나쁘다. 그래서 규칙마다 예시의 빈자리를 채운 호출을 실제 인자
+ * 점검에 통과시킨다. 채우지 않은 빈자리는 거부돼야 한다.
  */
 
 import { after, beforeEach, describe, it } from "node:test";
@@ -14,7 +15,7 @@ import { teardownTestResources, assertCleanShutdown } from "../_lifecycle.js";
 process.env.DOTENV_CONFIG_PATH      ??= ".env.test";
 process.env.MEMENTO_METRICS_DEFAULT ??= "off";
 
-const { guideRejection, RULE_GUIDES, rejectionFromError } = await import("../../lib/tools/rejection-guide.js");
+const { guideRejection, guideResult, rejectPlaceholders, RULE_GUIDES, rejectionFromError } = await import("../../lib/tools/rejection-guide.js");
 const { POLICY_FIX_RULES }                 = await import("../../lib/symbolic/policy-fixes.js");
 const { noteRejection, resetRejectionTracker } = await import("../../lib/tools/rejection-tracker.js");
 const { correctToolArgs }                  = await import("../../lib/tools/arg-corrections.js");
@@ -25,55 +26,93 @@ after(async () => {
   await assertCleanShutdown();
 });
 
+/** 빈자리는 호출자가 채운다. 그 인자의 스키마에 맞는 값을 넣는다. */
+const isBlank = value => typeof value === "string" && /^<<.*>>$/s.test(value);
+
+function fill(prop, value) {
+  if (isBlank(value)) return sample(prop);
+  if (Array.isArray(value)) return value.map(item => fill(prop?.items, item));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, fill(prop?.properties?.[name], inner)]));
+}
+
+function sample(prop) {
+  if (prop?.enum) return prop.enum[0];
+  if (prop?.examples?.length) return prop.examples[0];
+  if (prop?.type === "array") return [sample(prop.items)];
+  if (prop?.type === "object") return Object.fromEntries((prop.required ?? []).map(name => [name, sample(prop.properties[name])]));
+  return { boolean: true, integer: prop?.minimum ?? 1, number: prop?.minimum ?? 1 }[prop?.type] ?? "채운 값";
+}
+
 const assertCallable = ({ tool, arguments: args }) => {
   assert.ok(toolSchemas().has(tool), tool);
-  validateToolArgs(tool, structuredClone(args));
+  const blank = Object.values(args).some(value => JSON.stringify(value).includes("<<"));
+  if (blank) assert.throws(() => rejectPlaceholders(tool, args), /placeholder was not filled in/, `${tool}: ${JSON.stringify(args)}`);
+  const filled = fill({ properties: toolSchemas().get(tool).properties }, args);
+  validateToolArgs(tool, filled);
+  rejectPlaceholders(tool, filled);
 };
 
-/** 규칙마다 실제로 걸리는 도구와 위반 내용 */
+const SAVE = { content: "본문으로 보낸 글", topic: "t", type: "fact", workspace: "ws" };
+
+/** 규칙마다 실제로 걸리는 도구, 받은 인자, 위반 내용 */
 const RULE_CASES = {
-  unknown_field        : ["recall", { param: "structured" }],
-  required             : ["remember", { param: "type" }],
-  type                 : ["recall", { param: "keywords", expected: "array" }],
-  enum                 : ["remember", { param: "type" }],
-  minimum              : ["recall", { param: "pageSize", limit: 1 }],
-  maximum              : ["recall", { param: "pageSize", limit: 50 }],
-  max_length           : ["remember", { param: "content", limit: 4000, actual: 4100 }],
-  max_items            : ["batch_remember", { param: "fragments", limit: 200, actual: 210 }],
-  batch_too_large      : ["batch_remember", { param: "fragments", limit: 100000, actual: 100001 }],
-  pattern              : ["remember", { param: "eventTime" }],
-  one_of               : ["reflect", { param: "summary" }],
-  invalid_value        : ["recall", { param: null }],
-  alias_conflict       : ["recall", { param: "types", did_you_mean: "type" }],
-  one_required         : ["forget", { param: "id", allowed: ["id", "topic"] }],
-  content_too_long     : ["remember", { param: "content", limit: 300, actual: 337 }],
-  content_too_short    : ["remember", { param: "content" }],
-  content_url_only     : ["remember", { param: "content" }],
-  workspace_missing    : ["remember", { param: "workspace" }],
-  workspace_not_project: ["reflect", { param: "workspace" }],
-  workspace_switched   : ["remember", { param: "workspace" }],
-  dry_run_unsupported  : ["reflect", { param: "dryRun" }],
-  master_only          : ["recall", { param: "allWorkspaces" }],
-  policy               : ["remember", { param: "content", policy: "decisionHasRationale" }]
+  unknown_field        : ["recall", { text: "a", structured: true }, { param: "structured" }],
+  required             : ["remember", { content: "a", topic: "t" }, { param: "type" }],
+  type                 : ["recall", { keywords: 3 }, { param: "keywords", expected: "array" }],
+  enum                 : ["remember", { ...SAVE, type: "note" }, { param: "type" }],
+  minimum              : ["recall", { text: "a", pageSize: 0 }, { param: "pageSize", limit: 1 }],
+  maximum              : ["recall", { text: "a", pageSize: 90 }, { param: "pageSize", limit: 50 }],
+  max_length           : ["remember", SAVE, { param: "content", limit: 4000, actual: 4100 }],
+  max_items            : ["batch_remember", { fragments: [SAVE] }, { param: "fragments", limit: 200, actual: 210 }],
+  batch_too_large      : ["batch_remember", { fragments: [SAVE] }, { param: "fragments", limit: 100000, actual: 100001 }],
+  pattern              : ["remember", { ...SAVE, eventTime: "x" }, { param: "eventTime" }],
+  one_of               : ["reflect", { summary: 3 }, { param: "summary" }],
+  invalid_value        : ["recall", { text: "a" }, { param: null }],
+  placeholder_value    : ["remember", { ...SAVE, topic: "<<프로젝트 이름>>" }, { param: "topic" }],
+  ids_with_search      : ["recall", { ids: ["frag-1"], text: "a" }, { param: "ids", conflicts: ["text"] }],
+  alias_conflict       : ["recall", { text: "a", type: "fact", types: ["error"] }, { param: "types", did_you_mean: "type" }],
+  one_required         : ["forget", {}, { param: "id", allowed: ["id", "topic"] }],
+  content_too_long     : ["remember", SAVE, { param: "content", limit: 300, actual: 337 }],
+  content_too_short    : ["remember", SAVE, { param: "content" }],
+  content_url_only     : ["remember", SAVE, { param: "content" }],
+  workspace_missing    : ["remember", { ...SAVE, workspace: undefined }, { param: "workspace" }],
+  workspace_not_project: ["reflect", { summary: ["a"], workspace: "/tmp" }, { param: "workspace" }],
+  workspace_switched   : ["remember", SAVE, { param: "workspace" }],
+  dry_run_unsupported  : ["reflect", { summary: ["a"], dryRun: true }, { param: "dryRun" }],
+  master_only          : ["recall", { text: "a", allWorkspaces: true }, { param: "allWorkspaces" }],
+  policy               : ["remember", SAVE, { param: "content", policy: "caseIdHasResolutionStatus" }]
 };
 
 describe("거부 규칙의 안내", () => {
-  it("모든 규칙에 고치는 법이 있고 예시는 그 도구의 인자 점검을 통과한다", () => {
+  it("모든 규칙에 고치는 법이 있고, 예시는 빈자리를 채우면 그 도구의 인자 점검을 통과한다", () => {
     assert.deepEqual(Object.keys(RULE_CASES).sort(), Object.keys(RULE_GUIDES).sort());
-    for (const [rule, [tool, problem]] of Object.entries(RULE_CASES)) {
-      const body = guideRejection(tool, { error: "e", problems: [{ rule, ...problem }] });
+    for (const [rule, [tool, args, problem]] of Object.entries(RULE_CASES)) {
+      const body = guideRejection(tool, { error: "e", problems: [{ rule, ...problem }] }, args);
       assert.ok(body.fix.length > 10 && !/undefined|NaN|null/.test(body.fix), `${rule}: ${body.fix}`);
       assertCallable(body.example);
     }
     for (const policy of POLICY_FIX_RULES) {
-      assert.doesNotMatch(guideRejection("remember", { error: "e", problems: [{ param: "content", rule: "policy", policy }] }).fix, /error에 적힌/, policy);
+      assert.doesNotMatch(guideRejection("remember", { error: "e", problems: [{ param: "content", rule: "policy", policy }] }, SAVE).fix, /error에 적힌/, policy);
     }
   });
 
-  it("도구마다 예시 인자가 그 도구의 인자 점검을 통과한다", () => {
-    for (const tool of toolSchemas().keys()) {
-      assertCallable(guideRejection(tool, { error: "e", problems: [{ param: null, rule: "invalid_value" }] }).example);
-    }
+  it("예시는 보낸 글을 되돌려 싣지 않고 하려던 호출의 정해진 값은 남긴다", () => {
+    const args = { ...SAVE, content: "비밀번호는 hunter2", importance: 0.8, idempotencyKey: "k-1" };
+    const { example } = guideRejection("remember", { error: "e", problems: [{ rule: "content_too_long", param: "content", limit: 300, actual: 340 }] }, args);
+    assert.doesNotMatch(JSON.stringify(example), /hunter2|k-1/);
+    assert.deepEqual([example.arguments.type, example.arguments.importance, example.arguments.workspace], ["fact", 0.8, "ws"]);
+  });
+
+  it("일부만 거부된 일괄 저장은 거부된 항목만 담은 호출을 권한다", () => {
+    const args   = { fragments: [SAVE, { ...SAVE, type: "note" }, SAVE], workspace: "ws" };
+    const result = guideResult("batch_remember", { success: true, results: [
+      { index: 0, success: true }, { index: 1, success: false, error: "e", problems: [{ param: "type", rule: "enum" }] }, { index: 2, success: true }
+    ] }, args);
+    const [hint] = result._meta.hints;
+    assert.equal(hint.signal, "items_rejected");
+    assert.equal(hint.example.arguments.fragments.length, 1);
+    assertCallable(hint.example);
   });
 });
 
@@ -91,7 +130,7 @@ describe("이름을 잘못 쓴 인자", () => {
       const { problems } = correctToolArgs(tool, args);
       let error;
       try { validateToolArgs(tool, args, problems); } catch (err) { error = err; }
-      const body = rejectionFromError(tool, error);
+      const body = rejectionFromError(tool, error, args);
       assert.equal(body.code, "INVALID_ARGUMENT");
       assert.ok(body.fix);
       assertCallable(body.example);

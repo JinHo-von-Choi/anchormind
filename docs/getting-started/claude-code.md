@@ -173,15 +173,20 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:57332/mcp" -Headers $heade
 ```json
 {
   "_meta": {
-    "searchEventId": "evt-abc123",
-    "hints": ["embedding provider is openai"],
-    "suggestion": "try adding contextText for better results"
+    "searchEventId": "1234",
+    "hints": [
+      {
+        "signal": "no_results",
+        "suggestion": "이번 검색에서 찾지 못했습니다. ...",
+        "example": { "tool": "recall", "arguments": { "text": "<<다른 표현으로 바꾼 질문>>" } }
+      }
+    ]
   },
   "fragments": [...]
 }
 ```
 
-`_meta.searchEventId` / `_meta.hints` / `_meta.suggestion` 경로만 사용한다.
+`_meta.searchEventId`는 `tool_feedback`의 `search_event_id`에 넣는다. `_meta.hints`의 `suggestion`은 이번 호출에서 일어난 일과 다음에 할 일이고, `example`은 `<<…>>` 자리만 채우면 부를 수 있는 호출이다.
 
 > 버전 마이그레이션 참고: top-level mirror 필드(`_searchEventId` 등)는 v3.1.0에서 제거됐다. 구버전 클라이언트는 `_meta` 내부 필드로 전환한다.
 

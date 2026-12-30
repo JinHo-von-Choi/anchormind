@@ -37,6 +37,7 @@
 | 세션 workspace와 관리 작업이 들어간 업데이트 (migration-094 ~ 098) | [아래 9번](#9-세션-workspace와-관리-작업-migration-094--098) |
 | 거부 응답과 검색 순위가 바뀌는 업데이트 (migration-099 ~ 101) | [아래 10번](#10-거부-응답과-검색-순위-migration-099--101) |
 | 세션 요청 인증이 바뀌고 관리자 화면 설정이 들어간 업데이트 (migration-102, 103) | [아래 11번](#11-세션-요청-인증과-관리자-화면-설정-migration-102-103) |
+| recall 응답의 파편 필드나 `_meta.suggestion`, `_meta.fixes`를 읽는 클라이언트가 있다 | [아래 12번](#12-recall-응답-필드와-안내) |
 
 ## 1. 앵커 권한, 관리자 계정, 본문 어휘 검색 (migration-053 ~ 060)
 
@@ -329,3 +330,31 @@ SELECT id, name, allowed_workspaces, default_workspace
 ### DB 계정 나누기
 
 서버가 표 소유자 계정으로 접속하면 PostgreSQL의 행 수준 보안이 적용되지 않는다. `anchormind db separate-role --write`로 서버가 쓸 계정을 따로 만들 수 있다. 하지 않아도 서버는 전처럼 동작한다. 절차는 [row-level-security.md](row-level-security.md)에 있다.
+
+## 12. recall 응답 필드와 안내
+
+마이그레이션과 새 설정은 없다. 서버를 다시 시작하면 적용된다.
+
+### 파편 필드
+
+- `age_days`, `access_count`, `confidence`와 빈 값은 응답에 싣지 않는다. 이 값을 읽는 클라이언트는 recall의 `fields`에 이름을 적는다. `fields`에 적은 필드는 전과 같은 값으로 온다.
+- 시각은 분까지(`2026-01-15T09:30Z`), `importance`와 `similarity`는 소수 둘째 자리까지 온다.
+- 도구 응답 JSON에는 줄바꿈과 들여쓰기가 없다. 글자 위치로 응답을 자르던 스크립트는 JSON으로 읽게 바꾼다.
+
+### 안내
+
+| 전에 읽던 곳 | 이제 읽을 곳 |
+|-|-|
+| `_meta.suggestion` | `_meta.hints[]`의 `suggestion`, `example` |
+| `_meta.fixes` | `_meta.hints[]`의 `suggestion`, `example` |
+| `_meta.hints[].args`, `_meta.hints[].trigger` | `_meta.hints[].example`(`tool`, `arguments`) |
+
+`example`의 `<<…>>` 자리는 서버가 모르는 값이다. 그대로 보내면 호출이 거부되므로 확인한 값으로 바꾸거나 그 인자를 뺀다.
+
+### 연결 파편
+
+recall은 해결 관계(`resolved_by`, `caused_by`)와 직접 만든 `related` 링크로 이어진 파편만 함께 싣는다. 내용이 비슷해 자동으로 이은 링크까지 필요하면 `linkRelationType="related"`를 준다.
+
+### 이전에 나뉜 파편
+
+긴 파편을 자동으로 나누면서 파일명, 경로, 식별자, 부정 표현을 잃은 경우가 있다. `anchormind cleanup --lossy-splits`로 대상을 보고, `--execute`를 붙이면 원문을 되살린다. 실행하지 않아도 새로 나누는 파편에는 문제가 없다.

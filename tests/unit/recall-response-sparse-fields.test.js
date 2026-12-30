@@ -1,45 +1,57 @@
 /**
- * recall 응답 계층 sparse fields·key 필드 게이팅 정적 가드
+ * recall 응답 필드 시험
  *
  * 작성자: 최진호
  * 작성일: 2026-07-16
+ * 수정일: 2026-12-30 (줄인 기본 응답)
  *
- * buildRecallResponse가 fields 최종 선택과 key_id/key_name 게이팅을 수행하고,
- * MemoryRecaller가 검색 계층으로 fields를 전달하지 않음을 소스 기준으로 고정한다.
+ * 기본 응답은 줄여서 싣고, fields로 이름을 적은 필드는 뺀 것도 포함해 원래 값 그대로 싣는다.
  */
 
 import { describe, it, after } from "node:test";
 import assert                  from "node:assert/strict";
 import { readFileSync }        from "node:fs";
-import { fileURLToPath }       from "node:url";
-import path                    from "node:path";
 
 import { teardownTestResources } from "../_lifecycle.js";
+import { projectFragment }       from "../../lib/memory/read/RecallProjection.js";
 
 after(async () => {
   await teardownTestResources();
 });
 
-const __dirname   = path.dirname(fileURLToPath(import.meta.url));
-const toolsSrc    = readFileSync(path.resolve(__dirname, "../../lib/tools/memory.js"), "utf8");
-const recallerSrc = readFileSync(path.resolve(__dirname, "../../lib/memory/processors/MemoryRecaller.js"), "utf8");
+const recallerSrc = readFileSync(new URL("../../lib/memory/processors/MemoryRecaller.js", import.meta.url), "utf8");
 
-describe("recall 응답 sparse fields — 정적 가드", () => {
-  it("응답 프로젝션이 fields 요청 키만 남기는 최종 필터를 수행한다", () => {
-    assert.match(toolsSrc, /args\.fields\.includes\(key\)/);
+const FRAGMENT = {
+  id: "frag-1", content: "본문", topic: "t", type: "fact", importance: 0.6789, similarity: 0.51234, keywords: ["a"], access_count: 0,
+  created_at: "2026-12-30T01:02:03.456Z", workspace: null, key_id: "k1", key_name: "이름", metadata: {}
+};
+
+describe("recall 응답 필드", () => {
+  it("기본 응답은 빈 값과 거의 쓰이지 않는 필드를 빼고 시각과 점수를 줄인다", () => {
+    assert.deepEqual(projectFragment(FRAGMENT, {}), {
+      id: "frag-1", content: "본문", topic: "t", type: "fact", importance: 0.68, created_at: "2026-12-30T01:02Z", similarity: 0.51
+    });
   });
 
-  it("key_id/key_name은 includeKeyName === true일 때만 응답에 포함된다", () => {
-    assert.match(toolsSrc, /args\.includeKeyName === true && f\.key_id\s+!== undefined/);
-    assert.match(toolsSrc, /args\.includeKeyName === true && f\.key_name !== undefined/);
-    assert.doesNotMatch(toolsSrc, /\.\.\.\(f\.key_id\s+!== undefined \? \{ key_id/);
+  it("fields로 적은 필드는 원래 값 그대로 싣고 나머지는 싣지 않는다", () => {
+    assert.deepEqual(projectFragment(FRAGMENT, { fields: ["id", "importance", "created_at", "access_count", "keywords"] }), {
+      id: "frag-1", importance: 0.6789, created_at: "2026-12-30T01:02:03.456Z", access_count: 0, keywords: ["a"]
+    });
+  });
+
+  it("관계를 지정해 물었으면 링크가 없다는 것도 싣고, 시각 순서로 물었으면 시각을 자르지 않는다", () => {
+    assert.deepEqual(projectFragment(FRAGMENT, { linkRelationType: "caused_by" }).linked, []);
+    assert.equal(projectFragment(FRAGMENT, { order: "chronological" }).created_at, FRAGMENT.created_at);
+  });
+
+  it("key_id와 key_name은 includeKeyName일 때만 싣는다", () => {
+    assert.ok(!("key_id" in projectFragment(FRAGMENT, { fields: ["id", "key_id"] })));
+    const named = projectFragment(FRAGMENT, { includeKeyName: true });
+    assert.equal(named.key_id, "k1");
+    assert.equal(named.key_name, "이름");
   });
 
   it("MemoryRecaller는 검색 계층으로 fields를 전달하지 않는다", () => {
     assert.doesNotMatch(recallerSrc, /fields: params\.fields/);
-  });
-
-  it("fields로 keywords 요청 시 includeKeywords 없이도 포함된다", () => {
-    assert.match(toolsSrc, /args\.includeKeywords \|\| \(wantsFields && args\.fields\.includes\("keywords"\)\)/);
   });
 });

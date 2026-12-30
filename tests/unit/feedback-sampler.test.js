@@ -74,11 +74,9 @@ describe("buildFeedbackHint", () => {
     it("tool_feedback 트리거와 sampled 인자를 담는다", () => {
         const hint = buildFeedbackHint("remember");
         assert.strictEqual(hint.signal,              "feedback_sampled");
-        assert.strictEqual(hint.trigger,             "tool_feedback");
-        assert.strictEqual(hint.args.tool_name,      "remember");
-        assert.strictEqual(hint.args.trigger_type,   "sampled");
-        assert.ok(hint.suggestion.includes("remember"));
-        assert.ok(hint.suggestion.includes("tool_feedback"));
+        assert.strictEqual(hint.example.tool,        "tool_feedback");
+        assert.strictEqual(hint.example.arguments.tool_name,    "remember");
+        assert.strictEqual(hint.example.arguments.trigger_type, "sampled");
     });
 });
 
@@ -138,7 +136,7 @@ describe("maybeFeedbackHint", () => {
         assert.ok(first);
         assert.ok(second);
         assert.ok(third);
-        assert.strictEqual(third.args.tool_name, "forget");
+        assert.strictEqual(third.example.arguments.tool_name, "forget");
     });
 
     it("sessionId가 없으면 카운터 없이 힌트를 반환한다", async () => {

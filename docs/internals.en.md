@@ -607,12 +607,9 @@ At the `insert` entry point, a `fragment.key_id !== ctx.keyId` mismatch is check
 
 ### PolicyRules
 
-`lib/symbolic/PolicyRules.js`. Implements 5 predicates as pure synchronous functions:
-1. `decisionHasRationale`: for decision type, `linked_to >= 2` or `RATIONALE_REGEX` match
-2. `errorHasResolutionPath`: for error type, `CAUSE_FIX_REGEX` match or `resolution_status` present
-3. `procedureHasStepMarkers`: for procedure type, step markers (`STEP_MARKER_REGEX`) or a cause and its fix
-4. `caseIdHasResolutionStatus`: fragment whose case_id came from the caller and that is missing `resolution_status`
-5. `fragmentHasWorkspace`: no workspace from the argument, the session or the key default
+`lib/symbolic/PolicyRules.js`. Implements 2 rules that can be decided from stored values alone, as pure synchronous functions:
+1. `caseIdHasResolutionStatus`: fragment whose case_id came from the caller and that is missing `resolution_status`
+2. `fragmentHasWorkspace`: no workspace from the argument, the session or the key default
 
 `check(fragment)` returns: `[{ rule, severity, detail, ruleVersion }]`. No DB queries; pure JS synchronous.
 
@@ -747,15 +744,12 @@ When assembling the `get_skill_guide` response, `getSkillGuideOverride(presetNam
 
 ## RecallSuggestionEngine Internals
 
-`lib/memory/read/RecallSuggestionEngine.js`. Called after `MemoryManager.recall()` completes in a fail-open manner. On exception, returns null so the recall response itself is unaffected.
+`lib/memory/read/RecallSuggestionEngine.js`. Called right after `MemoryManager.recall()` completes and returns guidance candidates for `_meta.hints`. On an exception the response goes out without guidance.
 
-The engine injects a `_suggestion` field into the recall response as a non-invasive hint. Four rules are evaluated in priority order; the first match returns immediately (no duplicate suggestions).
-
-| Rule Code | Detection Condition | Recommended Tool |
+| Guidance | Detection Condition | What to do |
 |-----------|-------------------|-----------------|
-| `repeat_query` | Same key sends the same search conditions ≥3 times within 5 minutes | reconstruct_history or graph_explore |
-| `empty_result_no_context` | 0 results + no contextText | recall (add contextText) |
-| `page_cut_by_budget` | count given + no tokenBudget + budget returned fewer items | recall (continue with nextCursor) |
+| `repeat_query` | Same key sends the same search conditions 3+ times within 5 minutes | Change the conditions or use the results already received |
+| `page_cut_by_budget` | A count was given and the content budget returned fewer items | Continue with nextCursor |
 
 The `repeat_query` rule counts calls per key and search conditions over the past 5 minutes in process memory. Cursor calls are not counted.
 

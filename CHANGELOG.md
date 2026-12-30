@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+응답 필드를 읽는 클라이언트가 있으면 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 12번을 확인한다.
+
+### Added
+
+- recall 인자 `ids`. 받은 파편 id의 본문을 최대 20개까지 연다. 열지 못한 id는 `missing_ids`에 싣는다.
+- 모든 기억 도구의 응답 안내 `_meta.hints`에 그대로 부를 수 있는 호출 예시(`example`)를 싣는다. 서버가 모르는 값은 `<<…>>`로 비우고, 비운 채로 보낸 호출은 거부한다.
+- 세션에서 답을 못 찾은 질문을 기억해 두었다가, 저장한 기억이 그 질문으로 검색되는지 확인하고 결과를 알린다. 질문은 Redis에만 두고 세션이 끝나면 지운다.
+- `tool_feedback`에 적은 이유마다 이어서 할 호출을 알려 준다.
+- 같은 이유로 되풀이해서 거부된 호출을 키마다 세어 다음 세션의 context에서 한 번 알려 준다.
+- CLI `cleanup --lossy-splits`. 분할하면서 파일명, 경로, 식별자를 잃은 파편을 찾고 `--execute`로 원문을 되살린다.
+- 지표 `memento_tool_response_chars`, `memento_guidance_total`.
+
+### Changed
+
+- recall 응답에서 빈 값과 거의 쓰이지 않는 필드(`age_days`, `access_count`, `confidence`)를 뺀다. 시각은 분까지, 점수는 소수 둘째 자리까지 싣는다. `fields`에 이름을 적으면 원래 값 그대로 나온다.
+- 도구 응답 JSON을 공백 없이 보낸다.
+- recall이 연결 파편을 찾을 때 해결 관계(`resolved_by`, `caused_by`)와 직접 만든 `related` 링크만 쓴다. 자동으로 이은 링크까지 쓰려면 `linkRelationType="related"`를 준다.
+- 에러를 해결하면 error 파편을 지우는 대신 `amend(resolutionStatus="resolved", outcome=...)`로 닫도록 안내한다.
+- 긴 파편을 나눌 때 원문의 파일명, 경로, 식별자, 부정 표현이 남지 않으면 나누지 않고 원본을 그대로 둔다.
+
+### Removed
+
+- `_meta.suggestion`과 `_meta.fixes`. 같은 내용을 `_meta.hints`로 알린다. 힌트의 `args`, `trigger` 필드는 `example`로 바뀌었다.
+- 본문의 낱말로 판정하던 정책 규칙 `decisionHasRationale`, `errorHasResolutionPath`, `procedureHasStepMarkers`. 이유나 단계를 적은 기억도 경고하거나 거부하는 일이 있었다.
+- 안내 `stale_results`, `consider_context`, `empty_result_no_context`.
+
+### Fixed
+
+- Redis를 쓰는 서버에서 `amend`로 본문을 고친 파편이 정리 작업을 기다리지 않고 바로 다시 임베딩된다.
+- recall에 함께 실린 연결 파편을 `tool_feedback`으로 평가하면 그 판정이 반영된다.
+
 ## [10.0.0] - 2026-12-30
 
 업그레이드 전에 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 10번과 11번을 확인한다.

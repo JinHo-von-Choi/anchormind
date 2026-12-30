@@ -29,13 +29,13 @@ WHERE  id = '<key_uuid>';
 
 ## 동작 확인
 
-이유가 없는 `decision` 파편을 저장하면 `isError: true`인 도구 결과로 거부된다.
+`caseId`를 넣고 `resolutionStatus`를 빼면 `isError: true`인 도구 결과로 거부된다.
 
 ```bash
 curl -X POST http://localhost:57332/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <api_key>" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"content":"배포는 매주 화요일 오전에 한다","type":"decision","topic":"test","workspace":""}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remember","arguments":{"content":"배포가 502로 실패한다","type":"error","topic":"test","workspace":"","caseId":"debug-502"}}}'
 ```
 
 기대 응답 본문 (hard gate 활성화 + PolicyRules 위반 시):
@@ -44,12 +44,12 @@ curl -X POST http://localhost:57332/mcp \
 {
   "success": false,
   "code": "SYMBOLIC_POLICY_VIOLATION",
-  "error": "policy_violation: decisionHasRationale",
-  "problems": [{ "param": "content", "rule": "policy", "policy": "decisionHasRationale" }],
-  "fix": "결정한 이유를 본문에 한 구절 넣으세요. 예: \"지연 시간을 줄이기 위해 캐시를 앞에 두었다\"",
-  "example": { "tool": "remember", "arguments": { "content": "...", "topic": "...", "type": "fact" } },
+  "error": "policy_violation: caseIdHasResolutionStatus",
+  "problems": [{ "param": "resolutionStatus", "rule": "policy", "policy": "caseIdHasResolutionStatus" }],
+  "fix": "caseId와 함께 resolutionStatus를 넣으세요. 진행 중이면 \"open\", 끝났으면 \"resolved\", 그만뒀으면 \"abandoned\"입니다.",
+  "example": { "tool": "remember", "arguments": { "content": "<<보낸 content 그대로>>", "topic": "<<보낸 topic 그대로>>", "type": "error", "workspace": "", "caseId": "<<보낸 caseId 그대로>>", "resolutionStatus": "<<open, resolved, abandoned 가운데 맞는 하나>>" } },
   "retryable": true,
-  "violations": ["decisionHasRationale"]
+  "violations": ["caseIdHasResolutionStatus"]
 }
 ```
 

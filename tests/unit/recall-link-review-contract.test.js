@@ -38,7 +38,7 @@ const {
   REVIEW_VIEWER_NONE, heldSourceHiddenCondition
 } = await import("../../lib/memory/read/ReviewVisibility.js");
 const {
-  PREVIEW_DEFAULT_RELATIONS, EXPANSION_DEFAULT_RELATIONS, safeRelationType
+  DEFAULT_LINK_RELATIONS, safeRelationType
 } = await import("../../lib/memory/link/LinkVisibility.js");
 
 beforeEach(() => {
@@ -51,7 +51,7 @@ describe("linked 미리보기 (#103)", () => {
     const { sql, params } = queries.at(-1);
     assert.match(sql, /fl\.deleted_at IS NULL/);
     assert.match(sql, /fl\.relation_type = ANY\(\$\d+::text\[\]\)/);
-    assert.ok(params.some(p => Array.isArray(p) && p.join() === PREVIEW_DEFAULT_RELATIONS.join()));
+    assert.ok(params.some(p => Array.isArray(p) && p.join() === DEFAULT_LINK_RELATIONS.join()));
     assert.match(sql, /CASE fl\.relation_type WHEN 'resolved_by' THEN 1 WHEN 'caused_by' THEN 2 ELSE 3 END AS relation_rank/);
     assert.match(sql, /ORDER BY l\.relation_rank, l\.weight DESC, l\.to_id\s+LIMIT 3/);
     assert.match(sql, /fl\.from_id = fid\.id/);
@@ -65,7 +65,7 @@ describe("linked 미리보기 (#103)", () => {
 
   it("허용되지 않은 관계 이름은 미지정과 같다", async () => {
     await fetchLinkedFragments(["seed"], { relationType: "drop table" });
-    assert.ok(queries.at(-1).params.some(p => Array.isArray(p) && p.join() === PREVIEW_DEFAULT_RELATIONS.join()));
+    assert.ok(queries.at(-1).params.some(p => Array.isArray(p) && p.join() === DEFAULT_LINK_RELATIONS.join()));
     assert.equal(safeRelationType("drop table"), null);
     assert.equal(safeRelationType("part_of"), "part_of");
   });
@@ -75,7 +75,7 @@ describe("후보 확장 (LinkStore)", () => {
   it("양쪽 UNION 모두 활성 링크만 보고, 관계 순서·가중치로 정렬한 뒤 자른다", () => {
     const { sql, params } = new LinkStore()._buildLinkedFragmentsSql({ fromIds: ["seed"], safeRelationType: null, keyId: null });
     assert.equal((sql.match(/l\.deleted_at IS NULL/g) || []).length, 2);
-    assert.deepEqual(params[1], [...EXPANSION_DEFAULT_RELATIONS]);
+    assert.deepEqual(params[1], [...DEFAULT_LINK_RELATIONS]);
     assert.match(sql, /\) picked\s+ORDER BY relation_order, link_weight DESC, importance DESC, id\s+LIMIT/);
   });
 

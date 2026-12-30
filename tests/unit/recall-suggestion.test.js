@@ -31,9 +31,9 @@ describe("RecallSuggestionEngine", { concurrency: false }, () => {
 
       const suggestion = await suggestTimes(engine, params, empty, 3);
 
-      assert.strictEqual(suggestion?.code, "repeat_query");
-      assert.ok(suggestion.message.includes("3회"), `message에 횟수 포함: ${suggestion.message}`);
-      assert.strictEqual(suggestion.recommendedTool, "graph_explore");
+      assert.strictEqual(suggestion?.signal, "repeat_query");
+      assert.match(suggestion.suggestion, /3번/);
+      assert.strictEqual(suggestion.example, undefined);
     });
 
     it("fragments에 case_id 있으면 reconstruct_history 권유", async () => {
@@ -48,9 +48,8 @@ describe("RecallSuggestionEngine", { concurrency: false }, () => {
 
       const suggestion = await suggestTimes(engine, params, result, 3);
 
-      assert.strictEqual(suggestion?.code, "repeat_query");
-      assert.strictEqual(suggestion.recommendedTool, "reconstruct_history");
-      assert.strictEqual(suggestion.recommendedArgs.caseId, "debug-redis-2026-04-18");
+      assert.strictEqual(suggestion?.signal, "repeat_query");
+      assert.deepStrictEqual(suggestion.example, { tool: "reconstruct_history", arguments: { caseId: "debug-redis-2026-04-18" } });
     });
 
     it("2번까지는 null 반환", async () => {
@@ -86,7 +85,7 @@ describe("RecallSuggestionEngine", { concurrency: false }, () => {
       await engine.suggest({ _keyId: "key-1", keywords: ["B", "a"] }, empty);
       await engine.suggest({ _keyId: "key-1", keywords: ["A", "b"] }, empty);
       const suggestion = await engine.suggest({ _keyId: "key-1", keywords: ["a", "B"] }, empty);
-      assert.strictEqual(suggestion?.code, "repeat_query");
+      assert.strictEqual(suggestion?.signal, "repeat_query");
     });
 
     it("다른 키의 호출은 합치지 않는다", async () => {
@@ -111,66 +110,15 @@ describe("RecallSuggestionEngine", { concurrency: false }, () => {
     });
   });
 
-  /** ── 규칙 2: empty_result_no_context ── */
-  describe("empty_result_no_context", () => {
-    it("fragments 0개 + contextText 없음 + SpreadingActivation 켜짐 → empty_result_no_context 반환", async () => {
-      /** search_events 빈 배열 → repeat_query 미매칭
-       *  → fragments=0 && contextText 없음 → 매칭 */
-      const engine = new RecallSuggestionEngine(); // 빈 events 배열
-
-      const params = { _keyId: "key-1", keywords: ["nginx"] };
-      const result = { fragments: [] };
-
-      const saved = process.env.ENABLE_SPREADING_ACTIVATION;
-      process.env.ENABLE_SPREADING_ACTIVATION = "true";
-      let suggestion;
-      try {
-        suggestion = await engine.suggest(params, result);
-      } finally {
-        if (saved === undefined) delete process.env.ENABLE_SPREADING_ACTIVATION;
-        else process.env.ENABLE_SPREADING_ACTIVATION = saved;
-      }
-
-      assert.ok(suggestion !== null);
-      assert.strictEqual(suggestion.code, "empty_result_no_context");
-      assert.strictEqual(suggestion.recommendedTool, "recall");
-      assert.ok("contextText" in suggestion.recommendedArgs);
-    });
-
-    it("SpreadingActivation이 꺼져 있으면 효과 없는 contextText를 권하지 않는다", async () => {
-      const engine = new RecallSuggestionEngine();
-      const saved  = process.env.ENABLE_SPREADING_ACTIVATION;
-      delete process.env.ENABLE_SPREADING_ACTIVATION;
-      try {
-        const suggestion = await engine.suggest({ _keyId: "key-1", keywords: ["nginx"] }, { fragments: [] });
-        assert.strictEqual(suggestion, null);
-      } finally {
-        if (saved !== undefined) process.env.ENABLE_SPREADING_ACTIVATION = saved;
-      }
-    });
-
-    it("contextText 있으면 empty_result_no_context 아님", async () => {
-      /** fragments=0 이지만 contextText 있음 → empty_result_no_context 스킵
-       *  → large_limit_no_budget 아님 */
-      const engine = new RecallSuggestionEngine();
-
-      const params = { _keyId: "key-1", keywords: [], contextText: "현재 nginx 디버깅 중" };
-      const result = { fragments: [] };
-
-      const suggestion = await engine.suggest(params, result);
-      assert.strictEqual(suggestion, null);
-    });
-  });
-
-  /** ── 규칙 3: large_limit_no_budget ── */
+  /** ── 규칙 2: page_cut_by_budget ── */
   describe("page_cut_by_budget", () => {
     const cut = { fragments: [{ id: "frag-a" }], nextCursor: "next", _budgetCut: { requested: 50, returned: 16, budget: 1000 } };
 
     it("건수를 지정했고 예산 때문에 덜 돌아오면 이어 읽을 커서를 안내한다", async () => {
       const suggestion = await new RecallSuggestionEngine().suggest({ _keyId: "key-1", pageSize: 50 }, cut);
-      assert.strictEqual(suggestion?.code, "page_cut_by_budget");
-      assert.ok(suggestion.message.includes("16건"));
-      assert.deepStrictEqual(suggestion.recommendedArgs, { cursor: "next" });
+      assert.strictEqual(suggestion?.signal, "page_cut_by_budget");
+      assert.match(suggestion.suggestion, /16건/);
+      assert.deepStrictEqual(suggestion.resend, { cursor: "next" });
     });
 
     it("예산 때문이 아니면 안내하지 않는다", async () => {
@@ -182,23 +130,6 @@ describe("RecallSuggestionEngine", { concurrency: false }, () => {
       const engine = new RecallSuggestionEngine();
       assert.strictEqual(await engine.suggest({ _keyId: "key-1" }, cut), null);
       assert.strictEqual(await engine.suggest({ _keyId: "key-2", pageSize: 50, tokenBudget: 800 }, cut), null);
-    });
-  });
-
-  /** ── 우선순위 검증 ── */
-  describe("우선순위", () => {
-    it("repeat_query와 empty_result_no_context 동시 해당 → repeat_query 반환", async () => {
-      /** fragments=0 (empty_result_no_context 해당) + events 3개(repeat_query 해당)
-       *  → 더 높은 우선순위인 repeat_query가 반환됨 */
-      const engine = new RecallSuggestionEngine();
-
-      const params = { _keyId: "key-1", keywords: ["redis"] };
-      const result = { fragments: [] };
-
-      const suggestion = await suggestTimes(engine, params, result, 3);
-
-      assert.ok(suggestion !== null);
-      assert.strictEqual(suggestion.code, "repeat_query");
     });
   });
 });

@@ -1,133 +1,57 @@
 /**
- * contradiction_pending 힌트 단위 테스트
+ * recall 응답 안내 후보 시험
  *
  * 작성자: 최진호
  * 작성일: 2026-07-14
+ * 수정일: 2026-12-30 (안내 후보 형태와 서버가 확인한 사실만 말하는 문구)
  *
- * buildRecallHint 우선순위(no_results > contradiction_pending > stale_results)와
- * hasPendingContradictions의 EXISTS 조회·실패 강등을 검증한다.
+ * 찾지 못한 것을 저장된 적이 없다고 말하거나, 어느 쪽이 맞는지 모르는 기억을 고치라고 하면 멀쩡한 기억이 바뀐다.
  */
 
-import { describe, it, mock, beforeEach } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-let queryCalls  = [];
-let queryResult = { rows: [{ pending: false }] };
-let poolBroken  = false;
+const { recallHints } = await import("../../lib/tools/recall-hints.js");
 
-mock.module("../../lib/tools/db.js", {
-  namedExports: {
-    getPrimaryPool: () => poolBroken ? null : ({
-      query(sql, params) {
-        queryCalls.push({ sql, params });
-        return Promise.resolve(queryResult);
-      }
-    }),
-    getBatchPool        : () => null,
-    shutdownPool        : async () => {},
-    getPoolStats        : () => ({}),
-    queryWithAgentVector: async () => ({ rows: [] }),
-    withTransaction     : async (fn) => fn({ query: async () => ({ rows: [] }) })
-  }
-});
+const WS = { workspace: "ws-a" };
+const signals = hints => hints.map(hint => hint.signal);
 
-const { buildRecallHint, hasPendingContradictions } = await import("../../lib/tools/memory.js");
-
-function frag(id, ageDays = 1) {
-  return { id, age_days: ageDays };
-}
-
-beforeEach(() => {
-  queryCalls  = [];
-  queryResult = { rows: [{ pending: false }] };
-  poolBroken  = false;
-});
-
-describe("buildRecallHint 우선순위", () => {
-  it("빈 결과는 flag와 무관하게 no_results", () => {
-    const hint = buildRecallHint([], {}, { contradictionPending: true });
+describe("recall 안내 후보", () => {
+  it("0건이면 걸러 낸 조건을 알리고 그 조건을 뺀 호출을 권한다", () => {
+    const [hint] = recallHints([], { ...WS, text: "배포", type: "error", minImportance: 0.8 });
     assert.equal(hint.signal, "no_results");
-    assert.equal(hint.trigger, "recall");
-    assert.match(hint.suggestion, /전역\(workspace 없음\).*workspace를 지정/);
+    assert.match(hint.suggestion, /type, minImportance 조건/);
+    assert.doesNotMatch(hint.suggestion, /저장(된|한) (적|기억)이? 없/);
+    assert.deepEqual(Object.keys(hint.resend), ["type", "minImportance"]);
   });
 
-  it("빈 결과 + topic 후보는 no_results보다 topic_mismatch가 우선한다", () => {
-    const hint = buildRecallHint(
-      [],
-      { topic: "anchormind-mcp" },
-      { contradictionPending: true },
-      [{ topic: "anchormind-mcp-v3", count: 12 }, { topic: "anchormind-recall", count: 4 }]
-    );
-    assert.equal(hint.signal, "topic_mismatch");
-    assert.equal(hint.trigger, "recall");
-    assert.match(hint.suggestion, /topic 'anchormind-mcp'/);
-    assert.match(hint.suggestion, /anchormind-mcp-v3\(12건\), anchormind-recall\(4건\)/);
-    assert.match(hint.suggestion, /topic=anchormind-mcp-v3으로 재검색/);
-    assert.match(hint.suggestion, /전역\(workspace 없음\).*workspace를 지정/);
+  it("workspace를 넣지 않았으면 전역 기억에서만 찾았다고 알린다", () => {
+    const [hint] = recallHints([], { text: "배포" });
+    assert.match(hint.suggestion, /전역 기억에서만/);
+    assert.ok(hint.resend.workspace);
   });
 
-  it("topic 후보가 비어 있으면 기존 no_results를 유지한다", () => {
-    const hint = buildRecallHint([], { topic: "anchormind-mcp" }, {}, []);
-    assert.equal(hint.signal, "no_results");
+  it("이름이 비슷한 topic이 하나면 그 이름을, 여럿이면 고를 자리를 준다", () => {
+    const args = { ...WS, topic: "anchormind-mcp" };
+    const one  = recallHints([], args, { topicCandidates: [{ topic: "anchormind", count: 12 }] })[0];
+    assert.equal(one.signal, "topic_mismatch");
+    assert.equal(one.resend.topic, "anchormind");
+    const two = recallHints([], args, { topicCandidates: [{ topic: "a", count: 2 }, { topic: "b", count: 1 }] })[0];
+    assert.match(two.resend.topic, /^<<a, b /);
   });
 
-  it("명시 workspace, key default, master 전체 조회의 빈 결과는 기존 저장 안내", () => {
-    for (const args of [
-      { workspace: "ws-a" },
-      { _defaultWorkspace: "ws-default" },
-      { allWorkspaces: true, _isMaster: true }
-    ]) {
-      const hint = buildRecallHint([], args);
-      assert.equal(hint.signal, "no_results");
-      assert.equal(hint.trigger, "remember");
-    }
+  it("다른 자리에 결과를 실었거나 다음 쪽이 비었으면 찾지 못했다고 하지 않는다", () => {
+    assert.deepEqual(recallHints([], WS, { elsewhere: true }), []);
+    assert.deepEqual(recallHints([], { ...WS, cursor: "c" }), []);
   });
 
-  it("결과가 있으면 topic 후보가 있어도 topic_mismatch를 내지 않는다", () => {
-    const hint = buildRecallHint(
-      [frag("f1", 90)],
-      { topic: "anchormind-mcp" },
-      {},
-      [{ topic: "anchormind-mcp-v3", count: 12 }]
-    );
-    assert.equal(hint.signal, "stale_results");
-  });
-
-  it("contradictionPending이 stale_results보다 우선한다", () => {
-    const hint = buildRecallHint([frag("f1", 90)], {}, { contradictionPending: true });
+  it("모순이 있으면 두 기억을 여는 호출만 권하고 고치는 호출은 예시로 주지 않는다", () => {
+    const [hint] = recallHints([{ id: "f1" }], WS, { contradiction: { from: "f1", to: "f2" } });
     assert.equal(hint.signal, "contradiction_pending");
-    assert.equal(hint.trigger, "amend");
+    assert.deepEqual(hint.example, { tool: "recall", arguments: { ids: ["f1", "f2"] } });
   });
 
-  it("flag 없으면 기존 stale_results 유지", () => {
-    const hint = buildRecallHint([frag("f1", 90)], {});
-    assert.equal(hint.signal, "stale_results");
-  });
-
-  it("flag 없고 신선한 소수 결과면 힌트 없음", () => {
-    const hint = buildRecallHint([frag("f1", 1)], {});
-    assert.equal(hint, null);
-  });
-});
-
-describe("hasPendingContradictions", () => {
-  it("빈 id 배열은 쿼리 없이 false", async () => {
-    assert.equal(await hasPendingContradictions([]), false);
-    assert.equal(queryCalls.length, 0);
-  });
-
-  it("contradicts EXISTS 쿼리를 id 배열 바인딩으로 실행한다", async () => {
-    queryResult = { rows: [{ pending: true }] };
-    const result = await hasPendingContradictions(["f1", "f2"]);
-    assert.equal(result, true);
-    assert.equal(queryCalls.length, 1);
-    assert.match(queryCalls[0].sql, /relation_type = 'contradicts'/);
-    assert.match(queryCalls[0].sql, /valid_to IS NULL/);
-    assert.deepEqual(queryCalls[0].params, [["f1", "f2"], "default"]);
-  });
-
-  it("pool 부재 시 false로 강등 (힌트는 advisory)", async () => {
-    poolBroken = true;
-    assert.equal(await hasPendingContradictions(["f1"]), false);
+  it("오래된 기억이라는 이유로는 안내하지 않는다", () => {
+    assert.deepEqual(signals(recallHints([{ id: "f1", age_days: 400 }], WS)), []);
   });
 });
