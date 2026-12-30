@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [10.0.0] - 2026-12-30
+
 업그레이드 전에 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 10번과 11번을 확인한다.
 
 ### Added
