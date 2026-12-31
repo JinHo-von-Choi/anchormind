@@ -264,7 +264,7 @@ The kind is determined automatically from the code and must match the registry.
 | MEMENTO_FEEDBACK_SAMPLING | true | Attaches a `feedback_sampled` hint to successful remember/amend/forget responses with a fixed probability (`config/memory.js` `feedback.sampling.enabled`). When `false`, no hint is attached |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | Discards a split child that carries none of the parent's subject anchors (`fragmentSplit.requireSubjectAnchor`). When `false`, the subject check is skipped |
 | MEMENTO_SPLIT_MODALITY_GATE | true | Discards a split child that introduces a modality absent from the parent (planned/intended/conjectured/obligatory) (`fragmentSplit.rejectIntroducedModality`). When `false`, the modality check is skipped |
-| MEMENTO_SPLIT_RETRY_BACKOFF | true | How long fragments are chosen for splitting. With `true`, 80% of a run goes to fragments without a failure record and 20% to the fragments that failed longest ago; when one side runs short, the other fills it. A fragment that keeps failing for the same reason (`low_yield`, `anchor_loss`) waits 24 hours, 72 hours and then 7 days before the next attempt. A fragment that lost an identifier or a negation (`identifier_loss`, `negation_loss`) is not split again until its body is edited. Editing the body clears the failure record. With `false`, the longest fragments come first and a failed fragment is chosen again after 24 hours regardless of the reason |
+| MEMENTO_SPLIT_RETRY_BACKOFF | true | When to retry long fragments that could not be split. With `true`, 80% of each run goes to fragments that have not failed before and 20% to retries. If a fragment keeps failing for the same reason, the wait grows from 24 hours to 72 hours and then 7 days. A fragment that failed because an identifier or a negation was lost is not retried until its content is edited. With `false`, every failed fragment is retried after 24 hours |
 
 #### Workspace Scoping & Session Segmentation
 
@@ -954,13 +954,13 @@ Split child quality gate (`split-gate.js`): a child is rejected when it is short
 
 Split children receive their `keywords` from their own body via `FragmentFactory.extractKeywords`, the same path `remember` uses. The parent's keywords are not copied.
 
-Source preservation check for `splitLongFragments`: the split rewrites the source through an LLM rather than cutting it, so an entire proposition can go missing or be reversed. Right before the children are stored, the three items below are compared between the source and the union of the children. If any is lost, no child is stored, the original is left intact, `split_attempt_failed_at` is refreshed, and `memento_consolidate_split_skipped_total` is incremented with the reason.
+Checking that nothing was lost (`splitLongFragments`): an LLM splits a long fragment by rewriting it as shorter sentences, so details can go missing or the meaning can change. Before storing, the result is compared with the original. If any of the following is lost, the fragment is not split and the original is kept. The metric `memento_consolidate_split_skipped_total` counts these cases by reason.
 
-- `identifier_loss`: a file name, path, environment variable, version, commit hash or code name is missing. Only a difference in letter case is allowed
+- `identifier_loss`: a file name, path, environment variable, version, commit hash or code name is missing. A difference in letter case is fine
 - `negation_loss`: fewer negative expressions (such as "않다", "없다", "금지") than the source
-- `anchor_loss`: a numeric anchor (date, amount, ratio, measurement) is missing
+- `anchor_loss`: a number such as a date, amount, ratio or measurement is missing
 
-A date such as `2026-07-15` is compared as `2026`/`07`/`15` and a range such as `75~85` as `75`/`85`, so rephrasing passes as long as the component digits survive. Digit group separators are ignored; single digits and sources without any numeric token are excluded from the check.
+Numbers may be written differently. Rewriting `2026-07-15` as "07/15/2026" passes because every number is still there. Thousands separators are ignored and single digits are not checked.
 
 Subject anchor gate (`fragmentSplit.requireSubjectAnchor`, default `true`, ENV `MEMENTO_SPLIT_SUBJECT_GATE`): up to `subjectAnchorMax` (default 12) subject anchors are extracted from the parent body — proper-noun/foreign/Han tokens from the morphological analyzer plus code identifiers (camelCase, PascalCase, snake_case) and Latin+Hangul compounds such as `A사`. A child carrying none of them is discarded and `memento_consolidate_split_skipped_total{reason="subject_loss"}` is incremented. Single-character Hangul tokens are not used as anchors because they collide by chance. Only when no anchor can be extracted at all does the gate pass (fail-open). Even if the morphological analyzer fails to load, code identifiers and Latin+Hangul compounds are still extracted by regex, so an unloaded analyzer does not by itself disable the gate.
 
@@ -981,7 +981,7 @@ Write-path tools attach a `tool_feedback` request hint with a fixed probability.
 | `maxHintsPerSession` | `2` | Per-session hint cap. Silent beyond the cap |
 | `cooldownSeconds` | `900` | Minimum interval before another hint may be issued |
 
-recall is excluded from `rates` because it already has its own hint path. Cap and cooldown counters live in Redis (`frag:fbhint:count:*`, `frag:fbhint:cd:*`); when Redis is unavailable only the probability check applies (fail-open). `remember(dryRun=true)`, `forget(dryRun=true)`, and an `amend` that changed nothing are never sampled. A sampled response carries `signal: "feedback_sampled"` and an example `tool_feedback` call (`example`) in `_meta.hints`.
+Recall never carries this request, because search results are rated separately with `tool_feedback`. Calls with `dryRun=true` and an `amend` that changed nothing do not carry it either. The request arrives in `_meta.hints` as `feedback_sampled`, with an example `tool_feedback` call. The per-session cap and the cooldown are kept in Redis (`frag:fbhint:count:*`, `frag:fbhint:cd:*`), so without Redis only the probability applies.
 
 ### SearchParamAdaptor (Automatic Search Parameter Learning)
 

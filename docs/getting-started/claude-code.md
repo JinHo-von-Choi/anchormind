@@ -186,7 +186,7 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:57332/mcp" -Headers $heade
 }
 ```
 
-`_meta.searchEventId`는 `tool_feedback`의 `search_event_id`에 넣는다. `_meta.hints`의 `suggestion`은 이번 호출에서 일어난 일과 다음에 할 일이고, `example`은 `<<…>>` 자리만 채우면 부를 수 있는 호출이다.
+`_meta.searchEventId`는 `tool_feedback`의 `search_event_id`에 넣는다. `_meta.hints`는 다음에 할 일을 알려 준다. `suggestion`은 설명이고, `example`은 다음에 보낼 호출이다. `<<…>>` 부분만 채워서 보내면 된다.
 
 > 버전 마이그레이션 참고: top-level mirror 필드(`_searchEventId` 등)는 v3.1.0에서 제거됐다. 구버전 클라이언트는 `_meta` 내부 필드로 전환한다.
 

@@ -265,7 +265,7 @@ LLM과 임베딩 API 키 같은 비밀값을 화면에서 저장하려면 봉인
 | MEMENTO_FEEDBACK_SAMPLING | true | remember·amend·forget 성공 응답에 `feedback_sampled` 힌트를 확률적으로 동봉(`config/memory.js` `feedback.sampling.enabled`). `false` 시 힌트 부착 자체를 생략한다 |
 | MEMENTO_SPLIT_SUBJECT_GATE | true | 분할 자식이 부모의 주어 앵커를 하나도 담지 못하면 해당 자식을 폐기(`fragmentSplit.requireSubjectAnchor`). `false` 시 주어 검사를 건너뛴다 |
 | MEMENTO_SPLIT_MODALITY_GATE | true | 분할 자식이 부모에 없던 양상(예정·의도·추측·당위)을 도입하면 해당 자식을 폐기(`fragmentSplit.rejectIntroducedModality`). `false` 시 양상 검사를 건너뛴다 |
-| MEMENTO_SPLIT_RETRY_BACKOFF | true | 긴 파편 분할의 대상을 고르는 방식. `true`면 한 회차의 80%는 실패 기록이 없는 파편, 20%는 가장 오래전에 실패한 파편으로 고르고 모자란 쪽은 다른 쪽으로 채운다. 같은 사유(`low_yield`, `anchor_loss`)로 거듭 실패한 파편은 다음 시도까지 24시간, 72시간, 7일을 기다린다. 식별자나 부정 표현을 잃은 파편(`identifier_loss`, `negation_loss`)은 본문을 고칠 때까지 다시 나누지 않는다. 본문을 고치면 실패 기록을 지운다. `false`면 긴 파편부터 고르고 실패한 파편은 사유와 관계없이 24시간 뒤 다시 고른다 |
+| MEMENTO_SPLIT_RETRY_BACKOFF | true | 나누지 못한 긴 파편을 언제 다시 시도할지 정한다. `true`면 처음 나누는 파편에 한 번 처리할 양의 80%를 쓰고, 나머지 20%로 전에 실패한 파편을 다시 시도한다. 같은 이유로 계속 실패하면 24시간, 72시간, 7일로 간격을 늘린다. 식별자나 부정 표현이 빠져서 실패한 파편은 본문을 고칠 때까지 다시 시도하지 않는다. `false`면 이유와 관계없이 24시간 뒤에 다시 시도한다 |
 
 #### workspace 스코프 & 세션 세그먼트
 
@@ -993,13 +993,13 @@ LLM 재작성이 수반되어 파편 내용을 변경할 수 있는 3개 stage�
 
 LLM이 돌려준 항목이나 Phase 1(gate-only)을 통과한 자식이 `minItems`보다 적으면 DB insert 없이 해당 파편의 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total{reason="low_yield"}`를 증가시킨다. 분할 성공 시 원본은 `valid_to = NOW()`, `ttl_tier = 'cold'`, `importance = GREATEST(0.2, importance × 0.3)` 처리된다.
 
-원문 보존 검사: 분할은 원문을 자르지 않고 LLM이 다시 쓰므로 명제 하나가 통째로 누락되거나 뜻이 뒤집힐 수 있다. 자식 저장 직전에 아래 셋을 원문과 자식 합집합 사이에서 대조하고, 하나라도 빠지면 자식을 저장하지 않고 원본을 그대로 둔다. 이때 `split_attempt_failed_at`을 갱신하고 `memento_consolidate_split_skipped_total`을 사유와 함께 증가시킨다.
+내용이 빠지지 않았는지 확인: 긴 파편은 LLM이 짧은 문장으로 다시 써서 나누므로 내용이 빠지거나 뜻이 바뀔 수 있다. 그래서 저장하기 전에 원문과 비교하고, 아래 가운데 하나라도 빠졌으면 나누지 않고 원문을 그대로 둔다. 나누지 않은 횟수는 지표 `memento_consolidate_split_skipped_total`에 이유별로 쌓인다.
 
-- `identifier_loss`: 파일명, 경로, 환경 변수, 버전, 커밋 해시, 코드 이름 가운데 하나라도 빠짐. 대소문자 차이만 허용한다
-- `negation_loss`: "않다", "없다", "금지" 같은 부정 표현의 수가 원문보다 적음
-- `anchor_loss`: 수치 앵커(날짜, 금액, 비율, 측정값)가 빠짐
+- `identifier_loss`: 파일명, 경로, 환경 변수, 버전, 커밋 해시, 코드 이름이 빠졌다. 대소문자만 다른 것은 괜찮다
+- `negation_loss`: "않다", "없다", "금지" 같은 부정 표현이 원문보다 적다
+- `anchor_loss`: 날짜, 금액, 비율, 측정값 같은 숫자가 빠졌다
 
-날짜 `2026-07-15`는 `2026`/`07`/`15`로, 범위 `75~85`는 `75`/`85`로 분해 비교하므로 표기가 바뀌어도 구성 숫자가 남으면 보존으로 판정한다. 자릿수 구분자는 무시하며, 한 자리 숫자와 수치가 전혀 없는 원문은 판정 대상에서 제외한다.
+숫자는 표기가 달라도 된다. `2026-07-15`를 "2026년 07월 15일"로 바꿔 써도 숫자가 모두 남아 있으면 통과한다. 천 단위 쉼표는 무시하고, 한 자리 숫자는 확인하지 않는다.
 
 ### feedback.sampling
 
@@ -1014,7 +1014,7 @@ LLM이 돌려준 항목이나 Phase 1(gate-only)을 통과한 자식이 `minItem
 | `maxHintsPerSession` | `2` | 세션당 힌트 상한. 초과 시 무음 |
 | `cooldownSeconds` | `900` | 직전 힌트 이후 재발행 금지 시간 |
 
-recall은 자체 힌트 경로를 이미 갖고 있어 `rates`에서 제외된다. 상한·쿨다운 카운터는 Redis(`frag:fbhint:count:*`, `frag:fbhint:cd:*`)에 보관하며, Redis 미가용 시에는 상한·쿨다운 없이 확률 판정만 적용된다(fail-open). `remember(dryRun=true)`·`forget(dryRun=true)`과 실제 갱신이 없었던 `amend`는 표집 대상이 아니다. 표집된 응답에는 `_meta.hints`에 `signal: "feedback_sampled"`와 `tool_feedback` 호출 예시(`example`)가 실린다.
+검색 결과는 `tool_feedback`으로 따로 평가하므로 recall에는 이 요청을 보내지 않는다. `dryRun=true`로 부른 호출과 바뀐 내용이 없는 `amend`에도 보내지 않는다. 요청은 `_meta.hints`에 `feedback_sampled`로 오고, `tool_feedback` 호출 예시가 함께 들어 있다. 세션당 상한과 재발행 금지 시간은 Redis에 기록하므로(`frag:fbhint:count:*`, `frag:fbhint:cd:*`), Redis가 없으면 확률만 적용한다.
 
 ### queryProfiles (질의 의도별 검색 프로파일)
 

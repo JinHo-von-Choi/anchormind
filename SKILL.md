@@ -118,7 +118,7 @@ recall로 회수한 파편을 답변에 반영하지 않고 무시하는 것은 
 - similarity ≥ 0.7 파편: 답변에 명시적으로 반영하고, "이전에 ~하셨던 것에 따르면" 형태로 사용자에게 인지시킨다.
 - similarity 0.4~0.7 파편: 참고 자료로 활용하되 사용자 확인을 받는다.
 - stale_warning=true 파편: "기록상 X였으나 오래된 정보입니다. 현재도 동일한지 확인 부탁드립니다" 형태로 검증 요청.
-- 결과 0건: `_meta.hints`의 `suggestion`을 읽고, 찾던 것이 맞으면 `example`의 빈자리(`<<…>>`)를 채워 다시 부른다.
+- 결과 0건: `_meta.hints`의 설명(`suggestion`)을 읽고, 맞는 방법이면 예시(`example`)의 `<<…>>` 부분을 채워 다시 부른다.
 
 ### tool_feedback 의무화
 
@@ -147,8 +147,8 @@ recall 호출
 | "내가 기억하기로는 ~" 형태로 추측 답변 | 환각 위험. recall로 검증 가능한 사실을 검증하지 않은 것 |
 | 사용자에게 "이전 설정 알려주세요"라고 되묻기 | 본인의 기억 도구를 사용하지 않고 사용자에게 인지 부담 전가 |
 | recall 1회 결과 0건으로 즉시 포기 | keywords 재구성, text 전환, type 필터 제거 등 재시도 의무 |
-| `_meta.hints` 무시 | 서버가 저장된 값과 호출 기록으로 확인한 내용을 읽지 않고 같은 호출을 되풀이하는 행위 |
-| `example`의 빈자리를 그대로 보내기 | `<<…>>`는 서버가 모르는 값이다. 확인한 값으로 바꾸거나 그 인자를 뺀다 |
+| `_meta.hints` 무시 | 서버의 안내를 읽지 않고 같은 호출을 반복하는 행위 |
+| `<<…>>`를 그대로 보내기 | 예시에서 직접 채워야 하는 부분이다. 알맞은 값으로 바꾸거나 그 인자를 뺀다 |
 | context만 호출하고 recall 생략 | context는 전반적 맥락, recall은 작업별 정밀 검색. 둘은 대체재가 아니라 보완재 |
 
 ### Recall 자가 점검 체크리스트
@@ -334,7 +334,7 @@ tools/list 응답이 mode의 excluded_tools 필터링 후 반환된다. get_skil
 
 #### id로 본문 열기
 
-`recall(ids=["frag-..."])`는 받은 id의 본문을 연다(최대 20개). `alreadySeen`, `[LESSON INDEX]`, `context(view="index")`, `linked`처럼 id만 받은 기억을 읽을 때 쓴다. 검색 인자와 함께 보내면 거부한다. 열지 못한 id는 `missing_ids`에 실린다.
+`recall(ids=["frag-..."])`는 id로 기억의 본문을 연다. 한 번에 20개까지 된다. `alreadySeen`, `[LESSON INDEX]`, `context(view="index")`, `linked`에서 id를 보고 본문이 필요할 때 쓴다. 검색 조건과 함께 보내면 거부된다. 열지 못한 id는 `missing_ids`에 나온다.
 
 #### Tool 메타 레지스트리
 
@@ -651,7 +651,7 @@ remember(content="선호하는 코딩 스타일: ...", topic="preference", type=
 | 깊은 조사 | 3000~5000 | 복잡한 주제, 다수 파편 필요 시 |
 | 에러 디버깅 | 2000 | 에러+해결책+관련 컨텍스트 |
 
-recall은 연결 파편을 포함한 후보에 최종 점수를 매긴 뒤 tokenBudget 안에서 점수가 높은 파편을 고른다. 예산은 고른 파편의 본문만 센다. 필드 이름과 메타를 더한 응답 전체는 이보다 크다. 중요한 정보가 누락되면 tokenBudget을 올려서 재검색.
+recall은 점수가 높은 파편부터 본문의 합이 tokenBudget을 넘지 않을 때까지 담는다. 본문만 세므로 실제 응답은 이보다 크다. 필요한 정보가 빠졌으면 tokenBudget을 올려 다시 검색한다.
 
 ## recall 결과 해석
 
@@ -674,8 +674,8 @@ recall은 연결 파편을 포함한 후보에 최종 점수를 매긴 뒤 token
 ```
 
 - `_meta.searchEventId`: tool_feedback에 전달하여 검색 품질 개선. search_events 테이블의 정수 id
-- `_meta.hints`: 서버가 확인한 일과 권하는 행동. 권하는 행동은 한 응답에 하나이고, 같은 파편에 대한 같은 안내는 한 세션에 한 번만 온다
-- 빈 값과 거의 쓰이지 않는 필드(`age_days`, `access_count`, `confidence`)는 싣지 않는다. 필요하면 `fields`에 이름을 적는다. 시각은 분까지, 점수는 소수 둘째 자리까지다
+- `_meta.hints`: 무슨 일이 있었고 다음에 무엇을 하면 되는지 알려 주는 안내
+- 빈 값과 `age_days`, `access_count`, `confidence`는 응답에 나오지 않는다. 필요하면 `fields`에 이름을 적는다. `fields`를 쓰면 적은 필드만 오므로 `id`, `content`도 함께 적는다
 
 - similarity 0.7 이상: 높은 관련성
 - similarity 0.4~0.7: 참고 수준
@@ -1108,7 +1108,7 @@ task_effectiveness 세부 필드:
 
 응답 `budget.anchor`(`used`, `limit`, `exceeded`, `demote_candidates`)는 주입한 앵커만의 토큰 사용량이다. 앵커는 tokenBudget 절삭을 받지 않고 매번 주입되므로, `exceeded`가 true면 `demote_candidates`의 앵커 지정을 푸는 것을 검토한다.
 
-`MEMENTO_LESSON_INDEX=on`(기본)이면 `injectionText` 끝에 `[LESSON INDEX]` 구획이 붙고 응답 `lessonIndex`(`id`, `cue`, `reliability`, `n`)가 실린다. 같은 workspace에서 근거를 잃지 않았고 `contested`가 아닌 교훈의 cue 한 줄과 id만 싣는다. 상황이 맞는 줄이 있으면 `recall(ids=[...])`로 본문을 연다. 줄 수는 `MEMENTO_LESSON_INDEX_LIMIT`(기본 8)와 `tokenBudget`에서 앵커 밖 본문이 쓰고 남은 양 안이다.
+context는 지난 작업에서 얻은 교훈의 목록도 `[LESSON INDEX]`에 한 줄씩 준다(응답 필드는 `lessonIndex`). 지금 상황에 맞는 줄이 있으면 `recall(ids=[...])`로 본문을 연다. 최대 줄 수는 `MEMENTO_LESSON_INDEX_LIMIT`(기본 8)이고, `MEMENTO_LESSON_INDEX=off`로 끈다.
 
 `MEMENTO_CONTEXT_ANNOTATE=on`(기본)이면 주입 줄 끝에 저장일(UTC)과 assertion 주석 ` (YYYY-MM-DD, assertion)`이 붙는다. `MEMENTO_PROVENANCE=on`(기본)이면 신뢰 등급 1 이하 파편은 ANCHOR와 CORE 주입에서 빠진다. `MEMENTO_ANCHOR_PERMISSION`이 `off`가 아니면 앵커 주입 줄에 비식별 주체 표지(`[k:xxxx]`, master 앵커는 `[master]`)가 붙는다.
 
@@ -1724,13 +1724,13 @@ recall 시 신뢰도 기반 판단:
 
 ### _meta.hints 처리 규칙
 
-모든 기억 도구의 응답에 `_meta.hints`가 실릴 수 있다. 항목은 `signal`, `suggestion`, `example`로 이뤄진다.
+서버는 `_meta.hints`로 무슨 일이 있었고 다음에 무엇을 하면 되는지 알려 준다. 안내마다 이름(`signal`), 설명(`suggestion`), 다음에 보낼 호출(`example`)이 있다.
 
-- `suggestion`은 서버가 저장된 값과 호출 기록으로 확인한 사실과 그때 할 일이다. 지금 상황에 맞는지는 읽고 판단한다.
-- `example`은 그대로 부를 수 있는 호출이다. `<<…>>`는 서버가 모르는 값이므로 확인한 값으로 바꾼다. 바꾸지 않고 보내면 거부한다.
-- 일어난 일을 알리는 신호(`items_rejected`, `found_outside_topic`, `found_in_other_workspace`, `working_memory_*`)는 모두 싣고, 권하는 행동은 아래 표의 순서로 하나만 싣는다.
+- 설명을 읽고 지금 상황에 맞으면 따른다.
+- 예시의 `<<…>>` 부분은 알맞은 값으로 바꿔서 보낸다. 그대로 보내면 거부된다.
+- 결과에 대한 알림(`items_rejected`, `found_outside_topic`, `found_in_other_workspace`, `working_memory_*`)은 해당하는 것이 모두 온다. 나머지는 여러 개에 해당해도 아래 표에서 가장 위에 있는 것 하나만 온다.
 
-| signal | 서버가 확인한 것 | 할 일 |
+| signal | 언제 오나 | 할 일 |
 |--------|------|----------|
 | items_rejected | 여러 항목 가운데 일부를 저장하지 않음 | 거부된 항목만 `fix`대로 고쳐 새 `idempotencyKey`로 보낸다 |
 | found_outside_topic | 지정한 topic에는 없고 topic을 빼면 있음 | `_meta.outside_topic`의 파편을 확인하고, topic을 빼거나 저장된 이름으로 다시 찾는다 |
@@ -1738,17 +1738,17 @@ recall 시 신뢰도 기반 판단:
 | contradiction_pending | 결과의 두 기억이 서로 어긋난다고 표시돼 있음 | 둘을 열어 읽고 지금 환경에서 확인한다. 확인한 뒤 맞는 사실을 `supersedes`와 함께 저장한다 |
 | active_errors | 해결 표시가 없는 error 기억이 있음 | 해결된 것을 확인했으면 `amend(resolutionStatus="resolved", outcome=...)`. 확인하지 못했으면 그대로 둔다 |
 | caseIdHasResolutionStatus | caseId가 있는 기억에 해결 상태가 없음 | amend로 상태를 넣는다 |
-| stored_not_found | 이 세션에서 저장한 기억이 앞서 못 찾은 질문으로 나오지 않음 | 그 기억이 질문의 답일 때만, 기존 키워드에 질문의 낱말을 더해 amend한다 |
+| stored_not_found | 답을 저장했는데, 앞서 못 찾은 질문으로 검색하면 여전히 나오지 않음 | 저장한 내용이 그 질문의 답이면, 질문에 쓴 단어를 기존 키워드에 추가해 amend한다 |
 | topic_mismatch | 지정한 topic에 기억이 없고 이름이 비슷한 topic이 있음 | 찾던 이름이면 바꿔서 다시 찾는다 |
 | no_results | 이번 검색에서 찾지 못함 | 결과를 줄인 조건을 빼거나 다른 표현으로 다시 찾는다. 저장된 적이 없다는 뜻은 아니다 |
 | empty_context | 불러온 기억이 없음 | workspace 이름을 확인한다 |
-| page_cut_by_budget | 요청한 건수를 본문 예산에 맞춰 줄임 | 나머지가 필요하면 cursor로 이어 읽는다 |
-| repeat_query | 같은 조건의 검색을 5분 안에 3번 이상 받음 | 조건을 바꾸거나 이미 받은 결과를 쓴다 |
+| page_cut_by_budget | 본문이 길어 요청한 개수보다 적게 옴 | 더 필요하면 cursor로 이어서 받는다 |
+| repeat_query | 같은 검색을 5분 안에 3번 이상 함 | 받은 결과를 쓰거나 검색 조건을 바꾼다 |
 | missing_detail, outdated, truncated, too_few, not_stored, search_miss | tool_feedback에 적은 이유에 이어서 할 일 | 확인한 사실을 저장하거나 잇는다. 읽은 기억의 본문을 통째로 바꾸지 않는다 |
 | irrelevance_reason_missing, insufficiency_reason_missing | 피드백에 이유가 없음 | 같은 `search_event_id`로 이유를 넣어 다시 보낸다 |
-| unanswered_questions | 이 세션에서 답을 못 찾았고 관련 기억도 저장되지 않은 질문이 있음 | 답을 알아냈으면 저장한다 |
-| recurring_mistake | 이 키의 호출이 최근 14일 동안 같은 이유로 되풀이해서 거부됨 | 적힌 방법대로 부른다 |
-| feedback_sampled | 쓰기 결과의 평가 요청 | `example`의 빈자리를 채워 보낸다 |
+| unanswered_questions | 세션을 마칠 때 답을 못 찾은 질문이 남아 있음 | 답을 알아냈으면 저장한다 |
+| recurring_mistake | 최근 14일 동안 같은 이유로 호출이 여러 번 거부됨 | 안내에 적힌 방법대로 부른다 |
+| feedback_sampled | 저장, 수정, 삭제 결과를 평가해 달라는 요청 | 예시의 `<<…>>` 부분을 채워 보낸다 |
 
 ### 능동 활용 트리거 테이블
 
@@ -1757,7 +1757,7 @@ recall 시 신뢰도 기반 판단:
 | "이전에 비슷한 문제를", "과거 사례" 언급 | recall(caseMode=true, text=관련 내용) |
 | Planner 역할로 고수준 계획 수립 | recall(depth="high-level") |
 | Executor 역할로 구체적 절차 참조 | recall(depth="tool-level") |
-| 응답의 `_meta.hints`에 `example` 포함 | 상황에 맞으면 빈자리를 채워 호출 |
+| 응답의 `_meta.hints`에 `example` 포함 | 상황에 맞으면 `<<…>>` 부분을 채워 호출 |
 | Mode 활성화 상태에서 차단된 도구 호출 시도 | 현재 mode 확인 (`memory_stats`), 필요 시 모드 전환 요청 |
 
 ## LLM Provider Fallback

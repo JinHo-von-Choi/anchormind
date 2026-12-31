@@ -37,7 +37,7 @@ Most upgrades stop here. Only the cases below need extra work.
 | Update adds the session workspace and admin jobs (migration-094 to 098) | [Section 9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
 | Update changes rejection responses and search ranking (migration-099 to 101) | [Section 10](#10-rejection-responses-and-search-ranking-migration-099-to-101) |
 | Update changes session request authentication and adds settings to the admin console (migration-102, 103) | [Section 11](#11-session-request-authentication-and-console-settings-migration-102-103) |
-| A client reads fragment fields of the recall response, `_meta.suggestion` or `_meta.fixes` | [Section 12](#12-recall-response-fields-and-guidance) |
+| Your own code reads server responses, or you have stored long memories (v11.0.0) | [Section 12](#12-fields-removed-or-moved-in-search-responses-v1100) |
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
@@ -331,30 +331,51 @@ SELECT id, name, allowed_workspaces, default_workspace
 
 PostgreSQL does not apply row-level security while the server connects as the table owner. `anchormind db separate-role --write` creates a separate role for the server. The server works as before without it. Steps are in [row-level-security.md](row-level-security.md).
 
-## 12. Recall response fields and guidance
+## 12. Fields removed or moved in search responses (v11.0.0)
 
-There is no migration and no new setting. Restarting the server is enough.
+There is no database migration and no new setting. Restart the server and the update is applied. If you only connect agents such as Claude Code or Cursor, you do not need the code changes below.
 
-### Fragment fields
+### Fields no longer in search results
 
-- `age_days`, `access_count`, `confidence` and empty values are left out of the response. A client that reads them names them in the `fields` argument of recall. Fields named there arrive with the same values as before.
-- Times are given to the minute (`2026-01-15T09:30Z`), and `importance` and `similarity` to two decimal places.
-- Tool response JSON has no line breaks or indentation. Scripts that cut the response by character position should parse it as JSON.
+Recall results no longer contain `age_days`, `access_count` or `confidence`. Fields with an empty value are left out too.
 
-### Guidance
+If you need one of them, name it in `fields`. With `fields`, **only the fields you name** are returned, so list every field you use.
+
+```json
+{ "text": "deployment steps", "fields": ["id", "content", "created_at", "access_count"] }
+```
+
+### Shorter values
+
+| Value | Before | After |
+|-|-|-|
+| Times | `2026-01-15T09:30:12.345Z` | `2026-01-15T09:30Z` |
+| `importance`, `similarity` | `0.7312455` | `0.73` |
+
+Fields named in `fields` keep their full values. Response JSON no longer has line breaks or indentation. If a script cuts the response by character position, change it to parse the JSON.
+
+### Moved guidance
+
+All guidance from the server is now in `_meta.hints`.
 
 | Read before | Read now |
 |-|-|
-| `_meta.suggestion` | `suggestion` and `example` in `_meta.hints[]` |
-| `_meta.fixes` | `suggestion` and `example` in `_meta.hints[]` |
-| `_meta.hints[].args`, `_meta.hints[].trigger` | `_meta.hints[].example` (`tool`, `arguments`) |
+| `_meta.suggestion`, `_meta.fixes` | `_meta.hints[].suggestion` (explanation), `_meta.hints[].example` (example call) |
+| `_meta.hints[].args`, `_meta.hints[].trigger` | `_meta.hints[].example` |
 
-A `<<…>>` slot in `example` is a value the server does not know. A call that still contains one is rejected, so fill it with a value you have checked or drop the argument.
+Replace the parts marked `<<…>>` in `example` with real values before sending it. A call that still contains them is rejected.
 
-### Linked fragments
+### Linked memories shown with results
 
-Recall adds only fragments joined by a resolution link (`resolved_by`, `caused_by`) or by a `related` link that was created by hand. Pass `linkRelationType="related"` to include links the server made from similar content.
+Memories that the server linked automatically because their content is similar are no longer shown with search results. Pass `linkRelationType="related"` to recall if you need them.
 
-### Fragments split earlier
+### Restoring memories that lost details when split
 
-Automatic splitting of long fragments sometimes lost file names, paths, identifiers or negations. `anchormind cleanup --lossy-splits` lists them, and `--execute` restores the original text. Newly split fragments are not affected, whether or not you run it.
+The server splits a long memory into several shorter ones. In earlier versions, file names, paths or identifiers were sometimes lost in the process.
+
+```bash
+anchormind cleanup --lossy-splits            # list memories that lost details
+anchormind cleanup --lossy-splits --execute  # go back to the memory as it was before the split
+```
+
+From v11.0.0, a memory is not split if any of these would be lost.

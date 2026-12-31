@@ -1143,7 +1143,7 @@ Redis와 임베딩 API는 선택 사항이다. 없으면 해당 계층 없이 �
 
 세 계층의 결과가 RRF로 병합된 뒤 시간-의미 복합 랭킹이 적용된다. 복합 점수 공식: `score = effectiveImportance × 0.4 + temporalProximity × 0.3 + similarity × 0.3`. effectiveImportance는 `importance + computeEmaRankBoost(ema_activation) × 0.5`로 계산된다 — ACT-R EMA 활성화 값이 높을수록 자주 회상된 파편의 랭킹이 추가로 부스트된다. `computeEmaRankBoost(ema) = 0.2 × (1 - e^{-ema})`이며 최대 부스트는 0.10이다. 상한을 0.3→0.2로 제한한 이유: importance=0.65 파편의 effectiveImportance가 최대 0.65+0.10×0.5=0.70으로 permanent 승격 기준(importance≥0.8)에 미달, 가비지 파편의 등급 상향 순환을 차단한다. temporalProximity는 anchorTime(기본: 현재 시각) 기준 지수 감쇠로 계산된다 — `Math.pow(2, -distDays / 30)`. anchorTime이 과거 시점이면 그 시점에 가까운 파편이 높은 점수를 받는다. `asOf` 파라미터를 전달하면 자동으로 anchorTime으로 변환되어 일반 recall 경로에서 처리된다. 최종 반환량은 `tokenBudget` 파라미터로 제어된다. js-tiktoken cl100k_base 인코더로 파편마다 토큰을 정확히 계산하여 예산 초과 시 잘라낸다. 기본 토큰 예산은 1000이다. `pageSize`와 `cursor` 파라미터로 결과를 페이지네이션할 수 있다.
 
-recall에 `includeLinks: true`(기본값)가 설정되어 있으면 결과 파편들의 연결 파편을 1-hop 추가 조회한다. `linkRelationType` 파라미터로 특정 관계 유형만 포함할 수 있다. 미지정 시 후보 확장과 응답의 `linked` 미리보기 모두 resolved_by, caused_by, 직접 만든 related를 쓴다. 내용이 비슷해 자동으로 이은 related와 co_retrieved는 근거 회수율을 높이지 않으면서 조회 시간을 늘려 기본 확장에서 뺐다. `linked`는 나가는 링크 중 resolved_by → caused_by → related 순, 같은 관계 안에서는 가중치 순으로 최대 3건을 고른다. 지운 링크(`deleted_at`이 있는 행)는 어느 경로에서도 쓰지 않는다. 연결 파편 조회 한도는 `MEMORY_CONFIG.linkedFragmentLimit`(기본 10)이고, 관계 우선순위와 가중치로 정렬한 뒤 자른다.
+recall에 `includeLinks: true`(기본값)가 설정되어 있으면 결과 파편들의 연결 파편을 1-hop 추가 조회한다. `linkRelationType` 파라미터로 특정 관계 유형만 포함할 수 있다. 지정하지 않으면 해결(resolved_by), 원인(caused_by), 직접 연결한 관련 파편(related)만 조회한다. 서버가 자동으로 연결한 related와 co_retrieved는 답을 찾는 데 도움이 되지 않으면서 조회만 느려져 기본 조회에서 뺐다. 연결 파편은 최대 10개(`MEMORY_CONFIG.linkedFragmentLimit`)까지 조회하고, 응답의 `linked`에는 그중 최대 3개를 보여 준다. 순서는 해결, 원인, 관련이고 같은 관계끼리는 가중치가 높은 것이 먼저다. 지운 링크(`deleted_at`이 있는 행)는 쓰지 않는다.
 
 **MemoryRecaller 최종 정렬 (`computeRecallScore`).** FragmentSearch가 반환한 결과에 includeLinks 파편이 합류한 직후, `MemoryRecaller.recall`이 통합 정렬을 한 번 더 수행한다. 단순 복합 점수 재정렬은 cross-encoder reranker 결과를 폐기하므로 다음 4원칙을 따른다. (1) `rerankerScore`가 있으면 그것을 base로 보존한다. (2) 없으면 `effectiveImportance × 0.4 + temporalProximity × 0.3 + similarity × 0.3`에 `unrerankedBaseDiscount`(0.85)를 곱해 reranking 미검증 페널티를 부여한다. (3) `lexicalMatchScore`(topic exact +4, kw in topic +2, kw in keywords +1.5, kw in content +1, 다중 결합 +2)를 log 스케일로 정규화한 뒤 제한 가중치(`lexicalWeightReranked` 0.12 / `lexicalWeightFallback` 0.18)로 가산한다. `lexWeight`는 집합 단위가 아닌 파편별 `rerankerScore` 유무로 분기한다. (4) includeLinks로 추가된 파편은 정렬 직전에 `_source="linked"`로 태깅되어 `lexicalLinkedMultiplier`(0.5)로 lexical 가중치가 절반으로 감쇠된 뒤, 정렬 직후 응답에서 제거된다. 이 설계는 `if (lexical > 0) return 1000 + lexical` 같은 hard override를 의도적으로 피해 cross-encoder 결과 폐기·이중 계산·페이지네이션 불안정을 막는다.
 
@@ -1393,12 +1393,12 @@ ModeRegistry.resolve(mode)
 
 ### RecallSuggestionEngine
 
-`lib/memory/read/RecallSuggestionEngine.js`. 되풀이한 검색과 예산에 잘린 결과를 찾아 `_meta.hints`에 실을 안내 후보를 만든다.
+`lib/memory/read/RecallSuggestionEngine.js`. 같은 검색을 반복했거나 본문이 길어 결과가 덜 왔을 때 보낼 안내를 만든다.
 
 - 키와 검색 조건별 최근 호출을 프로세스 메모리에서 센다
-- 엔진 내부 오류가 나면 안내 없이 응답한다
+- 오류가 나면 안내 없이 검색 결과만 보낸다
 - 안내: `repeat_query`, `page_cut_by_budget`
-- 실을 안내는 `lib/tools/guidance.js`가 고른다. 일어난 일은 모두, 권하는 행동은 정해진 순서로 하나만 싣고, 같은 파편에 대한 같은 안내는 한 세션에 한 번만 싣는다
+- 여러 안내 가운데 무엇을 보낼지는 `lib/tools/guidance.js`가 정한다. 결과에 대한 알림은 모두 보내고, 다음에 할 일은 우선순위가 가장 높은 하나만 보낸다. 같은 파편에 대한 같은 안내는 한 세션에 한 번만 보낸다
 
 ### LocalTransformersEmbedder
 
@@ -1489,7 +1489,7 @@ LLM_PRIMARY=gemini-cli
 
 ### 검색 파이프라인 — 안내 고르기
 
-검색이 끝나면 안내 후보를 모으고, 그 가운데 실을 것을 골라 `_meta.hints`에 넣는다.
+검색이 끝나면 해당하는 안내를 모은 뒤, 보낼 것을 골라 `_meta.hints`에 넣는다.
 
 ```
 L1 + L2 + L2.5 + L3
@@ -1506,7 +1506,7 @@ RecallSuggestionEngine.analyze()
     ├── repeat_query, page_cut_by_budget 후보 (해당할 때)
     │
     ▼
-finishGuidance() — recall-hints.js의 후보와 합쳐 실을 안내를 고름
+finishGuidance() — recall-hints.js의 안내와 합쳐 보낼 것을 고름
     │
     ▼
 응답 반환 (fragments + _meta.hints)

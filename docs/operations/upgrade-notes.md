@@ -37,7 +37,7 @@
 | 세션 workspace와 관리 작업이 들어간 업데이트 (migration-094 ~ 098) | [아래 9번](#9-세션-workspace와-관리-작업-migration-094--098) |
 | 거부 응답과 검색 순위가 바뀌는 업데이트 (migration-099 ~ 101) | [아래 10번](#10-거부-응답과-검색-순위-migration-099--101) |
 | 세션 요청 인증이 바뀌고 관리자 화면 설정이 들어간 업데이트 (migration-102, 103) | [아래 11번](#11-세션-요청-인증과-관리자-화면-설정-migration-102-103) |
-| recall 응답의 파편 필드나 `_meta.suggestion`, `_meta.fixes`를 읽는 클라이언트가 있다 | [아래 12번](#12-recall-응답-필드와-안내) |
+| 서버 응답을 직접 읽는 코드가 있거나, 긴 기억을 저장해 왔다 (v11.0.0) | [아래 12번](#12-검색-응답에서-빠지거나-옮겨-간-필드-v1100) |
 
 ## 1. 앵커 권한, 관리자 계정, 본문 어휘 검색 (migration-053 ~ 060)
 
@@ -331,30 +331,51 @@ SELECT id, name, allowed_workspaces, default_workspace
 
 서버가 표 소유자 계정으로 접속하면 PostgreSQL의 행 수준 보안이 적용되지 않는다. `anchormind db separate-role --write`로 서버가 쓸 계정을 따로 만들 수 있다. 하지 않아도 서버는 전처럼 동작한다. 절차는 [row-level-security.md](row-level-security.md)에 있다.
 
-## 12. recall 응답 필드와 안내
+## 12. 검색 응답에서 빠지거나 옮겨 간 필드 (v11.0.0)
 
-마이그레이션과 새 설정은 없다. 서버를 다시 시작하면 적용된다.
+DB 마이그레이션도, 새로 넣을 설정도 없다. 서버를 다시 시작하면 적용된다. Claude Code나 Cursor 같은 에이전트에 연결해서만 쓰면 아래 코드 수정은 필요 없다.
 
-### 파편 필드
+### 검색 결과에서 빠진 필드
 
-- `age_days`, `access_count`, `confidence`와 빈 값은 응답에 싣지 않는다. 이 값을 읽는 클라이언트는 recall의 `fields`에 이름을 적는다. `fields`에 적은 필드는 전과 같은 값으로 온다.
-- 시각은 분까지(`2026-01-15T09:30Z`), `importance`와 `similarity`는 소수 둘째 자리까지 온다.
-- 도구 응답 JSON에는 줄바꿈과 들여쓰기가 없다. 글자 위치로 응답을 자르던 스크립트는 JSON으로 읽게 바꾼다.
+recall 결과에 `age_days`, `access_count`, `confidence`가 더는 나오지 않는다. 값이 비어 있는 필드도 나오지 않는다.
 
-### 안내
+이 값이 필요하면 `fields`에 이름을 적는다. `fields`를 쓰면 **적은 필드만** 오므로, 함께 쓰는 필드도 모두 적는다.
+
+```json
+{ "text": "배포 절차", "fields": ["id", "content", "created_at", "access_count"] }
+```
+
+### 짧아진 값
+
+| 값 | 전 | 후 |
+|-|-|-|
+| 시각 | `2026-01-15T09:30:12.345Z` | `2026-01-15T09:30Z` |
+| `importance`, `similarity` | `0.7312455` | `0.73` |
+
+`fields`에 적은 필드는 줄이지 않은 값으로 온다. 응답 JSON에서 줄바꿈과 들여쓰기도 없앴다. 응답을 글자 위치로 잘라 쓰는 스크립트가 있으면 JSON으로 읽도록 바꾼다.
+
+### 옮겨 간 안내
+
+서버의 안내는 이제 모두 `_meta.hints`에 있다.
 
 | 전에 읽던 곳 | 이제 읽을 곳 |
 |-|-|
-| `_meta.suggestion` | `_meta.hints[]`의 `suggestion`, `example` |
-| `_meta.fixes` | `_meta.hints[]`의 `suggestion`, `example` |
-| `_meta.hints[].args`, `_meta.hints[].trigger` | `_meta.hints[].example`(`tool`, `arguments`) |
+| `_meta.suggestion`, `_meta.fixes` | `_meta.hints[].suggestion`(설명), `_meta.hints[].example`(호출 예시) |
+| `_meta.hints[].args`, `_meta.hints[].trigger` | `_meta.hints[].example` |
 
-`example`의 `<<…>>` 자리는 서버가 모르는 값이다. 그대로 보내면 호출이 거부되므로 확인한 값으로 바꾸거나 그 인자를 뺀다.
+`example`에서 `<<…>>`로 표시된 부분은 알맞은 값으로 바꿔서 보낸다. 그대로 보내면 호출이 거부된다.
 
-### 연결 파편
+### 함께 나오는 연결된 기억
 
-recall은 해결 관계(`resolved_by`, `caused_by`)와 직접 만든 `related` 링크로 이어진 파편만 함께 싣는다. 내용이 비슷해 자동으로 이은 링크까지 필요하면 `linkRelationType="related"`를 준다.
+내용이 비슷해서 서버가 자동으로 연결한 기억은 검색 결과에 함께 나오지 않는다. 필요하면 recall에 `linkRelationType="related"`를 준다.
 
-### 이전에 나뉜 파편
+### 나누다가 내용이 빠진 기억 되돌리기
 
-긴 파편을 자동으로 나누면서 파일명, 경로, 식별자, 부정 표현을 잃은 경우가 있다. `anchormind cleanup --lossy-splits`로 대상을 보고, `--execute`를 붙이면 원문을 되살린다. 실행하지 않아도 새로 나누는 파편에는 문제가 없다.
+서버는 긴 기억을 여러 개로 나눠 보관한다. 이전 버전에서는 이때 파일명, 경로, 식별자가 빠지는 경우가 있었다.
+
+```bash
+anchormind cleanup --lossy-splits            # 내용이 빠진 기억 보기
+anchormind cleanup --lossy-splits --execute  # 나누기 전 기억으로 되돌리기
+```
+
+v11.0.0부터는 빠지는 내용이 있으면 나누지 않는다.

@@ -93,7 +93,7 @@ AnchorMind는 세션 간 지식을 파편(원자적 사실 1~2개) 단위로 저
 - recall 결과를 쓴 뒤 `tool_feedback`을 보낸다: `tool_feedback(tool_name="recall", relevant=true|false, sufficient=true|false, fragment_ids=[...], search_event_id=_meta.searchEventId)`.
   - `relevant=false`: `irrelevance_reason`(`not_stored`, `search_miss`, `scope_leak`, `topic_mismatch`, `not_needed`, `other`)을 넣는다.
   - `relevant=true, sufficient=false`: `insufficiency_reason`(`missing_detail`, `outdated`, `truncated`, `too_few`, `other`)을 넣는다.
-- `_meta.hints`의 `suggestion`은 서버가 확인한 사실과 그때 할 일이고, `example`은 빈자리만 채우면 부를 수 있는 호출이다. 상황에 맞는지 읽고 판단한다.
+- `_meta.hints`는 다음에 할 일을 알려 준다. 설명(`suggestion`)을 읽고 상황에 맞으면 예시(`example`)의 `<<…>>` 부분을 채워 부른다.
 
 | signal | 행동 |
 |-|-|
@@ -103,7 +103,7 @@ AnchorMind는 세션 간 지식을 파편(원자적 사실 1~2개) 단위로 저
 | `topic_mismatch`, `no_results` | 비슷한 topic, 조건을 뺀 검색, 다른 표현으로 다시 검색 |
 | `unanswered_questions` | 답을 알아낸 질문이면 저장 |
 | `recurring_mistake` | 적힌 방법대로 호출 |
-| `feedback_sampled` | `example`의 빈자리를 채워 tool_feedback |
+| `feedback_sampled` | 예시의 `<<…>>` 부분을 채워 tool_feedback 호출 |
 
 ## 7. forget, link, amend, 케이스 추적
 

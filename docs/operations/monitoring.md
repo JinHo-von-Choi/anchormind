@@ -113,8 +113,8 @@ outbox 게이지는 작업자를 돌리는 프로세스만 갱신한다. 작업�
 
 | 지표 | 라벨 | 의미 |
 |-|-|-|
-| `memento_tool_response_chars` | `tool` | 도구 응답 본문(JSON)의 글자 수. 필드 이름, 메타, 연결 미리보기까지 센다 |
-| `memento_guidance_total` | `code`, `outcome`(shown, followed) | shown은 응답에 실은 안내 수, followed는 안내한 파편에 같은 도구를 불러 성공한 수. followed 비율이 낮은 `code`는 문구나 조건이 상황과 맞는지 본다 |
+| `memento_tool_response_chars` | `tool` | 도구가 보낸 응답 전체의 글자 수 |
+| `memento_guidance_total` | `code`, `outcome` | 서버가 보낸 안내의 수(`shown`)와 에이전트가 그대로 따른 수(`followed`). 보낸 것에 비해 따른 수가 적은 안내는 문구나 보내는 조건을 고칠 필요가 있는지 확인한다 |
 
 ### 행 잠금 지표
 

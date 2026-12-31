@@ -742,15 +742,15 @@ ID lookups through `fragment_history` and `graph_explore` now apply workspace fi
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
-| keywords | string[] | - | Keyword search (L1->L2). Without text, an L3 semantic supplement runs in parallel using the joined keywords as text, recovering fragments whose stored keywords lack the query terms (controlled by `semanticSearch.keywordFallback`, adds an `L3kw:N` searchPath segment). |
+| keywords | string[] | - | Keywords to look for. With keywords only and no `text`, the search also matches by meaning, so a fragment with similar content is found even if it was stored with other keywords. Turn the search by meaning off with `MEMENTO_KEYWORD_SEMANTIC_FALLBACK=false`. |
 | text | string | - | Natural language query (L3 semantic) |
 | query | string | - | Alias of `text`. `text` wins when both are given |
 | topic | string | - | Topic filter |
 | type | string | - | Type filter (fact, decision, error, preference, procedure, relation, episode) |
-| ids | string[] | - | Fragment ids whose content to open (up to 20). Rejected when combined with search arguments. Ids that could not be opened are listed in the response `missing_ids`. |
-| tokenBudget | number | - | Token budget for the content of the fragments chosen for one response (page). Default 1000. Candidates including linked fragments receive the final score and are selected within this budget; linked fragments use the same budget. Field names and metadata come on top, so the whole response is larger. Results that do not fit are returned on later pages via `nextCursor`. |
+| ids | string[] | - | Ids of the fragments to read, up to 20 per call. Cannot be combined with search conditions. Ids that could not be opened are listed in `missing_ids`. |
+| tokenBudget | number | - | Maximum number of content tokens in one response. Default 1000. The content of linked fragments counts too. Field names are not counted, so the actual response is larger. Get the results that did not fit with `nextCursor`. |
 | includeLinks | boolean | - | Include linked fragments. Default true. When true, 1-hop linked fragments join the search candidates and each fragment's `linked` carries up to 3 outgoing link previews. When false, neither happens. |
-| linkRelationType | string | - | Link relation type filter (related, caused_by, resolved_by, part_of, contradicts). When set, both candidate expansion and the `linked` preview use only that relation. When unset, both use resolved_by, caused_by and related links that a caller created; `linked` picks in that order, by weight within a relation. Related links created automatically from similar content are used only when this is set to `related`. |
+| linkRelationType | string | - | Which linked fragments to show: related, caused_by, resolved_by, part_of or contradicts. When set, only that relation is shown. When unset, fixes come first, then causes, then related fragments that were linked by hand. Fragments the server linked automatically because their content is similar are shown only with `related`. |
 | threshold | number | - | Similarity threshold (0-1) |
 | includeSuperseded | boolean | - | Include expired (superseded) fragments. Default false. |
 | slot | string | - | Same name as the remember slot. Finds the current value of that slot. The slot keyword is added to `keywords`, and without `intent` the intent is `state` (`includeHistory` defaults to true). |
@@ -760,7 +760,7 @@ ID lookups through `fragment_history` and `graph_explore` now apply workspace fi
 | includePeerAgents | boolean | - | Master only. Includes other agents within the same key/workspace scope. Ordinary API keys receive a permission error. Default false. |
 | includeKeyName | boolean | - | When true, each fragment carries key_id and key_name (the access key label). Only information within the same key group scope is exposed. Default false. |
 | asOf | string | - | ISO 8601. Used only as the time-proximity ranking reference that lifts fragments close to that time. It is not a filter that keeps only the versions valid at that time; use `timeRange` to bound a period. |
-| excludeSeen | boolean | - | Fragments already injected by context() in the same session lose their body, and up to 5 of them by score are listed in the response `alreadySeen` (`id`, `type`, first sentence `summary`). If the conversation was compacted and the body is gone, open it with `recall(ids=[...])` or pass `excludeSeen:false` to get bodies. Default true. |
+| excludeSeen | boolean | - | Whether to leave out fragments already received from context in the same session. Default true. Up to 5 of those left out are listed in `alreadySeen` with their id and first sentence. If you need the content again, open it with `recall(ids=[...])`. |
 | sessionId | string | - | The same session ID passed to context. excludeSeen leaves out the fragments injected into this session, and context activation, co-retrieval links and the search record (`search_events.session_id`) use this session too. Defaults to the connection session. |
 | includeKeywords | boolean | - | Include each fragment's keywords array in the response |
 | includeContext | boolean | - | Include context_summary + adjacent fragments |
@@ -783,7 +783,7 @@ ID lookups through `fragment_history` and `graph_explore` now apply workspace fi
 | minImportance | number | - | Minimum importance filter (0-1). Only fragments with importance at or above this value are returned. |
 | isAnchor | boolean | - | Anchor filter. `true` returns anchors only, `false` returns non-anchors only, and omission returns both. |
 | affect | string \| string[] | - | Affect tag filter. Single string or array. Returns only fragments with the matching affect value. Valid values: neutral, frustration, confidence, surprise, doubt, satisfaction |
-| fields | string[] | - | Fragment fields to include in the response. Returns the default fields if not specified (see "Response Fragment Fields" below). Supported keys: id / content / type / topic / keywords / importance / created_at / access_count / confidence / linked / explanations / workspace / context_summary / case_id / valid_to / affect / ema_activation / key_id / key_name |
+| fields | string[] | - | Names of the fields to return. When set, only the fields you name are returned. When unset, the default fields are returned (see "Response Fragment Fields" below). Available names: id / content / type / topic / keywords / importance / created_at / age_days / access_count / confidence / linked / explanations / workspace / context_summary / case_id / valid_to / affect / ema_activation / key_id / key_name |
 | format | string | - | Response format. `default` (the default) is the existing response; `pack` returns the answer pack `pack` instead of `fragments` (see "Answer pack (format: pack)" below). Not applied to caseMode. |
 
 ### Response Fragment Fields (key fields)
@@ -795,7 +795,7 @@ Each returned fragment includes a `key_id` field. When called with a master key,
 - `pre` / `post`: fragments stored within 30 minutes before or after the target within the same `session_id`. `delta_min` is the signed minute offset from the target.
 - `causal`: `caused_by` / `resolved_by` / `contradicts` / `part_of` links only. Automatically generated `related` / `co_retrieved` / `temporal` links are excluded. Links are followed in both directions, with `direction` marking which way the edge points.
 
-Without `fields`, the response leaves out empty values and `age_days`, `access_count` and `confidence`. Times are given to the minute, and `importance` and `similarity` to two decimal places. Fields named in `fields` keep their original values.
+Without `fields`, the response is shortened. Empty values and `age_days`, `access_count` and `confidence` are left out, times are given to the minute, and `importance` and `similarity` to two decimal places. Fields named in `fields` keep their full values.
 
 `affect` field: The emotional state tag attached to the fragment at storage time, returned as stored.
 
@@ -831,50 +831,55 @@ Without `fields`, the response leaves out empty values and `age_days`, `access_c
 | Field | Description |
 |-------|-------------|
 | `_meta.searchEventId` | FK value to pass as `search_event_id` when calling tool_feedback. The search event ID persisted by `commitSearchSideEffects`. |
-| `_meta.hints` | What the server confirmed and what to do about it. See [Response guidance](#response-guidance). |
+| `_meta.hints` | Tells what happened and what to do next. [Response guidance](#response-guidance) lists the kinds. |
 | `_meta.serverTime` | Server time of the response, mitigating LLM clients' training-time fixation. Included consistently in all recall/context responses. `iso` (UTC ISO 8601), `epoch_ms` (Unix ms), `display_kst` (Asia/Seoul formatted), `timezone`. |
 
 When a shared key has no `default_workspace` and writes use an explicit workspace, recall/context calls should pass that same workspace. An omitted workspace uses the session workspace; without one, only global (NULL) fragments are searched and stored workspace fragments can appear missing. Redis Working Memory entries created before this upgrade have no workspace field and are excluded from scoped/global-only context; only master `allWorkspaces=true` can safely include them.
 
-Every tool names arguments that are not in its schema and were not used in `_meta.ignored_args`.
+If you send an argument the tool does not have, the server ignores it and lists its name in `_meta.ignored_args`.
 
 ### Response guidance
 
-Any memory tool response can carry `_meta.hints`. Each item has `signal` (the guidance name), `suggestion` (the confirmed fact and what to do) and `example` (a call that can be made as is). The `suggestion` text is served in Korean.
+Along with the result, the server uses `_meta.hints` to tell what happened and what to do next. Each hint has three fields.
 
-- `<<…>>` in `example` marks a value the server does not know. Replace it with a confirmed value. A call that still contains it is rejected.
-- Signals that report something that happened are all included. Only one recommended action is included per response, in the order below.
-- The same guidance about the same fragment is given once per session.
-
-What happened:
-
-| signal | Condition |
+| Field | Content |
 |------|------|
-| `items_rejected` | Some items of `batch_remember` or `reflect` were not stored |
-| `working_memory_unavailable`, `working_memory_fallback` | Working memory was not stored, or was stored in PostgreSQL instead |
-| `found_outside_topic` | Nothing under the given topic, but fragments exist without it. Up to 3 of them are returned in `_meta.outside_topic` (`fragments` stays empty) |
-| `found_in_other_workspace` | Found in another workspace (`other_workspaces`) |
+| `signal` | Name of the hint, listed in the tables below |
+| `suggestion` | A sentence that explains what happened and what to do. It is written in Korean |
+| `example` | The call to send next: `tool` is the tool name and `arguments` its arguments |
 
-Recommended action:
+Replace the parts marked `<<…>>` in `example` with real values before sending it. A call that still contains them is rejected. The same hint about the same fragment is sent once per session.
 
-| signal | Condition | What to do |
+**About the result.** All that apply are sent.
+
+| signal | Meaning |
+|------|------|
+| `items_rejected` | Several items were sent and some of them were not stored |
+| `working_memory_unavailable` | Temporary memory for this session could not be stored |
+| `working_memory_fallback` | Temporary memory was stored in PostgreSQL instead of Redis |
+| `found_outside_topic` | Nothing under the given topic, but there is a match under another one. `fragments` is empty and up to 3 matches are in `_meta.outside_topic` |
+| `found_in_other_workspace` | Found in another workspace. The matches are in `other_workspaces` |
+
+**What to do next.** Only one is sent at a time. If several apply, the one higher in the table is sent.
+
+| signal | When it is sent | What to do |
 |------|------|------|
-| `contradiction_pending` | A returned fragment has an unresolved contradicts link | Open and read both, then check the current environment |
-| `active_errors` | Error fragments loaded by context have no resolution status | Once confirmed resolved, record the status and the fix with amend |
-| `caseIdHasResolutionStatus` | A fragment with a caseId has no resolution status | Set the status with amend |
-| `stored_not_found` | A fragment stored in this session does not come up for a question that had no answer earlier | Add the words of the question to its keywords, only if it answers that question |
-| `topic_mismatch` | The given topic has no fragments and a topic with a similar name exists | Search again with that topic |
-| `no_results` | This search found nothing | Drop the conditions that narrowed it, or search with other words |
-| `empty_context` | context loaded nothing | Check the workspace name |
-| `page_cut_by_budget` | A count (`pageSize`, `limit`) was given and the content budget returned fewer | Continue with `nextCursor` if the rest is needed |
-| `repeat_query` | The same key sent the same search conditions 3+ times within 5 minutes. Keyword order and case are ignored, cursor calls are not counted, and the count is per server process | Change the conditions or use the results already received |
-| `missing_detail`, `outdated`, `truncated`, `too_few`, `not_stored`, `search_miss` | The reason given in `tool_feedback` | The next call that fits the reason |
-| `irrelevance_reason_missing`, `insufficiency_reason_missing` | `tool_feedback` had no reason | Call again with the same `search_event_id` and a reason |
-| `unanswered_questions` | A question in this session found no answer and no related fragment was stored | Store the answer if it was found |
-| `recurring_mistake` | Calls from this key were rejected repeatedly for the same reason in the last 14 days | Call as described |
-| `feedback_sampled` | A request to rate a write result | See [Feedback sampling hint](#feedback-sampling-hint) |
+| `contradiction_pending` | Another fragment contradicts one that was found | Read both and check which is right |
+| `active_errors` | An error received at session start does not say whether it was resolved | If it is resolved, record that and the fix with amend |
+| `caseIdHasResolutionStatus` | A fragment that belongs to a task (`caseId`) has no status | Set it with amend: open, resolved or abandoned |
+| `stored_not_found` | An answer was stored, but searching with the earlier unanswered question still does not find it | If it answers that question, add the words of the question to its keywords |
+| `topic_mismatch` | The given topic is empty and a topic with a similar name exists | Search again with that topic |
+| `no_results` | The search found nothing | Remove a search condition or use other words |
+| `empty_context` | No fragments were received at session start | Check that the workspace name is right |
+| `page_cut_by_budget` | The content was long, so fewer results came than you asked for | Get the rest with `nextCursor` if you need it |
+| `repeat_query` | The same search was made 3 or more times within 5 minutes | Use the results you have or change the search |
+| `missing_detail`, `outdated`, `truncated`, `too_few`, `not_stored`, `search_miss` | You gave this reason in `tool_feedback` | The example shows the next call for that reason |
+| `irrelevance_reason_missing`, `insufficiency_reason_missing` | `tool_feedback` was sent without a reason | Send it again with the same `search_event_id` and a reason |
+| `unanswered_questions` | The session is ending (reflect) with unanswered questions | Store the answer if you found it |
+| `recurring_mistake` | Calls were rejected several times for the same reason in the last 14 days | Call the way the hint describes |
+| `feedback_sampled` | You are asked to rate a store, edit or delete | See [Feedback sampling hint](#feedback-sampling-hint) |
 
-`stored_not_found` and `unanswered_questions` appear only when Redis is available and the client has a session of its own. When clients rejoin a session by sending `initialize` again with the same key and no session ID, questions are not kept, because those of another conversation could mix in. A client that announces the `roots` capability in `initialize` gets a new session on every connection.
+`stored_not_found` and `unanswered_questions` are sent only when Redis is available and the client gets a new session each time it connects. Clients that announce `roots` in `initialize` do. When several conversations share one session, their questions could get mixed up, so these two hints are not sent.
 
 `explanation` (included only when `MEMENTO_SYMBOLIC_EXPLAIN=true`): Explains why the fragment was included in the search results, using up to 3 reason codes. The codes come from the search layers that found that fragment, so they differ per fragment.
 
@@ -1085,7 +1090,7 @@ With violations (soft gate, stored):
 }
 ```
 
-`validation_warnings`: Array of PolicyRules soft gating violation rule names (string[]). The field is omitted when there are no violations. When `MEMENTO_SYMBOLIC_POLICY_RULES=false` (default), always omitted. Both the atomic path (`MEMENTO_REMEMBER_ATOMIC=true`) and the non-atomic path pass the same semantic write gate (`WriteGate.check`), so the format is identical on both paths. When enabled, two rules are checked: `caseIdHasResolutionStatus` and `fragmentHasWorkspace`.
+`validation_warnings`: names of the rules a stored fragment did not follow, as an array. The fragment is stored either way. The field is absent when every rule was followed. Rules are checked only with `MEMENTO_SYMBOLIC_POLICY_RULES=true` (default `false`), and there are two: `caseIdHasResolutionStatus` and `fragmentHasWorkspace`.
 
 `importance_capped`: present only when the requested importance was lowered. It is `{ requested, stored, reason }`, where `reason` is `type_limit` (per-type cap: 0.6 for error and procedure, 0.7 for fact, decision, relation and episode, 0.9 for preference) or `short_content` (0.2 for content under 20 characters). Anchors have no cap. The stored value rises again with use, so do not call again.
 
@@ -1132,7 +1137,7 @@ Successful `remember`, `amend`, and `forget` responses carry a `tool_feedback` r
 }
 ```
 
-Fill the blanks in `example.arguments` and call `tool_feedback`, adding `irrelevance_reason` when the result is judged irrelevant.
+Fill in the `<<…>>` parts of `example.arguments` and call `tool_feedback`. If the result was not what you wanted, add the reason (`irrelevance_reason`).
 
 Sampling follows `feedback.sampling` in `config/memory.js`: per-tool rates are remember 0.10, amend 0.25, forget 0.25, capped at 2 hints per session with a 900-second cooldown after the previous hint (the cap and cooldown are skipped when Redis is unavailable). Set `MEMENTO_FEEDBACK_SAMPLING=false` to disable sampling entirely. `remember(dryRun=true)`, `forget(dryRun=true)`, and an `amend` that changed nothing (`updated=false`) are excluded. recall is not sampled because it already has its own hint path.
 
@@ -1454,7 +1459,7 @@ Loads Anchor, Core, Learning, and Working Memory plus session_reflect separately
 | workspace | string | - | Returns the selected workspace + global (NULL), falls back to the session workspace and then the key default, and returns global-only when none exists. |
 | allWorkspaces | boolean | - | Master-only cross-workspace context read, including anchor/core/learning/working memory. |
 | structured | boolean | - | When true, returns the fragments under `core` (by type), `working`, `anchors` and `learning`; when false or omitted, returns the `fragments` list and `injectionText` (default: false) |
-| view | string | - | `index` selects and injects a list holding only the first sentence (60 characters) of each fragment (marked `index: true`). The token budget is counted on those lines, so the same tokenBudget fits more fragments. Open a fragment's content with `recall(ids=[...])`. Fragments seen only as a list are not marked as seen (excludeSeen). Default `full` |
+| view | string | - | With `index`, only the first sentence of each fragment is shown, up to 60 characters. Because the lines are shorter, more fragments fit in the same `tokenBudget`. Open the content with `recall(ids=[...])`. Fragments seen only this way still appear in later recall results. Default `full` |
 | includeKeyName | boolean | - | When true, each fragment carries key_id and key_name (the access key label). Only information within the same key group scope is exposed, and it does not apply to the structured=true tree response. Default false. |
 
 The response `budget` object contains `requested`, the token count in `used`, and `exceededByGuaranteed` when guaranteed slots exceed the target. In a flat response `used` counts content tokens and equals `totalTokens`. In a structured response it also counts the fields and rank lines, so the actual response size fits the same `tokenBudget`.
@@ -1485,7 +1490,11 @@ With `MEMENTO_PROVENANCE=on` (the default), anchor and core lines also carry the
 
 ### Lesson index
 
-With `MEMENTO_LESSON_INDEX=on` (default) a `[LESSON INDEX]` block is added at the end of `injectionText` (before the system hint), and flat and structured responses carry `lessonIndex` (`id`, `cue`, `reliability`, `n`). From open lessons in the same workspace that kept their evidence (`support_state` not `revoked` or `stale`), are not pending review and are not `contested`, it picks by reliability (0.5 when there are no results) and then recency. Each line is `- [id] cue`; bodies are not included, and lessons already in the context body are left out. The number of lines stays within `MEMENTO_LESSON_INDEX_LIMIT` (default 8) and within `tokenBudget` minus the non-anchor body tokens (anchors are counted separately in `budget.anchor`). Index line tokens are added to `totalTokens`. With `ab`, sessions are split by a hash of the session id and `lessonIndexArm` (`on`, `off`) states the arm. Open the body of a matching line with `recall(ids=[...])`.
+Context also gives a list of lessons learned from earlier work. `[LESSON INDEX]` in `injectionText` has one line per lesson, `- [id] when to use it`, and the same data is in the `lessonIndex` field (`id`, `cue`, `reliability`, `n`). If a line matches your situation, open the content with `recall(ids=[...])`.
+
+- Lessons from the same workspace are listed from the most reliable down, with newer ones first when reliability is equal. Lessons that lost their evidence, are waiting for review or failed repeatedly when applied are not listed.
+- The list has at most `MEMENTO_LESSON_INDEX_LIMIT` lines (default 8), or fewer when little of `tokenBudget` is left after the content.
+- Turn it off with `MEMENTO_LESSON_INDEX=off`. With `ab`, only some sessions get the list so you can compare the effect, and `lessonIndexArm` (`on`, `off`) tells which kind the session is.
 
 ---
 

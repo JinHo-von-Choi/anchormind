@@ -15,8 +15,8 @@ AnchorMind가 제공하는 기능, 응답 메타, 선택 모듈, 기술 스택�
 - `reflect`: 세션을 마칠 때 요약을 저장한다. 이어지는 세션의 에피소드끼리는 `preceded_by` 관계가 자동으로 걸려 경험의 흐름이 남는다.
 - 교훈: `reflect`의 `lessons`에 `{cue, lesson, evidence}`를 넣으면 교훈을 procedure로 저장하고, cue(어떤 상황에 쓰는지)를 보조 검색어로 등록한다. 나중에 비슷한 상황을 묻는 `recall`이 그 교훈을 찾는다. 셋 중 하나라도 비면 저장하지 않는다.
 - 교훈 결과: `reflect`의 `lessons_applied`에 적용한 교훈 id와 결과(`helped`, `failed`, `not_applicable`)를 넣으면 세션마다 한 번 기록한다. 교훈의 신뢰도는 Beta(1+helped, 1+failed) 평균이고, 서로 다른 세션에서 실패가 성공보다 많아진 교훈은 `contested`가 되어 context에서 빠진다. `recall`은 교훈에 `lesson_outcome`을 붙여 돌려준다.
-- 교훈 색인: `context`가 같은 workspace 교훈의 cue 한 줄과 id를 `[LESSON INDEX]` 구획에 싣는다. 본문은 싣지 않고, 상황이 맞는 줄은 `recall(ids=[...])`로 본문을 연다 (`MEMENTO_LESSON_INDEX`, `MEMENTO_LESSON_INDEX_LIMIT`).
-- 이미 받은 파편 알림: 같은 세션의 `context`가 이미 주입한 파편은 `recall`에서 본문이 빠지는 대신 응답 `alreadySeen`에 id와 첫 문장이 최대 5개 실린다. 대화 압축으로 본문을 잃었으면 `recall(ids=[...])`로 연다.
+- 교훈 목록: `context`가 지난 작업에서 얻은 교훈을 한 줄씩 보여 준다. 지금 상황에 맞는 줄이 있으면 `recall(ids=[...])`로 본문을 연다 (`MEMENTO_LESSON_INDEX`, `MEMENTO_LESSON_INDEX_LIMIT`).
+- 이미 받은 파편은 다시 보내지 않음: 세션을 시작할 때 `context`로 받은 파편은 `recall` 결과에서 빠지고, `alreadySeen`에 id와 첫 문장만 최대 5개 나온다. 본문이 다시 필요하면 `recall(ids=[...])`로 연다.
 
 ### 검색이 정확해지게 한다
 
@@ -28,8 +28,8 @@ AnchorMind가 제공하는 기능, 응답 메타, 선택 모듈, 기술 스택�
 - 로컬 임베딩: `EMBEDDING_PROVIDER=transformers`로 외부 API 없이 임베딩을 만든다. 기본 모델은 `Xenova/multilingual-e5-small`(384차원)이다.
 - 임베딩 모델 확인: 기동할 때 저장된 임베딩의 제공자와 모델(`embedding_profile`)을 현재 설정과 비교해, 차원이 같은 다른 모델로 바뀌었으면 재임베딩이 필요하다고 경고한다.
 - 정서 태그: 파편에 `affect`(neutral, frustration, confidence, surprise, doubt, satisfaction)를 붙이고 이 값으로 걸러 검색한다.
-- 호출 안내: 응답의 `_meta.hints`가 서버가 확인한 일과 그때 할 일, 그대로 부를 수 있는 호출 예시(`example`)를 알려 준다. 호출이 거부되면 고치는 법(`fix`)과 예시가 오고, 서버가 모르는 값은 `<<…>>`로 비워 둔다.
-- 답을 못 찾은 질문: 세션에서 답을 못 찾은 질문을 기억해 두었다가, 저장한 기억이 그 질문으로 검색되는지 다시 확인한다. 검색되지 않으면 질문의 낱말을 키워드에 더하라고 알려 준다. 질문은 세션이 끝나면 지워진다. 같은 키로 다시 접속해 이어 쓰는 세션에서는 다른 대화의 질문이 섞일 수 있어 기억하지 않는다.
+- 다음에 할 일 안내: 검색 결과가 없거나 호출이 거부되면, 서버가 이유와 다음에 보낼 호출을 예시로 알려 준다. 예시에서 `<<…>>`로 표시된 부분만 채워 보내면 된다.
+- 못 찾았던 질문 다시 확인: 답을 못 찾은 뒤 그 답을 저장하면, 서버가 같은 질문으로 다시 검색해 본다. 그래도 나오지 않으면 질문에 쓴 단어를 키워드에 추가하라고 알려 준다. 질문은 세션이 끝나면 지운다.
 - 시각 구분: 그 말을 한 때(`mentionTime`)와 그 일이 일어난 때(`eventTime`)를 따로 저장한다. 주지 않으면 본문의 날짜 표현에서 읽는다. `recall`은 사건 시각으로 기간을 거르고(`timeRange.basis: "event"`) 일어난 순서로 줄 세운다(`order: "chronological"`) (`MEMENTO_EVENT_TIME_EXTRACT`).
 - 근거 점검: `recall` 응답의 `_meta.evidence`가 근거 상태(`no_evidence`, `partial`, `conflicting`, `supported`)와 결과에 없는 질문 낱말을 알려 준다. "몇 번", "언제" 같은 질문에는 근거를 시간순 표로 정리해 싣는다.
 - 바뀐 값과 엇갈린 기억: `includeHistory`로 현재 값 뒤에 이전 값을 붙이고, 정리되지 않은 모순은 `conflicts_with`로 표시한다.
@@ -107,7 +107,7 @@ AnchorMind는 사실 기억(fact cache)에 맞다. 전후관계가 중요할 때
 }
 ```
 
-`remember` / `amend` / `forget`의 성공 응답에는 일정 확률로 `_meta.hints`에 `feedback_sampled` 신호가 실린다. 힌트의 `example`에서 빈자리를 채워 `tool_feedback`을 부르면 된다(`MEMENTO_FEEDBACK_SAMPLING=false`로 비활성화).
+`remember` / `amend` / `forget`의 성공 응답에는 일정 확률로 `_meta.hints`에 `feedback_sampled` 신호가 실린다. 예시(`example`)에서 `<<…>>` 부분을 채워 `tool_feedback`을 부르면 된다(`MEMENTO_FEEDBACK_SAMPLING=false`로 비활성화).
 
 `remember` / `link` / `unlink` / `forget` / `amend`는 `dryRun: true` 파라미터를 받는다. 이 값을 쓰면 부작용 없이 예상 결과만 돌려준다. API 키 세션의 `POST /mcp` 응답에는 `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Resource: fragments` 헤더가 붙는다(파편 할당량 기준). master key이거나 할당량이 null이면 이 헤더는 생략된다. `recall`은 `fields` 배열로 응답 파편의 키를 고를 수 있다. 기본 응답에 있는 키와 `keywords`, `valid_to`, `affect`, `ema_activation`를 고를 수 있고, 연결 파편 표지와 경고 필드는 `fields`와 관계없이 붙는다. 지원 키는 recall 스키마의 `fields` 설명에 있다. `remember` / `batchRemember`는 `idempotencyKey` 파라미터로 같은 key_id 범위 안의 중복 저장을 막는다(최대 128자). `remember` / `batchRemember` 항목 / `amend`의 `content`가 저장 상한(300자, episode 1000자)을 넘으면 저장하지 않고 고치는 법을 돌려준다. `overflow: "truncate"`를 주면 잘라 저장하며, 이때도 4000자를 넘는 본문은 거부한다. `batchRemember`에서는 초과 항목만 거부하고 나머지는 저장한다.
 

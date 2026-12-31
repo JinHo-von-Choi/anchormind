@@ -4,36 +4,43 @@
 
 ## [11.0.0] - 2026-12-31
 
-응답 필드를 읽는 클라이언트가 있으면 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 12번을 확인한다.
+기억을 검색할 때 받는 응답이 약 40% 짧아져 토큰을 덜 쓴다. 에이전트가 답을 찾지 못하거나 호출을 잘못하면, 서버가 다음에 보낼 호출을 예시로 알려 준다.
+
+### 업그레이드할 때
+
+Claude Code나 Cursor 같은 에이전트에 연결해서만 쓰면 서버를 다시 시작하는 것으로 끝난다. 아래에 해당하면 한 가지씩 더 한다.
+
+| 이런 경우 | 할 일 |
+|-|-|
+| 서버 응답을 직접 읽는 코드가 있다 | [업그레이드 노트 12번](docs/operations/upgrade-notes.md)에서 빠지거나 옮겨 간 필드를 확인한다 |
+| 긴 기억을 저장해 왔다 | `anchormind cleanup --lossy-splits`를 실행한다. 서버가 긴 기억을 나누다가 파일명이나 경로를 빠뜨린 경우를 보여 준다. `--execute`를 붙이면 나누기 전 기억으로 되돌린다 |
 
 ### Added
 
-- recall 인자 `ids`. 받은 파편 id의 본문을 최대 20개까지 연다. 열지 못한 id는 `missing_ids`에 싣는다.
-- 모든 기억 도구의 응답 안내 `_meta.hints`에 그대로 부를 수 있는 호출 예시(`example`)를 싣는다. 서버가 모르는 값은 `<<…>>`로 비우고, 비운 채로 보낸 호출은 거부한다.
-- 세션에서 답을 못 찾은 질문을 기억해 두었다가, 저장한 기억이 그 질문으로 검색되는지 확인하고 결과를 알린다. 질문은 Redis에만 두고 세션이 끝나면 지운다. 같은 키로 다시 접속해 이어 쓰는 세션에서는 기억하지 않는다.
-- `tool_feedback`에 적은 이유마다 이어서 할 호출을 알려 준다.
-- 같은 이유로 되풀이해서 거부된 호출을 키마다 세어 다음 세션의 context에서 한 번 알려 준다.
-- CLI `cleanup --lossy-splits`. 분할하면서 파일명, 경로, 식별자를 잃은 파편을 찾고 `--execute`로 원문을 되살린다.
-- 지표 `memento_tool_response_chars`, `memento_guidance_total`.
+- **id로 기억 열기.** recall에 `ids`를 주면 그 기억의 본문을 바로 받는다. 한 번에 20개까지 된다.
+- **다음 호출 예시.** 서버의 안내에 바로 쓸 수 있는 호출 예시가 함께 온다. `<<…>>`로 표시된 부분만 알맞은 값으로 바꿔 보내면 된다.
+- **못 찾았던 질문 다시 확인.** 에이전트가 못 찾았던 답을 나중에 저장하면, 서버가 같은 질문으로 다시 검색해 본다. 그래도 나오지 않으면 키워드를 추가하라고 알려 준다. Redis가 필요하다.
+- **평가에 맞는 다음 단계.** 검색 결과가 왜 부족했는지 `tool_feedback`에 적으면 그 이유에 맞는 호출을 알려 준다. 예를 들어 내용이 오래됐다고 적으면, 새 기억을 저장해 교체하는 호출이 온다.
+- **반복되는 실수 알림.** 같은 이유로 호출이 여러 번 거부됐으면 다음 세션을 시작할 때 한 번 알려 준다.
+- **지표 두 가지.** 응답 길이(`memento_tool_response_chars`)와, 안내를 보여 준 횟수와 따른 횟수(`memento_guidance_total`).
 
 ### Changed
 
-- recall 응답에서 빈 값과 거의 쓰이지 않는 필드(`age_days`, `access_count`, `confidence`)를 뺀다. 시각은 분까지, 점수는 소수 둘째 자리까지 싣는다. `fields`에 이름을 적으면 원래 값 그대로 나온다.
-- 도구 응답 JSON을 공백 없이 보낸다.
-- recall이 연결 파편을 찾을 때 해결 관계(`resolved_by`, `caused_by`)와 직접 만든 `related` 링크만 쓴다. 자동으로 이은 링크까지 쓰려면 `linkRelationType="related"`를 준다.
-- 에러를 해결하면 error 파편을 지우는 대신 `amend(resolutionStatus="resolved", outcome=...)`로 닫도록 안내한다.
-- 긴 파편을 나눌 때 원문의 파일명, 경로, 식별자, 부정 표현이 남지 않으면 나누지 않고 원본을 그대로 둔다.
+- 검색 결과에서 빈 값과 거의 쓰지 않는 필드(`age_days`, `access_count`, `confidence`)를 뺐다.
+- 검색 결과와 함께 나오는 연결된 기억은 원인이나 해결 방법으로 이어진 것과 직접 연결한 것만 보여 준다. 내용이 비슷해 서버가 자동으로 연결한 것까지 보려면 `linkRelationType="related"`를 준다.
+- 긴 기억을 나눌 때 파일명, 경로, 버전이나 "하지 않는다" 같은 부정 표현이 빠지면, 나누지 않고 원래 기억을 그대로 둔다.
+- 해결한 에러는 지우지 말고 해결됨으로 표시하도록 안내한다. 나중에 같은 에러를 만났을 때 해결 방법을 찾을 수 있다.
 
 ### Removed
 
-- `_meta.suggestion`과 `_meta.fixes`. 같은 내용을 `_meta.hints`로 알린다. 힌트의 `args`, `trigger` 필드는 `example`로 바뀌었다.
-- 본문의 낱말로 판정하던 정책 규칙 `decisionHasRationale`, `errorHasResolutionPath`, `procedureHasStepMarkers`. 이유나 단계를 적은 기억도 경고하거나 거부하는 일이 있었다.
-- 안내 `stale_results`, `consider_context`, `empty_result_no_context`.
+- 응답의 `_meta.suggestion`과 `_meta.fixes`. 안내는 모두 `_meta.hints`로 온다.
+- 기억에 이유나 단계가 적혀 있는지 검사하던 규칙 세 가지(`decisionHasRationale`, `errorHasResolutionPath`, `procedureHasStepMarkers`). 제대로 쓴 기억도 경고하거나 거부할 때가 있었다.
+- 도움이 적던 안내 세 가지(`stale_results`, `consider_context`, `empty_result_no_context`).
 
 ### Fixed
 
-- Redis를 쓰는 서버에서 `amend`로 본문을 고친 파편이 정리 작업을 기다리지 않고 바로 다시 임베딩된다.
-- recall에 함께 실린 연결 파편을 `tool_feedback`으로 평가하면 그 판정이 반영된다.
+- Redis를 쓰는 서버에서 기억을 고치면(`amend`) 한동안 의미 검색에 나오지 않던 문제. 이제 고친 직후부터 나온다.
+- 검색 결과에 함께 나온 연결된 기억을 평가해도(`tool_feedback`) 반영되지 않던 문제.
 
 ## [10.0.0] - 2026-12-30
 
