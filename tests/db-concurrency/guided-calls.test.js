@@ -21,6 +21,7 @@ const { getPrimaryPool, shutdownPool }        = await import("../../lib/tools/db
 const { handleToolsCall }                     = await import("../../lib/jsonrpc.js");
 const { recurringMistakeHints }               = await import("../../lib/tools/recurring-mistakes.js");
 const { listLossySplits, restoreSplitParent } = await import("../../lib/memory/consolidate/SplitRepair.js");
+const { FragmentGC }                          = await import("../../lib/memory/consolidate/FragmentGC.js");
 
 const TAG   = `gc${Date.now().toString(36)}`;
 const KEY   = `${TAG}-key`;
@@ -135,6 +136,27 @@ describe("나누면서 이름을 잃은 기억의 복구", () => {
     assert.equal((await stored(lossy.parent)).valid_to, null);
     for (const id of lossy.children) assert.notEqual((await stored(id)).valid_to, null);
     for (const id of kept.children) assert.equal((await stored(id)).valid_to, null);
+  });
+
+  it("오래 닫혀 있던 원본도 나눈 기억만큼 보관되어 다음 정리에서 중요도가 떨어지거나 지워지지 않는다", async () => {
+    const { parent, children } = await split("aged", ["설정은 어느 파일에서 읽는다", "재시작한 뒤에 반영된다"]);
+    const lasting = await split("lasting", ["설정은 한 파일에서 읽는다", "재시작을 마치면 반영된다"]);
+    await directQuery(`UPDATE ${SCHEMA}.fragments SET created_at = NOW() - INTERVAL '200 days', accessed_at = NOW() - INTERVAL '200 days'
+                        WHERE id = ANY($1::text[])`, [[parent, lasting.parent]]);
+    await directQuery(`UPDATE ${SCHEMA}.fragments SET accessed_at = NOW() - INTERVAL '1 day', access_count = 5, importance = 0.42 WHERE id = ANY($1::text[])`, [children]);
+    await directQuery(`UPDATE ${SCHEMA}.fragments SET ttl_tier = 'permanent' WHERE id = $1`, [lasting.children[1]]);
+
+    const targets = (await listLossySplits()).filter(item => [parent, lasting.parent].includes(item.id));
+    for (const target of targets) assert.equal(await restoreSplitParent(target), true);
+    const restored = await stored(parent);
+    const gc       = new FragmentGC();
+    await gc.decayImportance();
+    await gc.transitionTTL();
+
+    const aged = await stored(parent);
+    assert.ok(Math.abs(aged.importance - restored.importance) < 0.01, `${restored.importance} → ${aged.importance}`);
+    assert.deepEqual([aged.ttl_tier, aged.access_count], ["warm", 5]);
+    assert.equal((await stored(lasting.parent)).ttl_tier, "permanent");
   });
 
   it("고른 뒤에 나눈 기억이 닫혔으면 원본을 열지 않는다", async () => {
