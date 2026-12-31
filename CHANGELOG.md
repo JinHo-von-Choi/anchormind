@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [11.0.0] - 2026-12-31
+
 응답 필드를 읽는 클라이언트가 있으면 [docs/operations/upgrade-notes.md](docs/operations/upgrade-notes.md)의 12번을 확인한다.
 
 ### Added
