@@ -69,7 +69,7 @@ describe("completion — L6 shell completion", () => {
   it("bash 인자 → complete -F 지시어가 포함된다", async () => {
     const { output, exitCode } = await captureCompletion("bash");
     assert.strictEqual(exitCode, 0);
-    assert.ok(output.includes("complete -F _memento_mcp_complete memento-mcp"), "complete -F 지시어 누락");
+    assert.ok(output.includes("complete -F _memento_mcp_complete memento-mcp anchormind"), "complete -F 지시어 누락");
   });
 
   it("bash 스크립트에 서브명령 목록이 포함된다", async () => {
@@ -84,7 +84,7 @@ describe("completion — L6 shell completion", () => {
     const { output, exitCode } = await captureCompletion("zsh");
     assert.strictEqual(exitCode, 0);
     assert.ok(output.includes("_memento_mcp_complete"), "함수 정의 누락");
-    assert.ok(output.includes("complete -F _memento_mcp_complete memento-mcp"), "complete -F 지시어 누락");
+    assert.ok(output.includes("complete -F _memento_mcp_complete memento-mcp anchormind"), "complete -F 지시어 누락");
   });
 
   it("zsh 스크립트에 bashcompinit 로드 지시어가 포함된다", async () => {

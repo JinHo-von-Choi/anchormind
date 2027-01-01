@@ -30,9 +30,10 @@ if (!DOTENV_EXEMPT_COMMANDS.has(process.argv[2])) await import("../lib/env-file-
 
 /**
  * 관리자 화면에서 저장한 설정을 얹지 않는 명령. serve는 서버가 스스로 읽고, settings와 db는 저장한 값을 고치거나 접속
- * 계정을 바꾸는 명령이라 원래 환경으로 일한다. migrate는 설정 표를 만들기 전에도 실행된다.
+ * 계정을 바꾸는 명령이라 원래 환경으로 일한다. migrate는 설정 표를 만들기 전에도 실행된다. session은 실행 중인 서버에
+ * 묻기만 하고 DB를 보지 않는다.
  */
-const SETTINGS_EXEMPT_COMMANDS = new Set([...DOTENV_EXEMPT_COMMANDS, "serve", "settings", "db", "migrate", "completion", "update", "health"]);
+const SETTINGS_EXEMPT_COMMANDS = new Set([...DOTENV_EXEMPT_COMMANDS, "serve", "settings", "db", "migrate", "completion", "update", "health", "session"]);
 
 /** 서버와 같은 값을 쓰도록 저장한 설정을 얹는다. 원격 서버에 맡기는 명령은 로컬 DB를 보지 않는다. */
 async function applySavedSettings(cmd, remoteUrl) {
@@ -130,7 +131,7 @@ function printUsage() {
     '  export [--topic x] [--type t]   Export fragments as JSONL to stdout or file',
     '  import [--input FILE]            Import fragments from JSONL file or stdin',
     '  completion <shell>               Print shell completion script (bash|zsh)',
-    '  session <list|show|delete>       Manage active sessions (headless/CI)',
+    '  session <list|show|delete|rotate>  Manage active sessions of a running server',
     '  benchmark [--goldset FILE]       Measure recall quality against a goldset',
     '  anchor-scope [--execute]         Inventory/normalize approved shared anchors',
     '  hook <event> --client <name>     Claude Code/Codex hook runner (SessionStart|Stop|SessionEnd)',

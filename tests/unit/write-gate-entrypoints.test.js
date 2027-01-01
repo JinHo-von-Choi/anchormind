@@ -539,6 +539,19 @@ describe("CLI remember 로컬 모드", () => {
       assertMasked(inserted[0]?.content, secret, marker);
     });
   }
+
+  it("workspace를 주면 그 이름으로, 빈 문자열이면 명시한 전역으로 기록한다", async () => {
+    const stored = async (workspace) => {
+      const { fragment } = await rememberLocal(
+        { content: "빌드는 make release로 한다", topic: "build", type: "procedure", source: "cli", agentId: "cli", workspace },
+        { gate: new WriteGate(), writer: { insert: async (f) => f.id }, transaction: (fn) => fn({}), entry: "cli_remember" }
+      );
+      return [fragment.workspace ?? null, fragment.workspace_source ?? null];
+    };
+    assert.deepEqual(await stored("my-project"), ["my-project", "explicit"]);
+    assert.deepEqual(await stored(""), [null, "explicit"]);
+    assert.deepEqual(await stored(undefined), [null, null]);
+  });
 });
 
 describe("buildImportFragment", () => {
