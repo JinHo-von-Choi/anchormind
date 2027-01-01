@@ -11,7 +11,7 @@
  * 호출 조건: server.js 기동 시 자동 호출. setup.sh의 검증 단계에서도 직접 호출 가능.
  * 빈도: 서버 기동마다 자동 실행
  * 의존: DATABASE_URL, EMBEDDING_DIMENSIONS, EMBEDDING_PROVIDER
- * 관련 문서: docs/INSTALL.md#기동-후-검증-체크리스트, docs/operations/maintenance.md
+ * 관련 문서: docs/embedding.md, docs/operations/maintenance.md
  */
 
 import { pathToFileURL }                                      from "node:url";
@@ -45,7 +45,7 @@ function reportMismatches(mismatches, spec) {
     console.error("  node scripts/post-migrate-flexible-embedding-dims.js 로 열을 설정 형식으로 바꾸세요(값은 그대로 옮깁니다).");
   } else {
     console.error("  1. 이전 provider로 복구");
-    console.error("  2. EMBEDDING_DIMENSIONS=N npm run migrate-007 실행 + node scripts/backfill-embeddings.js");
+    console.error("  2. EMBEDDING_DIMENSIONS=N node scripts/post-migrate-flexible-embedding-dims.js 실행 + node scripts/backfill-embeddings.js");
   }
   console.error("\n데이터 혼합 방지를 위해 기동을 중단합니다.\n");
 }

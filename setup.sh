@@ -133,7 +133,6 @@ case "$EMBED_CHOICE" in
     EMBEDDING_API_KEY=$(ask_secret "Gemini API Key")
     EMBEDDING_MODEL=$(ask "Model" "gemini-embedding-001")
     EMBEDDING_DIMENSIONS=$(ask "Dimensions" "3072")
-    warn "3072 dims: fragments + morpheme_dict 두 테이블을 동시 처리합니다 (v2.9.0+). post-migrate-flexible-embedding-dims required."
     ;;
   3)
     EMBEDDING_PROVIDER="ollama"
@@ -167,9 +166,8 @@ case "$EMBED_CHOICE" in
       EMBEDDING_MODEL="Xenova/multilingual-e5-small"
       EMBEDDING_DIMENSIONS="384"
     fi
-    warn "API keys (OPENAI/GEMINI/EMBEDDING_API_KEY) must NOT be set -- 상호 배타 가드."
+    warn "Do not set OPENAI_API_KEY, GEMINI_API_KEY, EMBEDDING_API_KEY or CF_API_TOKEN with local embeddings. The server refuses to start."
     warn "Initial model download (~120MB) on first use."
-    warn "fragments + morpheme_dict 두 테이블을 동시 처리합니다 (v2.9.0+). post-migrate-flexible-embedding-dims required."
     ;;
 esac
 
@@ -296,20 +294,14 @@ if ask_yn "Apply PostgreSQL schema?" "y"; then
   success "Schema applied."
 
   if [[ -n "$EMBEDDING_PROVIDER" ]]; then
-    _run_migration_007=false
-    if [[ "${EMBEDDING_DIMENSIONS:-0}" -gt 2000 ]]; then
-      warn "Dimensions ${EMBEDDING_DIMENSIONS} > 2000: fragments + morpheme_dict 두 테이블을 동시 처리합니다 (v2.9.0+). post-migrate-flexible-embedding-dims required."
-      _run_migration_007=true
-    elif [[ "$EMBEDDING_PROVIDER" == "transformers" ]]; then
-      warn "transformers provider: fragments + morpheme_dict 두 테이블을 동시 처리합니다 (v2.9.0+). post-migrate-flexible-embedding-dims recommended."
-      _run_migration_007=true
-    fi
-
-    if [[ "$_run_migration_007" == "true" ]]; then
-      if ask_yn "Run post-migrate-flexible-embedding-dims (embedding dimension update)?" "y"; then
+    # 새 테이블의 벡터 열은 1536차원이다. 다른 차원의 모델을 쓰면 열을 바꿔야 서버가 뜬다.
+    if [[ "${EMBEDDING_DIMENSIONS:-1536}" != "1536" ]]; then
+      warn "Vector columns are created with 1536 dimensions, but this model uses ${EMBEDDING_DIMENSIONS}. The server will not start until they match."
+      warn "If this database already has embeddings of another size, they will be deleted."
+      if ask_yn "Change the vector columns to ${EMBEDDING_DIMENSIONS} dimensions?" "y"; then
         EMBEDDING_DIMENSIONS="$EMBEDDING_DIMENSIONS" DATABASE_URL="$DATABASE_URL" \
           node scripts/post-migrate-flexible-embedding-dims.js
-        success "post-migrate-flexible-embedding-dims done."
+        success "Vector columns updated."
       fi
     fi
   fi
@@ -319,7 +311,7 @@ if ask_yn "Apply PostgreSQL schema?" "y"; then
       node scripts/normalize-vectors.js
       success "L2 normalization done."
 
-      if ask_yn "Verify embedding dimension consistency (fragments + morpheme_dict)?" "y"; then
+      if ask_yn "Check that the vector columns match the embedding settings?" "y"; then
         DATABASE_URL="$DATABASE_URL" EMBEDDING_DIMENSIONS="$EMBEDDING_DIMENSIONS" \
           node -e "import('./scripts/check-embedding-consistency.js').then(async ({ checkEmbeddingConsistency }) => { const ok = await checkEmbeddingConsistency(); process.exit(ok ? 0 : 1); });" \
           && success "Consistency check passed." \
@@ -337,5 +329,5 @@ echo
 echo "Next steps:"
 echo "  - Test health:    curl http://localhost:${PORT}/health"
 echo "  - Integration:    npm run test:integration:llm  (requires E2E_LLM_* env vars)"
-echo "  - Documentation:  docs/INSTALL.md, docs/embedding-local.md, SKILL.md"
+echo "  - Documentation:  docs/INSTALL.md, docs/embedding.md, SKILL.md"
 echo

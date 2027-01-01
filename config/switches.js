@@ -150,7 +150,7 @@ export const SWITCHES = Object.freeze([
 
   /* symbolic */
   symbolicFlag("MEMENTO_SYMBOLIC_ENABLED", "symbolic 서브시스템 전체 개폐(마스터 스위치)"),
-  symbolicFlag("MEMENTO_SYMBOLIC_SHADOW", "symbolic 결과를 기록만 하고 적용하지 않는다"),
+  symbolicFlag("MEMENTO_SYMBOLIC_SHADOW", "recall에 걸린 시간을 symbolic 지표(shadow_recall)로 기록한다"),
   symbolicFlag("MEMENTO_SYMBOLIC_CLAIM_EXTRACTION", "remember 후처리에서 주장 추출을 실행한다"),
   symbolicFlag("MEMENTO_SYMBOLIC_EXPLAIN", "recall 응답에 설명 필드를 포함한다"),
   symbolicFlag("MEMENTO_SYMBOLIC_LINK_CHECK", "링크 무결성 권고 경로를 켠다"),

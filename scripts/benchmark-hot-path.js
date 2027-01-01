@@ -11,7 +11,7 @@
  *            feature flag 전환 후 오버헤드 비교 측정
  * 빈도: 조건부 (Symbolic Memory Phase 전환 전 1회)
  * 의존: DATABASE_URL (테스트 DB 전용. 프로덕션 DB 실행 금지)
- * 관련 문서: docs/operations/benchmark-hot-path.md, docs/operations/maintenance.md
+ * 관련 문서: docs/operations/maintenance.md
  *
  * MemoryManager: v2.10.0 이후 내부 분해로 MemoryRememberer 등 하위 클래스로 재편되었으나,
  *   이 스크립트는 MemoryManager facade를 경유하여 동일하게 동작한다. 직접 참조 변경 불필요.

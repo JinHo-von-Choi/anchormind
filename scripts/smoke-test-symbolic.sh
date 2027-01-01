@@ -10,7 +10,7 @@
 # 호출 조건: MEMENTO_SYMBOLIC_* 플래그 전환 후 기능 동작 확인
 # 빈도: 조건부 (Symbolic 플래그 변경 시)
 # 의존: .env, 실행 중인 서버(PORT), PostgreSQL, python3
-# 관련 문서: docs/operations/symbolic-hard-gate.md, docs/operations/maintenance.md
+# 관련 문서: docs/admin-console-guide.md, docs/operations/maintenance.md
 #
 # 사전 조건:
 #   - .env 파일이 프로젝트 루트에 존재
