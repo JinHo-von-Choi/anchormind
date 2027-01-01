@@ -1,197 +1,267 @@
 # CLI
 
-## Overview
-
-`bin/memento.js` is the CLI entry point for operating and querying the memory server directly from the terminal, without a running server instance (for most commands). When installed globally, run it as `anchormind`; the `memento-mcp` command works identically.
+These commands start the server, search and store memory, and manage keys and cleanup from a terminal. Most of them talk to the database directly, so they work even when the server is not running.
 
 ```bash
-node bin/memento.js <command> [options]
-# or
+anchormind <command> [options]             # global install; memento-mcp is the same command
+node bin/memento.js <command> [options]    # from the repository
 npm run cli -- <command> [options]
 ```
 
-All commands read environment variables from the `.env` file (`DATABASE_URL`, etc.). Load them before running:
+The commands use the same settings as the server. They read `.env` from the current directory, so run them in the folder that has it, or point `DOTENV_CONFIG_PATH` at the file. Variables already set in the shell win over `.env`. `hook`, `init`, and `admin` never read `.env`. Commands that work with memory and keys also apply the settings saved in the admin console.
 
-```bash
-export $(grep -v '^#' .env | grep '=' | xargs)
-node bin/memento.js stats
-```
+Add `--help` to any command to see its options.
 
----
+## Commands
 
-## Global Flags
+A command marked "Yes" under Remote can talk to another server with `--remote`. A command marked "No" works on the database or the process directly, so run it on the server host.
 
-Flags available for all subcommands.
+| Command | What it does | Remote |
+|-|-|-|
+| [`serve`](#serve) | Starts the server | No |
+| [`migrate`](#migrate) | Applies database migrations | No |
+| [`health`](#health) | Checks the database, Redis, embedding settings, and the server | Yes |
+| [`update`](#update) | Checks for a new version and applies it | No |
+| [`settings`](#settings) | Shows or removes settings saved in the admin console | No |
+| [`db`](#db) | Creates a database account that row-level security applies to | No |
+| [`admin`](#admin) | Recovers admin accounts in an emergency | No |
+| [`audit`](#audit) | Checks that the audit log has not been altered | No |
+| [`recall`](#recall) | Searches memory | Yes |
+| [`context`](#context) | Prints the memory an agent receives at session start | Yes |
+| [`remember`](#remember) | Stores a memory | Yes |
+| [`inspect`](#inspect) | Shows one fragment and the fragments linked to it | Yes |
+| [`stats`](#stats) | Shows fragment counts and topics | Yes |
+| [`session`](#session) | Lists or closes active sessions | Yes |
+| [`group`](#group) | Manages key groups and member permissions | No |
+| [`workspace`](#workspace) | Merges split workspaces or moves fragments | No |
+| [`key`](#key) | Moves a key's memory to another key, or empties it | No |
+| [`retention`](#retention) | Turns automatic cleanup and expiry on or off by scope | No |
+| [`cleanup`](#cleanup) | Deletes short, useless fragments | No |
+| [`backfill`](#backfill) | Creates missing embeddings | No |
+| [`export`](#export), [`import`](#import) | Writes memory to a file and reads it back | No |
+| [`anchor-scope`](#anchor-scope) | Moves anchors that other agents cannot see into the shared scope | No |
+| [`hook`](#hook) | Runs inside Claude Code and Codex hooks | Remote only |
+| [`init`](#init) | Creates the Claude Code or Codex plugin | No connection |
+| [`completion`](#completion) | Prints a shell completion script | No connection |
+| [`benchmark`](#benchmark) | Measures search quality | No |
 
-| Flag | Description |
-|------|-------------|
-| `--help`, `-h` | Print detailed help for the current subcommand |
-| `--format table\|json\|csv` | Output format. Defaults to `table` in TTY, `json` when piped or redirected |
-| `--json` | Alias for `--format json` (backward compatible) |
-| `--remote URL` | Remote MCP server URL. Falls back to `MEMENTO_CLI_REMOTE` env var when not set |
-| `--key KEY` | Bearer API key for remote server authentication. Falls back to `MEMENTO_CLI_KEY` env var |
-| `--timeout ms` | Remote HTTP request timeout (default: 30000ms) |
-| `--verbose` | Print stack traces on error |
+Commands that delete or move data preview by default. Nothing changes until you add `--execute` or `--confirm`.
 
-Every command except `serve` sends server logs to stderr (the CLI sets `MEMENTO_LOG_STDERR=true` before loading the command module). stdout carries only the command result, so `--json` output can be piped as is. A `MEMENTO_LOG_STDERR` value already present in the environment is respected.
+## Common options
 
-### Remote Access Environment Variables
+| Option | Description |
+|-|-|
+| `--help`, `-h` | Prints help for the command |
+| `--format table\|json\|csv` | Output format. The default is `table` in a terminal and `json` when you pipe or redirect |
+| `--json` | Same as `--format json` |
+| `--remote <URL>` | MCP address of the server to use |
+| `--key <KEY>` | API key for the remote server |
+| `--timeout <ms>` | Remote request timeout. Default 30000; 5000 for `health` |
+| `--verbose` | Prints the stack trace on error |
+
+A failed command exits with code 1. Results go to stdout and server logs go to stderr, so you can pipe `--json` output straight into `jq`. Set `MEMENTO_LOG_STDERR` yourself to change where logs go.
+
+Tables cut long values. Use `json` in scripts.
+
+### Remote access environment variables
 
 | Variable | Description |
-|----------|-------------|
-| `MEMENTO_CLI_REMOTE` | MCP server URL to use when `--remote` is not specified |
-| `MEMENTO_CLI_KEY` | API key to use when `--key` is not specified |
-| `CLAUDE_PLUGIN_OPTION_SERVER_URL`, `CLAUDE_PLUGIN_OPTION_API_KEY` | `hook` only. The userConfig values (`server_url`, `api_key`) that Claude Code passes to plugin hook processes. Only when both are present do they take precedence over the `MEMENTO_CLI_REMOTE`, `MEMENTO_CLI_KEY` pair; when only one is present both are ignored with a warning. Not set by hand |
+|-|-|
+| `MEMENTO_CLI_REMOTE` | Server address used when `--remote` is missing |
+| `MEMENTO_CLI_KEY` | API key used when `--key` is missing |
 
-`hook` and `init` do not load the `.env` of the current directory. `hook` reads the server URL and key only from command arguments or process environment variables, as a pair from one source. The files `init` creates do not depend on environment variables.
+```bash
+export MEMENTO_CLI_REMOTE=https://memento.example.com/mcp
+export MEMENTO_CLI_KEY=mmcp_xxx
+anchormind recall "deploy history"
+```
 
----
+Command-line arguments show up in the process list, so pass the key through the environment. In a shell where `MEMENTO_CLI_REMOTE` is set, commands without remote support stop with an error. Unset the variable to use them.
 
-## Command Classification
-
-### Local-only (remote access not supported)
-
-`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`, `admin`, `group`, `workspace`, `key`, `retention`, `settings`, and `db` access the DB or process directly and return an error when used with `--remote`.
-
-### Remote-capable
-
-`recall`, `remember`, `stats`, `inspect`, `session` can be executed through a remote MCP server via `--remote URL --key KEY`.
-
-`hook` works only against a remote server. `--remote` (or `MEMENTO_CLI_REMOTE`) and `--key` (or `MEMENTO_CLI_KEY`) are required.
-
-`init` does not contact a server; it only creates local files.
-
----
-
-## Command Reference
-
-| Command | Description | Remote |
-|---------|-------------|--------|
-| `serve` | Start the MCP server | No |
-| `migrate` | Run DB migrations | No |
-| `cleanup [--execute]` | Clean up noisy fragments (dry-run by default) | No |
-| `backfill` | Backfill missing embeddings | No |
-| `stats` | Fragment / anchor / topic statistics | Yes |
-| `health` | Local connectivity diagnostics or public remote readiness | Yes |
-| `recall <query>` | Terminal recall | Yes |
-| `context` | Full or compact context | Yes |
-| `remember <content>` | Terminal remember | Yes |
-| `inspect <id>` | Fragment detail + 1-hop links | Yes |
-| `session <sub>` | Session list / show / delete / rotate (master key required) | Yes |
-| `update [--execute] [--redetect]` | Check and apply updates (dry-run by default) | No |
-| `export [--topic x] [--type t] [--format-version n]` | Dump fragments as JSONL (format version 2 by default) | No |
-| `import [--input FILE] [--key id] [--restore] [--resume UUID]` | Import JSONL | No |
-| `completion <shell>` | Print bash/zsh completion script | Yes |
-| `benchmark [--goldset FILE]` | Measure recall quality against a goldset | No |
-| `anchor-scope [--execute]` | Inventory and normalize approved shared anchors, snapshot backfill (dry-run by default) | No |
-| `hook <event> --client <name>` | Claude Code and Codex command hook runner (`SessionStart`, `Stop`, `SessionEnd`) | Remote only |
-| `init --target <claude\|codex>` | Create the Claude Code or Codex plugin as a local marketplace (dry-run by default, `--write` to write) | Not applicable |
-| `audit verify [--from-seq N] [--max-rows N]` | Verify the audit hash chain (exit code 1 when broken) | No |
-| `admin recover [--user NAME] [--confirm]` | Emergency recovery for admin accounts (revoke all sessions, reset TOTP, explicit target) | No |
-| `group <sub>` | Manage key groups, member permissions and group fragment limits (list, create, delete, members, add, set, remove, limit) | No |
-| `workspace <sub>` | Per-key workspace aliases, merges and fragment moves (suggest, aliases, alias, merge, move) | No |
-| `key <sub>` | Move the memory of a key to another key or empty it (transfer, purge) | No |
-| `retention <sub>` | Automatic cleanup on/off and no expiry per key or workspace (status, preview, set) | No |
-| `settings <sub>` | Show and remove settings saved in the admin console, create the seal key (list, reset, seal-key) | No |
-| `db separate-role` | Create a DB role that does not own the tables for the server to use | No |
-
----
-
-## Command Details
+## Server and database
 
 ### serve
 
-Start the MCP server in the foreground.
+Starts the server in the foreground. It is the same as `npm start`. `PORT` sets the port (default 57332).
 
 ```bash
-node bin/memento.js serve
-# or
-npm start
-```
-
-Set the `PORT` environment variable to override the default port (57332).
-
-Help:
-
-```bash
-node bin/memento.js serve --help
+anchormind serve
 ```
 
 ### migrate
 
-Run all pending `lib/memory/migrations/migration-*.sql` files in order. Already-applied migrations are skipped.
+Applies pending migrations in number order. Applied files are recorded in `agent_memory.schema_migrations`, so running it again skips them. For the upgrade order, see the [upgrade notes](operations/upgrade-notes.en.md).
 
 ```bash
-node bin/memento.js migrate
-# or
-npm run migrate
+anchormind migrate
 ```
 
-Applied migrations are tracked in `agent_memory.schema_migrations`.
+### health
 
-Help:
+Checks the database, Redis, embedding settings, migrations, and the running server. If an environment variable has a bad value, the `Config` line (`configIssues` in JSON) shows its name, the problem, and the value used instead. For embeddings it checks only the settings and does not call the provider.
 
 ```bash
-node bin/memento.js migrate --help
+anchormind health
+anchormind health --strict --check-rls --json
+anchormind health --remote https://memento.example.com/mcp --strict
 ```
 
-### cleanup
+| Option | Description |
+|-|-|
+| `--strict` | Exits with code 1 on a failed check, a pending migration, or a server that is not ready. The database check takes at most 5 seconds and the whole run at most 12 |
+| `--check-rls` | Checks that row-level security applies to the database account. Local only |
 
-Delete noisy fragments that satisfy `util_score`, `importance`, and inactivity conditions.
+Migrations recorded in the database without a matching file appear in `migrations.databaseOnly` in JSON. In remote mode it reads the server's `/health` without a key, or `/health/ready` with `--strict`.
+
+### update
+
+Checks for a new version and shows the commands it would run.
 
 ```bash
-node bin/memento.js cleanup            # dry-run (preview only)
-node bin/memento.js cleanup --execute  # execute deletions
-node bin/memento.js cleanup --execute --include-nli  # also delete NLI-conflict fragments
-node bin/memento.js cleanup --execute --include-manual  # also delete fragments in scopes with automatic cleanup off
-node bin/memento.js cleanup --lossy-splits  # list fragments that lost details when split
+anchormind update              # only checks
+anchormind update --execute    # downloads, installs, and migrates, asking before each step
 ```
 
-Fragments in scopes with automatic cleanup off (`MEMENTO_RETENTION_MODE=manual`, `retention set --auto-cleanup off`, Cleanup Settings in the admin console) are skipped by default, and the preview shows how many were skipped. `--include-manual` deletes them too. Deletion uses the same delete statement as forget and also cleans up links, case copies and index entries of the deleted fragments.
+If it guesses the install type (git, npm, npx) wrong, use `--redetect`. Other commands also print one line after they finish when a new version exists. Turn that check off with `UPDATE_CHECK_DISABLED=true`, or change its interval with `UPDATE_CHECK_INTERVAL_HOURS` (default 24). If you hit the GitHub request limit, set `GITHUB_TOKEN`.
 
-The server splits a long fragment into several shorter ones. `--lossy-splits` lists the ones that lost a file name, path or identifier in the process. With `--execute`, the fragment from before the split is used again and the split ones no longer appear in searches. Noise is not removed when this option is given.
+### settings
 
-Alternative direct invocation:
+Shows and removes the settings saved in the admin console. Use it when a bad value keeps you out of the console.
 
 ```bash
-node scripts/cleanup-noise.js --dry-run
-node scripts/cleanup-noise.js --execute
+anchormind settings list                      # saved values, who changed them, and when; secrets are hidden
+anchormind settings reset ALLOWED_ORIGINS     # removes the saved value and goes back to .env or the default
+anchormind settings seal-key --write          # creates the key that encrypts secrets (MEMENTO_ADMIN_SEAL_KEY) in .env
 ```
 
-### backfill
+A running server picks up a `reset` within 10 seconds. If the setting needs a restart, the command says so. `seal-key` does not replace an existing key. Without `--write` it only prints the value. To ignore every saved setting, start the server with `MEMENTO_SETTINGS_SOURCE=env`.
 
-Generate embeddings for existing fragments that have none. Requires an embedding API key or a local transformers provider.
+### db
+
+Switches the server to an account that does not own the tables. PostgreSQL does not apply row-level security to the table owner, so a separate account is what lets the database itself keep the memory of different keys apart. For the procedure and how to undo it, see [row-level security](operations/row-level-security.md) (Korean).
 
 ```bash
-node bin/memento.js backfill
-# or
-npm run backfill:embeddings
+anchormind db separate-role --dry-run    # only prints the SQL
+anchormind db separate-role --write      # creates the account and updates .env
+```
+
+| Option | Description |
+|-|-|
+| `--role <name>` | Name of the new account. Default `memento_app` |
+| `--dry-run` | Only prints the SQL |
+| `--write` | Updates `POSTGRES_USER`, `POSTGRES_PASSWORD`, `MEMENTO_DB_OWNER_URL`, and `MEMENTO_DB_REQUIRE_RLS` in `.env` (or the `DOTENV_CONFIG_PATH` file). Without it, the command prints the values |
+
+If the current account cannot create accounts, the command prints the SQL for an administrator to run and exits with code 1.
+
+### admin
+
+Use this when you cannot get into an admin account. It closes every admin session. With `--user` it also resets that account's TOTP and recovery codes, and the account registers TOTP again at the next login. Master key login is not affected.
+
+```bash
+export PGHOST=db.internal PGDATABASE=memento PGUSER=memento PGPASSWORD=...
+anchormind admin recover --user ops-owner              # only prints the plan
+anchormind admin recover --user ops-owner --confirm
+```
+
+| Option | Description |
+|-|-|
+| `--url <postgres://...>` | Target database. Without it, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD` are used |
+| `--user <name>` | Account whose TOTP and recovery codes are reset. If it does not exist, nothing changes |
+| `--confirm` | Applies the changes |
+| `--json` | Prints the result (`revokedSessions`, `userId`, `outboxId`) as JSON |
+
+The target is never read from `.env`, so you cannot reset accounts in the wrong database by accident. The command records the audit event `admin.recover`.
+
+### audit
+
+Recomputes the hashes of the audit log (`admin_audit_events`) to find rows that were changed or removed.
+
+```bash
+anchormind audit verify
+anchormind audit verify --from-seq 5000 --max-rows 100000 --json
+```
+
+| Option | Description |
+|-|-|
+| `--from-seq <n>` | Starts at this number and checks that it links to the row before it |
+| `--max-rows <n>` | Maximum rows to check. Default 1000000 |
+
+When the log is intact, you see the number of rows checked, the starting point (`genesis`, or `checkpoint` after old rows were pruned), and the last hash (`head`). When it is broken, you see the first broken number and the reason (`row_hash_mismatch`, `prev_hash_mismatch`, `seq_gap`, `prefix_mismatch`), and the command exits with code 1.
+
+## Reading and storing memory
+
+### recall
+
+Searches memory.
+
+```bash
+anchormind recall "nginx error" --workspace my-project --limit 5
+anchormind recall "deploy" --time-range 2026-01-01,2026-12-31 --json
+```
+
+| Option | Description |
+|-|-|
+| `--topic <name>` | Filters by topic |
+| `--type <type>` | `fact`, `decision`, `error`, `preference`, `procedure`, `relation` |
+| `--limit <n>` | Maximum results. Default 10. The token budget is 200 times this number |
+| `--time-range <from,to>` | Date range (ISO 8601) |
+| `--workspace <name>` | Searches this workspace and global fragments |
+| `--all-workspaces` | Searches every workspace. Needs master access |
+| `--include-peer-agents` | Also searches other agents' fragments in the same scope. Needs master access |
+| `--pack` | Prints the short answer format that agents receive, as JSON |
+
+Without `--workspace`, the key's default workspace is used. If the key has none, only global fragments are searched. When you get no results, first check that you passed the workspace the memory was stored in.
+
+Table and CSV output have the columns `idx`, `id`, `content`, `topic`, `type`, `importance`, `confidence`, `age_days`, and `access`, with the id and content cut short. Use `--json` for full values.
+
+### context
+
+Prints, as JSON, the memory an agent receives when it starts a session. `--view index` prints a short list instead of full content. The default is `--view full`.
+
+```bash
+anchormind context --view index --workspace my-project
+```
+
+### remember
+
+Stores one memory. Pass the content as an argument or through stdin (up to 1 MB), not both.
+
+```bash
+anchormind remember "Edit pg_hba.conf before connecting to PostgreSQL" --topic infra --type procedure
+cat note.txt | anchormind remember --topic docs
+anchormind remember "Build with make release" --topic build --workspace my-project
+```
+
+| Option | Description |
+|-|-|
+| `--topic <name>` | Topic. Required |
+| `--type <type>` | `fact` (default), `decision`, `error`, `preference`, `procedure`, `relation` |
+| `--importance <0-1>` | Importance. Without it, the default for the type is used |
+| `--keywords <a,b,c>` | Keywords. They are combined with keywords taken from the content |
+| `--source <name>` | Source label. Default `cli` |
+| `--workspace <name>` | Workspace to store in. An empty value (`--workspace=`) stores a global fragment |
+| `--stdin` | Reads from stdin. Turned on automatically when you pipe |
+| `--overflow reject\|truncate` | What to do above 300 characters: refuse and explain (default), or cut and store |
+
+Without `--workspace`, a memory stored locally becomes a global fragment and shows up in searches from every project. In remote mode it goes into the key's default workspace. If the key has no default workspace, the server refuses to store it, because `MEMENTO_MISSING_WORKSPACE` defaults to `reject`.
+
+Values such as passwords, tokens, and phone numbers are masked before storing. If the same content already exists, the command prints the existing id instead of creating a new one. Policy warnings appear in `validation_warnings` in `--json` output.
+
+### inspect
+
+Prints every field of one fragment and the fragments directly linked to it.
+
+```bash
+anchormind inspect frag-00abc123
 ```
 
 ### stats
 
-Print fragment count, anchor count, and topic distribution.
+Prints the number of fragments, anchors, and expired fragments, the average utility, the share of cleanup candidates, and the most used topics. If automatic cleanup is off in some scopes, their count appears too. Remote mode needs the master key.
 
 ```bash
-# TTY environment -- table format (default)
-node bin/memento.js stats
-
-# JSON format
-node bin/memento.js stats --format json
-
-# CSV format
-node bin/memento.js stats --format csv
-
-# --json alias (same as --format json)
-node bin/memento.js stats --json
-
-# Remote server query
-node bin/memento.js stats --remote https://memento.example.com/mcp --key mmcp_xxx
+anchormind stats
 ```
-
-`--format table` prints a key/value table (Fragments, Anchors, Active, Expired, Topics, Avg utility, Noise ratio) followed by a table of the top 5 topics. When some scope has automatic cleanup off or the global mode is manual, an `Auto cleanup off` row (scopes and fragments in them) and `retention` in JSON are added.
-
-Example output (`--format json`, local):
 
 ```json
 {
@@ -206,697 +276,347 @@ Example output (`--format json`, local):
 }
 ```
 
-`stats` in `--remote` mode calls the server's `memory_stats` tool, so it needs a master key, and the output is the statistics object the server returns.
-
-Help:
-
-```bash
-node bin/memento.js stats --help
-```
-
-### health
-
-Diagnose DB connectivity, Redis status, and embedding provider availability.
-
-```bash
-node bin/memento.js health
-node bin/memento.js health --format json
-node bin/memento.js health --strict --check-rls --json
-node bin/memento.js health --remote https://memento.example.com/mcp --strict
-```
-
-When an environment variable has a bad value, `Config` rows show the variable name, the problem and the value used instead (`configIssues` with `--format json`). For example, a mistyped `MEMENTO_RETENTION_MODE` shows up here as read as manual. The original value is not shown.
-
-`--strict` exits with code 1 when a required check fails, migrations are pending, or the server is unready. JSON reports database-only migration records in `migrations.databaseOnly`. `--check-rls` checks row security for the local database role. Remote mode reads the server's public health or readiness status.
-
-Strict local readiness requires HTTP 200 and a JSON `status: "ready"`. Database checks use a five-second statement timeout and the complete local diagnostic has a 12-second deadline.
-
-### context
-
-`anchormind context --view index --workspace <name>` prints a compact context index as JSON. The default is `--view full`. Use `--remote` and `--key` to call a remote server.
-
-### recall
-
-Search fragments from the terminal. Works directly against the local DB without a running server. Use `--remote` to route through a remote MCP server.
-
-Use `--pack` to print the compact MCP answer pack as JSON.
-
-```bash
-# Basic search
-node bin/memento.js recall "search query"
-
-# With options
-node bin/memento.js recall "nginx error" --topic my-project --limit 5
-
-# Time range filter
-node bin/memento.js recall "recent entries" --time-range 2026-01-01,2026-12-31
-
-# Output format
-node bin/memento.js recall "query" --format table
-node bin/memento.js recall "query" --format json
-node bin/memento.js recall "query" --format csv
-
-# Remote server
-node bin/memento.js recall "query" --remote https://memento.example.com/mcp --key mmcp_xxx
-
-# Via environment variables
-MEMENTO_CLI_REMOTE=https://memento.example.com/mcp MEMENTO_CLI_KEY=mmcp_xxx \
-  node bin/memento.js recall "query"
-```
-
-Options:
-
-| Flag | Description |
-|------|-------------|
-| `--topic <t>` | Topic filter |
-| `--type <t>` | Fragment type filter (fact, decision, error, preference, procedure, relation) |
-| `--limit <n>` | Maximum results to return (default: 10) |
-| `--time-range from,to` | Date range filter (ISO 8601) |
-| `--workspace <name>` | Search that workspace plus global (NULL) fragments |
-| `--all-workspaces` | Master-only explicit cross-workspace search |
-| `--include-peer-agents` | Master-only. Include fragments of all agents within the key/workspace scope |
-
-Without a workspace or key default, recall searches global (NULL) fragments only. If writes used an explicit workspace, pass that same `--workspace` when reading; an empty-result hint calls out this scope difference. Use `--all-workspaces` explicitly for the former master-wide behavior.
-
-Help:
-
-```bash
-node bin/memento.js recall --help
-```
-
-### remember
-
-Store a fragment from the terminal. Use `--remote` to store on a remote server.
-
-```bash
-# Basic store
-node bin/memento.js remember "pg_hba.conf must be configured for remote connections" --topic infra --type fact
-
-# Procedure store
-node bin/memento.js remember "deployment complete" --topic deploy-2026 --type procedure
-
-# With idempotency key (prevents duplicate storage)
-node bin/memento.js remember "nginx restart, port 443 healthy" --topic infra --type fact \
-  --idempotency-key "infra-nginx-restart-2026-04-20"
-
-# Remote server
-node bin/memento.js remember "deployment complete" --topic deploy-2026 --type procedure \
-  --remote https://memento.example.com/mcp --key mmcp_xxx
-```
-
-Options:
-
-| Flag | Description |
-|------|-------------|
-| `--topic <t>` | Topic tag (recommended) |
-| `--type <t>` | Fragment type (fact, decision, error, preference, procedure, relation; default: fact) |
-| `--importance <n>` | Importance score 0.0--1.0 (type default when omitted) |
-| `--keywords <a,b,c>` | Comma-separated keywords |
-| `--source <name>` | Source label (default: cli) |
-| `--stdin` | Read the content from stdin (auto-detected when not a TTY, max 1MB) |
-| `--idempotency-key <k>` | Skip storage if a fragment with this key already exists |
-
-Local mode (no `--remote`) passes the same semantic write gate as the server remember and writes through FragmentWriter.
-
-- Email addresses, password fields, mobile phone numbers, API keys and tokens, private keys, resident registration numbers and card numbers are masked (`MEMENTO_SENSITIVE_SCAN`).
-- Content longer than 300 characters (1000 for episode) is not stored and the output says how to fix it. `--overflow truncate` cuts and stores it.
-- Supplied keywords are lowercased and merged with keywords extracted from the content.
-- When the same content already exists in the duplicate detection scope (`MEMENTO_DEDUP_SCOPE`, by default the same workspace or a global fragment), no new row is created and the existing fragment id is printed.
-- importance is stored with the same per-type cap as server writes (the output shows the requested value).
-- content_hash is the full sha256 of the content (64 hex characters), the same as server writes.
-- PolicyRules warnings, if any, are included as `validation_warnings` in the `--json` output.
-
-Help:
-
-```bash
-node bin/memento.js remember --help
-```
-
-### inspect
-
-Print full metadata and 1-hop links for a fragment by ID.
-
-```bash
-node bin/memento.js inspect frag-00abc123
-node bin/memento.js inspect frag-00abc123 --format json
-node bin/memento.js inspect frag-00abc123 --format table
-
-# Remote server
-node bin/memento.js inspect frag-00abc123 --remote https://memento.example.com/mcp --key mmcp_xxx
-```
-
-Help:
-
-```bash
-node bin/memento.js inspect --help
-```
+## Sessions
 
 ### session
 
-Inspects active sessions, force-closes them, or rotates their IDs. All subcommands require the master key (`MEMENTO_ACCESS_KEY`). In remote mode (`--remote` / `--key`) the CLI calls the Admin HTTP API directly.
-
-Four subcommands.
+Lists and closes the sessions connected to a running server. On the same host as the server it connects with `PORT` and `MEMENTO_ACCESS_KEY` from `.env`, so no options are needed. For a server on another host, pass `--remote` and the master key.
 
 ```bash
-# Active session list (default limit 50)
-memento-mcp session list [--limit N] [--workspace X] [--format table|json|csv]
-
-# Single session detail (keyId, createdAt, lastAccessedAt, expiresAt, heartbeat)
-memento-mcp session show <sessionId>
-
-# Force-close a session (autoReflect included)
-memento-mcp session delete <sessionId>
-
-# Rotate session ID (session fixation defense)
-memento-mcp session rotate <sessionId> [--reason "suspected_leak"]
+anchormind session list --workspace my-project
+anchormind session show 0123456789abcdef
+anchormind session delete 0123456789abcdef
+anchormind session list --remote https://memento.example.com --key "$MEMENTO_ACCESS_KEY"
 ```
 
-`session rotate` rebinds only the ID while preserving the Redis-stored session state. In-progress work and memory fragments are unaffected. `reason` is up to 128 chars of audit-log text (CLI default `user_request`; a direct HTTP call defaults to `explicit_rotate`).
+The `sessionId` in `list` is a 16-character reference, not the real session ID. The admin API does not return session IDs as they are. Pass this reference to `show` and `delete`. Tables cut it, so copy it from `--json`. In `list`, `--workspace <name>` shows only the sessions that use that workspace, and `--limit <n>` limits the number of rows.
 
-Rotate endpoint policy:
-
-- HTTP: `POST /session/rotate` (body: `{ "reason": "..." }`)
-- Auth: `Authorization: Bearer <API key or master key>` plus `Mcp-Session-Id` header for target session
-- Origin check: without an `Origin` header only requests from a loopback socket are accepted. When `ALLOWED_ORIGINS` or `ADMIN_ALLOWED_ORIGINS` is set, an Origin outside both lists gets 403
-- Rate limit: `MEMENTO_ROTATE_RATE_LIMIT_PER_MIN` per IP per minute (default 5); exceeding returns 429
-- Metrics: `mcp_session_rotation_total` (label: `outcome`, values: `rotated`, `not_found`, `expired`, `forbidden`, `unavailable`, `error`), `mcp_rotate_rate_limited_total`
-
-The CLI surfaces `HTTP 429` on stderr when the rate limit is exceeded. The same limit applies to remote mode.
-
-Example output (list, table format):
-
-```
-SESSION ID                       KEY ID    WORKSPACE  CREATED              LAST ACCESSED        TTL (min)
-----------------------------------------------------------------------------------------------------------
-aabbcc11-2233-4455-6677-8899ddee  default   paysvc     2026-04-21T10:12:03  2026-04-21T12:34:56  41520
-bbccdd22-3344-5566-7788-99aaeeff  mmcp_xx   -          2026-04-21T11:00:00  2026-04-21T12:30:00  41500
-```
-
-Use `--help` to inspect subcommand-level options.
+If you think a session ID has leaked, issue a new one.
 
 ```bash
-memento-mcp session --help
-memento-mcp session list --help
-memento-mcp session rotate --help
+anchormind session rotate <session ID> --reason suspected_leak --key <key that opened the session>
 ```
 
-### update
+`rotate` needs the real session ID that the client sends in the `MCP-Session-Id` header, not the reference, and the API key that opened the session in `--key`. `--reason` is kept in the audit log, up to 256 characters. The connection state, such as the workspace, moves to the new ID, so make the client use it.
 
-Check for and optionally apply server updates.
+## Managing keys and scopes
+
+`<key>` and `<group>` accept an id or a name. If several share a name, use the id. All of these commands accept `--json`, and changes are recorded as audit events. With Redis, a running server applies changes at once. Without it, `group` and `workspace` changes apply within `MEMENTO_SESSION_KEY_RECHECK_MS` (default 30 seconds) and `retention` changes within a minute.
+
+### group
+
+Groups keys so that they can read each other's memory. You choose what each member may do.
 
 ```bash
-node bin/memento.js update              # dry-run: check available updates
-node bin/memento.js update --execute    # apply the update
-node bin/memento.js update --redetect   # re-detect install type, then update
+anchormind group create team-a --description "Team A agents"
+anchormind group add team-a codex-key                           # default permissions: read,share,link
+anchormind group set team-a codex-key --permissions read        # read only
+anchormind group members team-a
 ```
 
-Help:
+| Command | What it does | Audit event |
+|-|-|-|
+| `list` | Shows groups and their usage | - |
+| `create <name>` | Creates a group. `--description` adds a description | `admin.group.create` |
+| `delete <group> --confirm` | Deletes only the group. Keys and fragments stay | `admin.group.delete` |
+| `members <group>` | Shows members and their permissions | - |
+| `add <group> <key>` | Adds a member | `admin.group.member_add` |
+| `set <group> <key>` | Changes a member's permissions or shared scope | `admin.group.member_permissions` |
+| `remove <group> <key>` | Removes a member | `admin.group.member_remove` |
+| `limit <group> <n\|none>` | Limits the total fragments of all members | `admin.group.fragment_limit_update` |
+
+`add` and `set` take these permissions, separated by commas, in `--permissions`.
+
+| Permission | What it allows |
+|-|-|
+| `read` | Read fragments of other members that have `share` |
+| `share` | Show this key's fragments to other members that have `read` |
+| `link` | Link fragments of other members that this key can read |
+| `amend` | Amend fragments of other members that this key can read |
+| `forget` | Delete, by id, fragments of other members that this key can read. Deleting by topic only affects the key's own fragments |
+
+`--shared-workspaces proj-a,proj-b` shares only the fragments in those workspaces. Other members read them only when they ask for that workspace. `all` shares everything (default).
+
+When the limit is reached, member keys can no longer store and get `fragment_limit_exceeded`. You cannot set a limit below the current number of fragments.
+
+### workspace
+
+Brings together one project that was split under several names. An alias changes requests for that name from the next call on. Fragments that are already stored move with `merge`.
 
 ```bash
-node bin/memento.js update --help
+anchormind workspace suggest                                       # finds names worth merging
+anchormind workspace alias codex-key /home/u/jobs/proj proj        # changes future requests
+anchormind workspace merge codex-key /home/u/jobs/proj proj        # shows how many would move
+anchormind workspace merge codex-key /home/u/jobs/proj proj --confirm
+```
+
+| Command | What it does |
+|-|-|
+| `suggest [--key <key>]` | Finds path-like names whose last folder name is already a workspace |
+| `aliases <key>` | Shows a key's aliases |
+| `alias <key> <alias> <workspace\|none>` | Creates an alias. `none` removes it |
+| `merge <key> <from> <to> [--confirm]` | Moves every fragment in `<from>` to `<to>` |
+| `move <key> <to> --from <W>\|--from-global [--confirm]` | Moves only matching fragments |
+
+If `<to>` already has the same content, `merge` leaves that fragment in `<from>` and closes it. Retention settings move too. When both sides have them, the one that keeps memory longer wins: cleanup is off if either side has it off, there is no expiry if either side has none, and the longer retention period is used.
+
+Give `move` one of these conditions.
+
+| Option | Fragments to move |
+|-|-|
+| `--session <id>` | Stored in that session |
+| `--topic <name>` | With that topic |
+| `--ids <file>` | Listed in the file, one id per line |
+| `--suggest` | Stored in a session that used only the `<to>` workspace. Without `<to>`, it suggests where to move |
+
+Anchors stay behind unless you add `--include-anchors`. Work done by `merge`, `move`, and `key` appears in the job list of the admin console, where you can undo it. The audit events are `admin.key.workspace_alias_update`, `admin.key.workspace_merge`, and `admin.memory.job_complete`.
+
+### key
+
+Moves the memory of one key to another, or empties it. Without `--confirm` it only shows how many fragments are affected.
+
+```bash
+anchormind key transfer old-key new-key --all --confirm
+anchormind key transfer old-key new-key --workspace proj --keep-source --confirm    # copy
+anchormind key purge old-key --confirm                                              # move to the trash
+```
+
+| Option | Used by | Description |
+|-|-|-|
+| `--workspace <W>`, `--global`, `--all` | `transfer`, `purge` | Scope. `transfer` needs one of them. `purge` covers the whole key by default |
+| `--to-workspace <W>` | `transfer` | Stores the fragments in this workspace of the target key |
+| `--keep-source` | `transfer` | Copies instead of moving |
+| `--include-anchors` | `transfer`, `purge` | Includes anchors. For `transfer`, the target key needs the `anchor` permission |
+| `--permanent` | `purge` | Deletes at once without the trash. This cannot be undone |
+| `--keep-active` | `purge` | Leaves the key active. By default the key is deactivated so that new memory does not pile up again |
+
+Fragments in the trash are deleted after the trash period and can be restored until then. Deactivating a key records the audit event `admin.key.status_update`. After a `transfer`, search history, feedback, and review decisions stay with the original key.
+
+### retention
+
+Turns automatic cleanup and expiry on or off for a whole key or one workspace. Where cleanup is off, a fragment disappears only when someone deletes it or its retention period ends.
+
+```bash
+anchormind retention status --key codex-key
+anchormind retention set codex-key --workspace proj --auto-cleanup off --confirm
+anchormind retention preview codex-key --workspace proj     # what the next cleanup would change if turned on
+anchormind retention set codex-key --workspace proj --auto-cleanup on --confirm
+```
+
+| Option | Description |
+|-|-|
+| `--workspace <W>` | Applies only to this workspace. Without it, the whole key |
+| `--auto-cleanup on\|off` | Turns automatic cleanup on or off |
+| `--resume-after-days <n>` | Starts cleanup n days after you turn it back on. Default 7; 0 starts at once |
+| `--no-expiry` | Keeps fragments even after the retention period |
+| `--inherit-expiry` | Removes "no expiry" and follows the key's retention period |
+| `--confirm` | Applies the change |
+
+If cleanup is off globally, for the key, or for the workspace, it does not run in that scope. The 7-day wait gives you time to check `preview` before everything that piled up is deleted at once. Set the retention period in days with Set Policy in the admin console or `PUT /keys/:id/retention`. `status` without `--key` lists every scope that differs from the default. The audit event is `admin.key.retention_scope_update`.
+
+## Cleanup and transfer
+
+### cleanup
+
+Deletes useless fragments, such as ones under 10 characters or empty session summaries. The exact conditions are in the [maintenance guide](operations/maintenance.md#cleanup-noise) (Korean).
+
+```bash
+anchormind cleanup              # only lists the targets
+anchormind cleanup --execute
+```
+
+| Option | Description |
+|-|-|
+| `--execute` | Deletes the targets |
+| `--include-nli` | Also deletes fragments left behind by contradiction checks |
+| `--include-manual` | Also deletes fragments where automatic cleanup is off. By default they are skipped and counted |
+| `--lossy-splits` | Instead of deleting, finds long fragments that lost a file name, path, or identifier when they were split. With `--execute`, restores the fragment as it was before the split |
+
+### backfill
+
+Creates embeddings for fragments that have none. Use it after changing the embedding provider, or when fragments were stored during a provider outage. The full procedure is in the [maintenance guide](operations/maintenance.md#임베딩) (Korean).
+
+```bash
+anchormind backfill
 ```
 
 ### export
 
-Dump fragments as JSONL for backup or migration. The default is format version 2 (header line, fragment lines with all columns, link lines, end line); the structure is defined in the [API and Export Format Version Policy](api-versioning.en.md).
+Writes memory as one JSON object per line (JSONL), for backup or for moving to another server. Only open fragments are included. The file format is described in the [format version policy](api-versioning.en.md).
 
 ```bash
-node bin/memento.js export --topic memento-mcp --type fact > out.jsonl
-node bin/memento.js export --since 2026-04-01 --output backup.jsonl
-node bin/memento.js export --key <key_id> --limit 500
-node bin/memento.js export --group team-a --output team-a.jsonl
-node bin/memento.js export --include-versions --output full.jsonl
-node bin/memento.js export --format-version 1 --output legacy.jsonl
+anchormind export --output backup.jsonl
+anchormind export --topic infra --type fact > infra.jsonl
 ```
 
-Main options: `--key <key_id>`, `--group <id|name>` (fragments of every member key of the group; not combined with `--key`), `--topic`, `--type`, `--since <ISO>`, `--limit <n>`, `--output <FILE>`, `--format-version <1|2>`, `--no-links` (leave out link lines), `--include-versions` (add amendment history lines), `--json` (emit array).
-
-- Fragments are read in id ordered batches and written line by line.
-- Only links that are not deleted and whose two ends are both exported are written. Narrowing the scope with `--topic`, `--type`, `--since` or `--limit` drops links to fragments outside it.
-- Format version 1 carries the 17 fragment columns only.
-
-Help:
-
-```bash
-node bin/memento.js export --help
-```
+| Option | Description |
+|-|-|
+| `--key <key_id>` | Exports only this key's fragments. Without it, everything |
+| `--group <id\|name>` | Fragments of every member of a group. Cannot be combined with `--key` |
+| `--topic`, `--type`, `--since <ISO>`, `--limit <n>` | Narrow the range. Links to fragments outside it are left out |
+| `--output <file>` | Writes to a file instead of stdout |
+| `--format-version 1\|2` | Default 2. Version 1 is the older format with fragments only |
+| `--no-links` | Leaves out links |
+| `--include-versions` | Adds the edit history |
+| `--json` | Prints one JSON array instead of JSONL |
 
 ### import
 
-Read fragments (with links and amendment history) from a JSONL file or stdin and load them. Reads format version 2 files (export output) and version 1 files (fragment lines without a header, accepted until 2027-10-03).
+Reads a file made by `export`. Format version 1 files are accepted until 2027-10-03.
 
 ```bash
-node bin/memento.js import --input out.jsonl
-cat out.jsonl | node bin/memento.js import
-node bin/memento.js import --input out.jsonl --idempotent --dry-run
-node bin/memento.js import --input out.jsonl --key <key_id>
-node bin/memento.js import --input full.jsonl --restore
+anchormind import --input backup.jsonl --dry-run
+anchormind import --input backup.jsonl --key <key_id>
 ```
 
-Main options: `--input <FILE>`, `--key <key_id>` (target key, master scope when omitted), `--idempotent`, `--dry-run`, `--restore`, `--json`.
+| Option | Description |
+|-|-|
+| `--input <file>` | File to read. Without it, stdin |
+| `--key <key_id>` | Stores the memory under this key. Without it, the master scope. `key_id` values in the file are not used |
+| `--dry-run` | Processes everything the same way, then rolls back. It holds locks until the end, so split the file into about 5000 lines |
+| `--idempotent` | Counts a line as a duplicate when the same id exists under the same key. Without it, the line is rejected as `id_conflict` |
+| `--resume <UUID>` | Saves progress. After an interruption, run it again with the same UUID, file, and options to continue. Needs `--input` and cannot be combined with `--dry-run` |
+| `--restore` | Restores the stored values as they were. Format version 2 only |
+| `--json` | Prints the result as JSON |
 
-Use `--input FILE --resume UUID` to save progress in committed batches. After interruption, repeat the command with the same UUID, file, DB role, and options. A completed job returns its saved report. `--resume` requires a file and cannot be combined with `--dry-run`.
+Imported fragments go through the same checks as fragments stored on the server. Passwords and tokens are masked, content above 300 characters (1000 for `episode`) is cut, and importance is lowered to the limit for the type. To bring back a backup as it was, use `--restore`. It skips the cutting and the importance limit and only masks secrets.
 
-Each fragment line passes the semantic write gate (outside the transaction) and is written through FragmentWriter in its own transaction.
+Every line is counted as one of these.
 
-- Email addresses, password fields, mobile phone numbers, API keys and tokens, private keys, resident registration numbers and card numbers are masked, and content longer than 300 characters (1000 for episode) is truncated when stored. Keywords are lowercased.
-- The key written is chosen by `--key`; the `key_id` of a file row is never read (it is counted in `ignored.key_id`). The CLI runs with the DB account of the server host, which is the owner path, so `is_anchor` follows the file.
-- Counts are imported (newly written), duplicates (same content already stored in the duplicate detection scope, `MEMENTO_DEDUP_SCOPE`), rejected (typed reason) and errors (failures that are not about the row); a row falls in exactly one. `skipped` in `--json` equals `duplicates`.
-- Rows the gate does not accept (missing or too short content, more than 4000 characters, malformed keywords, policy violations on a hard-gate key) and rows the database rejects because of their values (CHECK constraints on type, assertion_status and so on) are counted per reason in `rejected_by_reason`, and the import continues with the next line.
-- A row whose id exists with different content is rejected as `id_conflict`. `--idempotent` counts only the same id within the same key as a duplicate; an id owned by another key is `id_conflict`. An `idempotency_key` used by another row is rejected as `idempotency_conflict`. When the same row is imported concurrently it is checked once more and counted as a duplicate when the content is the same.
-- Input with no header line, no end line and only lines that are not JSON or not records is refused without writing anything and the command exits with code 1.
-- A newly written row whose values differ from the file is counted as `transformed` (reason `content`: the gate changed the content, `importance`: the per-type cap lowered the value).
-- A link line is written only when both end fragments were handled in the same run. An end that maps to an existing fragment because the content matches links to the existing fragment's id. Amendment history lines attach only to fragments created in this run.
-- `--dry-run` processes through the same path and rolls the transaction back at the end. The counts equal those of a real run and no gate metrics are recorded. It is one transaction and holds the locks of the rows it wrote until it ends, so split files into about 5000 fragment lines each. The DB is contacted (input the gate rejects entirely does not connect).
-- `--restore` restores stored values. It works only on format version 2 files, skips the minimum quality check and the storage length cut, and writes `importance`, `ttl_tier` and `workspace_source` as in the file. Secret masking still applies while `MEMENTO_WRITE_GATE` is on (when it is off content is neither trimmed nor masked), and one audit log line with the `outcome` (completed, failed) and the counts so far is written whether the run ends or stops on an error. Content is trimmed at both ends, so it is not byte exact. Use it to restore existing rows that a normal import would change or reject under the same `content_hash`.
-- `created_at` and `valid_from` use the file value; access counts and the verification time take the values at import time. Embeddings are created by the server's embedding backfill.
+| Item | Meaning |
+|-|-|
+| `imported` | Stored as new |
+| `duplicates` | The same content already exists |
+| `rejected` | The line cannot be stored: the content is missing or too short, is over 4000 characters, or has a bad type. `rejected_by_reason` has the count per reason |
+| `errors` | A failure that has nothing to do with the line |
 
-Help:
+Lines stored differently from the file are counted in `transformed` by reason (`content`, `importance`). Rejected lines do not stop the import. The same id with different content is `id_conflict`, and an idempotency key used by another fragment is `idempotency_conflict`. If no line in the file can be read, nothing is stored and the command exits with code 1. Embeddings are not in the file, so the server creates them later. Retention settings are not in the file either, so set them again on the new server.
+
+### anchor-scope
+
+An anchor is an important fragment that cleanup never deletes. This command finds anchors tied to one agent, which other agents cannot see, and moves them into the shared scope. You need it if you stored anchors with an explicit `agentId`. For when to run it during an upgrade, see the [upgrade notes](operations/upgrade-notes.en.md). Output is always JSON and never includes content.
 
 ```bash
-node bin/memento.js import --help
+anchormind anchor-scope                                       # lists the targets
+anchormind anchor-scope --classifications approved.json --execute --approve-shared
 ```
 
-### completion
+| Option | Description |
+|-|-|
+| `--classifications <file>` | Your decisions: `{"shared": [id], "private": [id]}`. Only ids in `shared` are moved |
+| `--workspace <name>`, `--agent <id>` | Narrow the targets |
+| `--include-non-anchors` | Includes fragments that are not anchors |
+| `--execute` | Moves the fragments. Needs `--classifications` and `--approve-shared` |
+| `--backfill-snapshots` | Fills in missing agent information in the edit history and case records. To run it, add `--execute --approve-backfill` |
+| `--batch-size <n>` | Rows handled at once by `--backfill-snapshots`. Default 500, from 1 to 10000 |
 
-Print a bash/zsh completion script to stdout.
+If the edit history of a fragment you want to move lacks agent information, the command refuses to run. Run `--backfill-snapshots` first.
 
-```bash
-node bin/memento.js completion bash >> ~/.bashrc
-node bin/memento.js completion zsh  >> ~/.zshrc
-source <(node bin/memento.js completion bash)
-```
-
-Supported shells: `bash`, `zsh` (bash-compat mode).
-
-Help:
-
-```bash
-node bin/memento.js completion --help
-```
+## Connecting clients
 
 ### hook
 
-Runs from Claude Code and Codex command hooks. Reads the hook JSON that the harness passes on standard input and sends it to the server's `POST /hooks/<client>/<event>`. Server behavior and limits are in [configuration.en.md](configuration.en.md#hook-endpoints), harness setup examples in [getting-started/hooks.en.md](getting-started/hooks.en.md).
+Claude Code and Codex run this command from their hooks. It fetches memory when a session starts and sends the recent conversation to the server when it ends. For setup, see [hooks](getting-started/hooks.en.md).
 
 ```bash
 anchormind hook SessionStart --client claude-code
-anchormind hook SessionEnd   --client codex --timeout 3000
+anchormind hook SessionEnd --client codex --timeout 3000
 ```
 
 | Option | Description |
 |-|-|
-| `<event>` | `SessionStart`, `Stop`, `SessionEnd` |
-| `--client` | `claude-code`, `codex` |
-| `--remote`, `--key` | Server MCP URL and API key. Without them the process environment variables `MEMENTO_CLI_REMOTE` and `MEMENTO_CLI_KEY` are used. Pass the key through the environment instead of the command line (command-line arguments are visible in the process list). Unlike other commands, `hook` does not read the `.env` file of the working directory (harnesses run hooks inside the repository being worked on, so a repository `.env` must not change where the key and excerpt are sent), and it does not check for updates. In a Claude Code plugin hook, the plugin settings pair (`CLAUDE_PLUGIN_OPTION_SERVER_URL`, `CLAUDE_PLUGIN_OPTION_API_KEY`) takes precedence over the `MEMENTO_CLI_*` pair when both are present; when only one is present both are ignored with a warning |
-| `--timeout` | Request timeout (ms). Default 1200 for `SessionEnd` (inside the 1.5 second Claude Code SessionEnd hook budget), 5000 otherwise |
+| `SessionStart`, `Stop`, `SessionEnd` | Hook event |
+| `--client` | `claude-code` or `codex` |
+| `--remote`, `--key` | Server address and key. Without them, `MEMENTO_CLI_REMOTE` and `MEMENTO_CLI_KEY` are used |
+| `--timeout <ms>` | Default 1200 for `SessionEnd` and 5000 for the rest. Claude Code gives `SessionEnd` hooks only 1.5 seconds |
 
-- `SessionStart`: writes the server response `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}` to standard output unchanged.
-- `Stop`, `SessionEnd`: takes user and assistant messages (tool calls and results excluded) from the last 4 MiB of the input's `transcript_path` file and sends an excerpt of up to 65536 bytes, newest messages first. When the file cannot be read it uses `last_assistant_message`; when there is nothing to send it ends without a request. Nothing is written to standard output.
-- The fields sent to the server are `hook_event_name`, `session_id`, `cwd`, `source` (SessionStart), `git_remote` and `excerpt`. `git_remote` is `remote.origin.url` of the `cwd` repository with credentials and port removed; `transcript_path` is not sent.
-- Failures (argument errors, connection failures, non-2xx responses) are written to standard error as `[hook] server responded <status> (<error code>)` and exit with code 1. Both harnesses treat 1 as a non-blocking error (2, which means blocking, is never used).
+- `SessionStart` prints the memory from the server to stdout, which puts it into the conversation.
+- `Stop` and `SessionEnd` pick recent messages, up to 64 KB, from the end of the transcript file and send them. Tool calls and results are not sent.
+- The server receives the event name, session ID, working folder, git remote address (without credentials), and the conversation excerpt.
+- On failure it writes one line to stderr and exits with code 1. Both clients treat 1 as a non-blocking error and keep going.
+- It does not read `.env`. Hooks run inside the repository you are working in, and that repository's `.env` must not be able to change where your conversation is sent.
+
+Inside the Claude Code plugin, the plugin settings arrive as `CLAUDE_PLUGIN_OPTION_SERVER_URL` and `CLAUDE_PLUGIN_OPTION_API_KEY`. When both are present they win over `MEMENTO_CLI_*`. When only one is present, both are ignored with a warning.
 
 ### init
 
-Creates the Claude Code or Codex plugin from `integrations/` as a local plugin marketplace directory. Installation steps are in [getting-started/plugins.en.md](getting-started/plugins.en.md).
+Creates the Claude Code or Codex plugin in a local folder. For installation, see [plugins](getting-started/plugins.en.md).
 
 ```bash
-anchormind init --target claude                    # print the files and diff only (dry-run)
-anchormind init --target claude --write            # write to ~/.anchormind/claude-code
-anchormind init --target codex --dir ./mk --url https://memento.example.com/mcp --write
+anchormind init --target claude            # only lists the files
+anchormind init --target claude --write
 ```
 
 | Option | Description |
 |-|-|
-| `--target` | `claude`, `codex` |
-| `--dir` | Marketplace directory. Default `~/.anchormind/claude-code` or `~/.anchormind/codex` |
-| `--url` | MCP server URL shown in the Codex `config.toml` snippet. A URL with credentials is rejected |
-| `--write` | Write the files. Without it nothing is written |
-| `--force` | With `--write`, replace existing files whose content differs |
+| `--target` | `claude` or `codex` |
+| `--dir <folder>` | Where to create it. Default `~/.anchormind/claude-code`, `~/.anchormind/codex` |
+| `--url <address>` | Server address shown in the Codex `config.toml` instructions |
+| `--write` | Writes the files |
+| `--force` | Used with `--write`. Replaces existing files that differ |
 
-- Each file is reported with a status: `create` (new file), `unchanged` (same content, skipped), `conflict` (different content; `--write` without `--force` writes no file at all and exits with code 1), `blocked` (some component of the path under `--dir` is a symbolic link, or the final path is not a regular file; never written). `create` and `conflict` are followed by a line diff against the existing content.
-- `--write` first checks that every location is writable (if any is not, nothing is written), then writes each file to a temporary file in the same directory and renames it into place. If a write fails midway, the files and directories created by this run are removed, replaced files are restored to their previous content, and the command exits with code 1.
-- It warns when `anchormind` is not on PATH (the command the plugin hooks run). When the reader closes the output early (`| head`), the exit code still follows the write result.
-- Files created: for Claude Code, `.claude-plugin/marketplace.json` (marketplace `anchormind-local`) and, under `plugins/anchormind/`, `.claude-plugin/plugin.json`, `.mcp.json`, `hooks/hooks.json`, `skills/anchormind/SKILL.md`. For Codex, `.agents/plugins/marketplace.json` and, under `plugins/anchormind/`, `plugin.json`, `hooks/hooks.json`.
-- The API key is never written to a file and `--key` is not accepted. Claude Code asks for `api_key` when the plugin is enabled and keeps it in the secure credential store. For Codex, the `config.toml` snippet names only the environment variable (`bearer_token_env_var = "MEMENTO_CLI_KEY"`).
-- It does not contact a server and does not load the `.env` of the current directory.
+Each file is printed with a status.
 
-### audit
-
-Recompute the `admin_audit_events` audit hash chain in seq order. Connects to the database with the same environment variables as the server.
-
-```bash
-node bin/memento.js audit verify
-node bin/memento.js audit verify --from-seq 5000 --max-rows 100000
-node bin/memento.js audit verify --json
-```
-
-| Option | Description |
+| Status | Meaning |
 |-|-|
-| `--from-seq <n>` | Start at this seq and also check that it links to the `row_hash` of the row just before it. Without it, start at the first remaining row |
-| `--max-rows <n>` | Check at most this many rows (default 1000000) |
-| `--json` | Print the result object as JSON |
+| `create` | A new file |
+| `unchanged` | Already the same |
+| `conflict` | A file with different content exists. Without `--force`, nothing is written and the command exits with code 1 |
+| `blocked` | A symbolic link or not a regular file. Never written, even with `--force` |
 
-An intact chain prints the number of checked rows, the anchor (`genesis`, or `checkpoint` after retention cleanup) and the last `row_hash` (`head`) and exits with code 0. A broken chain prints the first broken seq and the reason (`row_hash_mismatch`, `prev_hash_mismatch`, `seq_gap`, `prefix_mismatch`) and exits with code 1. The chain structure is in [configuration.en.md](configuration.en.md#audit-table).
+If writing fails partway, it removes the files it created and restores the ones it replaced. The API key is never written to a file. Claude Code asks for it when you enable the plugin and keeps it in the secure store. Codex reads it from the `MEMENTO_CLI_KEY` environment variable.
 
-### admin
+### completion
 
-Emergency recovery for admin accounts. Revokes every admin account session and, with `--user`, resets that account's TOTP and recovery codes (the account enrolls TOTP again at its next login). In the same transaction it writes the audit event `admin.recover` (detail `priority: high`) to the outbox; the server's outbox worker moves it into the audit chain. The master key login works regardless of this command.
-
-The target comes only from `--url` or `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`. This command does not read the `.env` file of the current directory or the `DOTENV_CONFIG_PATH` file, and without a target it ends without connecting (exit code 1). Without `--confirm` it prints the plan and does not connect.
-
-```bash
-PGHOST=db.internal PGDATABASE=memento PGUSER=memento PGPASSWORD=... anchormind admin recover --user ops-owner
-PGHOST=db.internal PGDATABASE=memento PGUSER=memento PGPASSWORD=... anchormind admin recover --user ops-owner --confirm
-anchormind admin recover --url postgres://memento@db.internal:5432/memento --confirm --json
-```
-
-| Option | Description |
-|-|-|
-| `--url <postgres://...>` | Target. Without it, the PG environment variables |
-| `--user <username>` | Account whose TOTP and recovery codes are reset. An unknown account changes nothing and exits with code 1 |
-| `--confirm` | Apply the changes |
-| `--json` | Print the result (`revokedSessions`, `userId`, `outboxId`) as JSON |
-
----
-
-### group
-
-Manages API key groups and member permissions. It is local only and connects with the server's database settings (`.env`). `<group>` and `<key>` accept an id or a name; when a name matches several entries, use the id. Commands that change something write the same audit events as the admin API, with `channel: "cli"` in the detail. With Redis enabled the changed member keys are announced to running servers at once; otherwise the server applies the change within `MEMENTO_SESSION_KEY_RECHECK_MS` (30 seconds by default).
+Prints a shell completion script for `bash` or `zsh`.
 
 ```bash
-memento-mcp group list
-memento-mcp group create team-a --description "Team A agents"
-memento-mcp group add team-a codex-key                         # default permissions read,share,link
-memento-mcp group add team-a reviewer-key --permissions read   # reads only, does not expose its own fragments
-memento-mcp group set team-a lead-key --permissions read,share,link,amend,forget
-memento-mcp group members team-a
-memento-mcp group set team-a codex-key --shared-workspaces proj-a,proj-b   # share opens only these two workspaces
-memento-mcp group set team-a codex-key --shared-workspaces all             # share everything again
-memento-mcp group limit team-a 50000                           # limit on all member keys' fragments
-memento-mcp group limit team-a none
-memento-mcp group remove team-a codex-key
-memento-mcp group delete team-a --confirm                      # removes memberships; keys and fragments stay
+source <(anchormind completion bash)
 ```
 
-| Permission | Meaning |
-|-|-|
-| `read` | Read fragments of other members that have `share` |
-| `share` | Let members that have `read` see this key's fragments |
-| `link` | Link fragments of other members this key can read |
-| `amend` | Amend fragments of other members this key can read |
-| `forget` | Forget fragments of other members this key can read, by id (forget by topic deletes only the key's own fragments) |
-
-An unknown name in `--permissions` changes nothing and exits with code 1. `--json` prints the result as JSON.
-
-`--shared-workspaces` takes the workspaces this member shares, separated by commas; `all` shares everything. With a list, other members read this member's fragments only when they request one of those workspaces. `limit` caps the fragments of all member keys. Once it is reached, member keys' writes are refused with `fragment_limit_exceeded`, and the limit cannot be set below the current count.
-
-| Command | Audit event |
-|-|-|
-| `create`, `delete` | `admin.group.create`, `admin.group.delete` |
-| `add`, `set`, `remove` | `admin.group.member_add`, `admin.group.member_permissions`, `admin.group.member_remove` |
-| `limit` | `admin.group.fragment_limit_update` |
-
-### workspace
-
-Brings together, inside one key, a workspace that split under several names. It is local only and `<key>` accepts an id or a name. With an alias, requests for `/home/u/jobs/proj` are handled as `proj`. An alias also applies to sessions that are already open, from their next call. Fragments already stored under the alias name are moved with `merge`. `suggest` lists only paths whose name already exists as a workspace of the same key.
-
-```bash
-memento-mcp workspace suggest                                 # path-like workspaces whose last segment is already a workspace of the key
-memento-mcp workspace alias codex-key /home/u/jobs/proj proj   # rename requests
-memento-mcp workspace aliases codex-key
-memento-mcp workspace merge codex-key /home/u/jobs/proj proj   # only counts what would move and close
-memento-mcp workspace merge codex-key /home/u/jobs/proj proj --confirm
-memento-mcp workspace alias codex-key /home/u/jobs/proj none   # remove the alias
-```
-
-`merge` moves one key's fragments under `<from>`, closed rows included, to `<to>`. A fragment whose content is already active under `<to>` stays under `<from>` and is closed; when `<to>` has only a closed copy, the fragment is left as it is. A retention policy on `<from>` (days, no expiry, automatic cleanup) moves to `<to>`. When `<to>` has one too, the two are combined so that keeping wins: cleanup is off if either is off, no expiry is on if either is on, and the longer number of days is kept. The preview shows the combined result. The audit events are `admin.key.workspace_alias_update` and `admin.key.workspace_merge`.
-
-`move` moves only the fragments that match to another workspace. `--from-global` selects global fragments.
-
-```bash
-memento-mcp workspace move codex-key --from-global --suggest                          # suggest targets from other fragments of the same session
-memento-mcp workspace move codex-key proj --from-global --session <session id>         # preview
-memento-mcp workspace move codex-key proj --from-global --session <session id> --confirm
-memento-mcp workspace move codex-key proj --from /home/u --topic deploy --confirm
-memento-mcp workspace move codex-key proj --from-global --ids ids.txt --confirm       # one id per line
-```
-
-Anchors are left out unless `--include-anchors` is given. A finished job can be rolled back from the jobs and trash screen of the admin console.
-
-### key
-
-Local-only commands that move the memory of a key to another key or empty it. `<key>` takes an id or a name, and without `--confirm` they only show a preview.
-
-```bash
-memento-mcp key transfer old-key new-key --workspace proj                 # one workspace
-memento-mcp key transfer old-key new-key --all --confirm                  # everything
-memento-mcp key transfer old-key new-key --global --to-workspace proj --confirm
-memento-mcp key transfer old-key new-key --all --keep-source --confirm    # copy
-memento-mcp key purge old-key                                             # counts what would go to the trash
-memento-mcp key purge old-key --workspace proj --confirm
-memento-mcp key purge old-key --permanent --confirm                       # permanent; cannot be undone
-```
-
-- After `transfer`, search records, feedback and review decisions stay with the original key.
-- `purge` sends fragments to the trash. They are deleted when the retention period ends and can be restored until then.
-- Emptying a whole key deactivates it so that nothing new is stored. `--keep-active` leaves it active.
-- Anchors are left out unless `--include-anchors` is given. `--json` prints the result as JSON.
-
-### retention
-
-Local-only command that shows and changes automatic cleanup and no expiry for a whole key or one workspace. It connects to the database with the server `.env`, and `<key>` takes an id or a name. In a scope with automatic cleanup off, consolidation and the write path never delete fragments by automatic judgement, never close them by merge or supersession, and never demote permanent fragments to cold. Fragments there are removed only by forget or by an expired retention period.
-
-```bash
-memento-mcp retention status                                   # every scope with cleanup off, resume pending or no expiry
-memento-mcp retention status --key codex-key                   # applied values and their source for one key
-memento-mcp retention preview codex-key --workspace proj       # what the next cycle would touch with cleanup on
-memento-mcp retention set codex-key --workspace proj --auto-cleanup off            # only shows the change
-memento-mcp retention set codex-key --workspace proj --auto-cleanup off --confirm
-memento-mcp retention set codex-key --workspace archive --no-expiry --confirm
-memento-mcp retention set codex-key --workspace proj --auto-cleanup on --resume-after-days 7 --confirm
-```
-
-- Without `--workspace` the setting applies to the whole key. If the global setting, the whole key or the workspace has cleanup off, the scope is treated as off.
-- `--no-expiry` keeps the scope from being deleted by a retention period. `--inherit-expiry` removes no expiry so that the whole-key period applies. Retention days are changed with Set Policy in the admin console or `PUT /keys/:id/retention`.
-- Turning cleanup back on starts cleanup after `--resume-after-days` days (default 7, 0 is immediate). Until then the scope is treated as off, so you can run `preview` again and switch it back.
-- `preview` counts with the same conditions as the cycle. With part_of group protection on (`MEMENTO_RETENTION_PROTECT_PART_OF`), protected fragments are not counted.
-- Without `--confirm` nothing changes, and turning cleanup on or removing no expiry also shows the preview counts.
-- A change records the audit event `admin.key.retention_scope_update` in the outbox. With Redis on, running servers apply it at once; without Redis they apply it within a minute.
-
----
-
-### settings
-
-Show the settings saved in the admin console from the server. Use it when a saved value keeps you out of the console.
-
-```bash
-anchormind settings list                      # saved settings, values, who changed them and when
-anchormind settings list --json
-anchormind settings reset ALLOWED_ORIGINS     # remove a saved value and go back to .env or the default
-anchormind settings seal-key --write          # create the key that encrypts saved secrets and write it to .env
-```
-
-`list` shows secrets only as `(비밀값)`. `reset` is kept in the change history and tells you when the setting needs a restart. `seal-key` leaves an existing key alone. Start the server with `MEMENTO_SETTINGS_SOURCE=env` to ignore every saved setting.
-
-### db
-
-```bash
-anchormind db separate-role --dry-run         # show the SQL only
-anchormind db separate-role --write           # create the role and update .env
-```
-
-Makes the server connect as a role that does not own the tables, so PostgreSQL row-level security separates API keys a second time. Steps and how to go back are in [row-level-security.md](operations/row-level-security.md).
-
-| Option | Description |
-|-|-|
-| `--role <name>` | Role to create (default `memento_app`) |
-| `--dry-run` | Only show the SQL |
-| `--write` | Update `.env` in the current directory (or `DOTENV_CONFIG_PATH`). Without it the values are printed |
-
----
-
-## Remote Access Examples
-
-Specify `--remote` and `--key` directly, or set environment variables.
-
-```bash
-# Direct flags
-node bin/memento.js recall "deployment history" \
-  --remote https://memento.example.com/mcp \
-  --key mmcp_xxx
-
-# Via environment variables
-export MEMENTO_CLI_REMOTE=https://memento.example.com/mcp
-export MEMENTO_CLI_KEY=mmcp_xxx
-node bin/memento.js recall "deployment history"
-node bin/memento.js stats
-node bin/memento.js remember "deployment complete" --topic deploy --type procedure
-```
-
-Using `--remote` or `MEMENTO_CLI_REMOTE` with a local-only command (`serve`, `migrate`, `cleanup`, `backfill`, `health`, `update`, `export`, `import`, `benchmark`, `anchor-scope`, `audit`) returns an error.
-
----
-
-## Output Format Details
-
-| Format | Characteristics | Recommended for |
-|--------|----------------|-----------------|
-| `table` | Human-readable aligned table | Direct TTY inspection |
-| `json` | Machine-readable JSON | Pipe processing, scripts |
-| `csv` | Comma-separated values | Spreadsheets, awk processing |
-
-TTY detection: in pipe or redirect environments (`| jq`, `> out.txt`), `json` is selected automatically even without `--format`.
-
-`recall --format csv` example output:
-
-```
-id,type,topic,importance,content
-frag-00abc123,fact,infra,0.80,"pg_hba.conf must be configured for remote connections"
-frag-00def456,procedure,deploy-2026,0.70,"deployment complete"
-```
-
----
-
-## npm Script Reference
-
-| Script | What it runs |
-|--------|-------------|
-| `npm start` | `node server.js` (start server) |
-| `npm run cli -- <args>` | `node bin/memento.js <args>` |
-| `npm run migrate` | `node scripts/migrate.js` |
-| `npm run backfill:embeddings` | `node scripts/backfill-embeddings.js` |
-| `npm test` | node:test unit tests |
-| `npm run test:coverage` | Run the unit tests, then compare line, branch and function coverage totals with `coverage-baseline.json` (`scripts/check-coverage.js`) |
-| `npm run test:integration` | Integration and E2E tests (all) |
-| `npm run test:integration:llm` | LLM provider integration tests (sequential) |
-| `npm run test:e2e` | E2E tests only |
-| `npm run test:e2e:local` | Runs `scripts/run-e2e-tests.sh` |
-| `npm run test:db` | Real-PostgreSQL tests (row lock order, batch link creation consistency, online indexes and resumable backfill, duplicate detection scope, working memory rows, outbox worker, export and import round trip). Creates and drops a dedicated database per run |
-| `npm run test:ci` | `npm test` followed by `npm run test:integration` |
-| `npm run lint` | ESLint |
-| `npm run lint:ratchet` | `scripts/lint-ratchet.js`. Fails when a per-rule metric grows past the baseline (`scripts/lint-baseline.json`) |
-| `npm run lint:migrations` | `scripts/lint-migrations.js`. Checks migration numbering conflicts and convention violations |
-| `npm run switches` | `scripts/switch-report.mjs`. Prints the applied value, default and state of every feature switch as a table. `-- --strict` exits with code 1 when a switch has an invalid value |
-| `npm run audit:ci` | audit-ci dependency check (`audit-ci.jsonc`) |
-| `npm run release -- X.Y.Z` | `scripts/release.js`. Release preparation (version markers, commit, annotated tag). Prints the push and Release commands without running them |
-
----
-
-## Standalone Script Invocation
-
-### Embedding Consistency Check
-
-```bash
-DATABASE_URL=$DATABASE_URL EMBEDDING_DIMENSIONS=1536 \
-  node scripts/check-embedding-consistency.js
-```
-
-Verifies that the actual vector dimensions stored in `fragments` and `morpheme_dict` match the `EMBEDDING_DIMENSIONS` setting. Prints `PASS` on success or `FAIL` with remediation guidance on mismatch. It also warns that re-embedding is needed when the provider and model of the stored embeddings (`embedding_profile`) differ from the current settings.
-
-```bash
-# After re-embedding, record the current settings as the embedding profile
-node scripts/check-embedding-consistency.js --record
-```
-
-### Vector Dimension Migration (re-run migration-007)
-
-Run after switching embedding providers or changing `EMBEDDING_DIMENSIONS`.
-
-```bash
-EMBEDDING_DIMENSIONS=384 DATABASE_URL=$DATABASE_URL \
-  node scripts/post-migrate-flexible-embedding-dims.js
-```
-
-Updates the vector column dimensions in `fragments`, `morpheme_dict`, and `fragment_synthetic_query` simultaneously. The skip decision compares the (type, declared dimension) pair, and `--dry-run` previews the conversion targets without applying changes. Each table converts inside a transaction and rolls back on mid-step failure. After conversion, `fragments` is re-embedded automatically by the server scheduler, while `morpheme_dict` requires a separate run of `node scripts/backfill-morpheme-dict.js`.
-
-### Embedding Backfill
-
-Re-generate embeddings for fragments with missing or stale vectors.
-
-```bash
-node scripts/backfill-embeddings.js
-```
-
-### L2 Normalization
-
-Normalize embedding vectors to unit length. Run once after switching providers.
-
-```bash
-DATABASE_URL=$DATABASE_URL node scripts/normalize-vectors.js
-```
-
-### OAuth client cleanup
-
-Removes old dynamically registered clients that were never used. Clients bound to an API key are excluded. The default is a preview that prints the candidate count and a sample; `--execute` deletes in batches of 200.
-
-```bash
-node scripts/purge-oauth-clients.js                         # preview
-node scripts/purge-oauth-clients.js --older-than-days 45    # cutoff (default 30)
-node scripts/purge-oauth-clients.js --execute               # delete
-```
-
-Deletion cannot be undone, so keep a copy of the table with `pg_dump -t agent_memory.oauth_clients` before running it.
-
-### Orphan case_events summary cleanup
-
-Replaces the `summary` of `case_events` rows whose `source_fragment_id` (empty strings excluded) has no row in `fragments` with `[삭제됨]`. Event rows, types, order and edges remain. Closed fragments (`valid_to` set) still have their row and are not targets, and contradiction resolution records are not handled. With `MEMENTO_FORGET_CASCADE=on` (the default) `forget` replaces the summaries in the same transaction, so this script cleans up summaries left by `forget` while the switch is off and by other deletion paths (expiry cleanup, merges).
-
-The target comes only from `--url postgresql://...` or the standard PG environment variables (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`). It does not read `.env`, `DOTENV_CONFIG_PATH` or the application settings (`POSTGRES_*`, `DATABASE_URL`), and without a target it refuses with exit code 2 before connecting. The output shows only the host, port and database of the target. The default is a preview that prints the target count and an `event_id` sample (summaries are not printed). A change needs both `--execute` and the backup confirmation flag `--i-have-a-backup`; without the flag it prints the `pg_dump ... -t agent_memory.case_events` command to run and refuses. Changes run in batches of 500 (`--batch`, 1 to 10000) and skip rows locked by other transactions. Exit codes are 0 (success), 1 (execution failure) and 2 (argument or target refused).
-
-```bash
-PGHOST=<host> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password> \
-  node scripts/purge-orphan-case-summaries.js                                   # preview
-pg_dump -h <host> -d <db> -t agent_memory.case_events -Fc -f case_events.dump    # backup
-PGHOST=<host> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password> \
-  node scripts/purge-orphan-case-summaries.js --execute --i-have-a-backup       # change
-```
-
-Copies that neither this script nor the `forget` deletion cascade handle: contradiction resolution records written while the switch is off hold the first 80 characters of both fragments and are deleted by the cascade when a fragment they point to is forgotten. A resolution record whose fragment was already deleted no longer has that id in `linked_to`, so it cannot be found and its copy remains.
-
-### Import cycle check
-
-```bash
-node scripts/import-cycles.js
-```
-
-Finds cycles of size 2 or more among the relative imports of `lib`, `config` and `server.js`, and prints the result for static imports only and the result including dynamic imports separately.
+## Measuring search quality
 
 ### benchmark
 
-Measures recall quality against a goldset of (stored text, paraphrased query) pairs. Seeds the stored texts into an isolated key scope, runs the queries, computes Recall@k / MRR / latency from the rank of the expected fragment, and removes the seeded fragments when finished.
+Searches with questions whose answers are known and measures how high the answer ranks. The questions and answers come from a goldset file. The command stores the answers under a separate key, runs the questions, and deletes what it stored. The procedure and pass criteria are in the [testing guide](testing.md#검색-품질-측정) (Korean). It connects with `POSTGRES_*` and prints the target when it starts. Run it on a disposable database, not in production.
 
 ```bash
-node bin/memento.js benchmark
-node bin/memento.js benchmark --repeat 3 --json
-node bin/memento.js benchmark --save-baseline scripts/baseline-recall.json
-node bin/memento.js benchmark --baseline scripts/baseline-recall.json
+anchormind benchmark
+anchormind benchmark --baseline scripts/baseline-recall.json
 ```
 
-Options: `--goldset <path>` (default `tests/fixtures/recall-goldset.jsonl`), `--baseline <path>`, `--save-baseline <path>`, `--limit <n>`, `--repeat <n>`, `--synthetic`, `--page-size <n>`, `--key-scope isolated|corpus`, `--agent-id <id>` (default `benchmark-harness`), `--workspace <name>` (default `__benchmark__`), `--token-budget <n>` (default 4000), `--age-spread <days>` (default 365), `--isolation-probe`, `--no-seed`, `--no-cleanup`, `--format table|json`.
+| Option | Description |
+|-|-|
+| `--goldset <file>` | Default `tests/fixtures/recall-goldset.jsonl` |
+| `--baseline <file>` | Compares with a saved baseline |
+| `--save-baseline <file>` | Saves the result as a baseline. Refused when no fragment has an embedding |
+| `--limit <n>` | Uses only the first n entries |
+| `--repeat <n>` | Stores once, measures n times, and reports the median. Default 1 |
+| `--page-size <n>` | Maximum fragments per recall. Default 10 |
+| `--token-budget <n>` | Token budget per recall. Default 4000. To see what an agent receives, use 1000, the default of the recall tool |
+| `--key-scope isolated\|corpus` | `isolated` (default) ranks only the goldset. `corpus` ranks it together with the other fragments in the database |
+| `--age-spread <days>` | Spreads storage times over the past n days. Default 365; 0 stores everything as of now |
+| `--isolation-probe` | Stores the same text under another key and counts how many of those fragments leak into the results. It must be 0. Only for `isolated` |
+| `--synthetic` | Generates expected questions for the stored fragments before measuring. Calls the LLM once per fragment |
+| `--agent-id <id>`, `--workspace <name>` | Where to store. Default `benchmark-harness`, `__benchmark__` |
+| `--no-seed`, `--no-cleanup` | Skips storing, or keeps what was stored |
+| `--mode action` | Runs the tool argument benchmark |
+| `--format table\|json` | Output format |
 
-The recall tool itself defaults to a budget of 1,000 tokens, so pass `--token-budget 1000` to see what an agent actually receives. Instead of `store`, an entry may point at its answers with `expected`, a list of other entry ids. An empty `expected` means no answer is stored: the question is left out of the rank metrics, and `metrics.unanswerable` counts how often `evidence.status` still came back as `supported`. `metrics.miss_stages` splits missed queries into not a candidate (`candidate`), outranked (`ranking`) and cut by the token budget (`budget`). `tests/fixtures/recall-goldset-heldout.jsonl` is evaluation data that is not used for tuning, and `scripts/build-locomo-goldset.js` turns LoCoMo conversations into a goldset of the same format.
+The command exits with code 2 when Recall drops more than 2 percentage points below the baseline or p95 latency rises more than 15%. It exits with 1 when the baseline cannot be compared.
 
-Goldset entries may carry `mention_days_ago`, `distractor` and `time_range`. `mention_days_ago` seeds the entry that many days in the past, `distractor: true` seeds it without a query, and `time_range` is passed as the recall `timeRange`. The temporal goldset `tests/fixtures/recall-goldset-temporal.jsonl` has 8 queries and 8 distractors.
+`--mode action` stores a setting that changed several times, such as a deploy host, and checks whether the top result is the latest value. The latest value counts as `correct`, an older one as `stale`, and neither as `miss`. It reports storage with `slot` and without `slot` separately. The default goldset is `tests/fixtures/action-goldset.jsonl`.
 
-`--isolation-probe` stores the same texts once more under another harness key, with the same agentId and workspace name, and reports how many of them appear in the evaluated key's recall results as `metrics.isolation.violations`. The value is 0 when isolation holds; anything else makes a `--baseline` comparison a regression. It works in `isolated` mode only.
+## npm scripts
 
-Before seeding, one line with the target DB (host, port, database) is written to stderr. A run with zero embedded fragments (including `--no-seed`) is refused by `--save-baseline`. The baseline file records the embedding provider, model and dimensions, and a `--baseline` comparison warns when the model or dimensions differ. The `isolated` mode creates the isolation key `benchmark-harness-key` (status `inactive`) row in `api_keys` once.
+| Script | What it runs |
+|-|-|
+| `npm start` | Starts the server |
+| `npm run cli -- <args>` | `node bin/memento.js <args>` |
+| `npm run migrate` | Applies migrations |
+| `npm run backfill:embeddings` | Creates missing embeddings |
+| `npm run backfill:synthetic-query-versions` | Brings expected questions up to date |
+| `npm run switches` | Prints the current value of every feature switch as a table |
+| `npm run build:native` | Builds the Rust tokenizer. Needs cargo |
 
-`--synthetic` generates synthetic reverse queries for the seeded fragments before evaluating, so the augmentation can be measured as a controlled variable. It costs one LLM call per fragment and is therefore off by default.
-
-`--mode action` is an action benchmark. After one tool argument (for example the deploy target host) is updated several times, the argument is filled from the top recall result, and the run counts correct (latest value), stale (an older value) and miss. There are two arms: `slot` stores with the remember `slot` and finds with the recall `slot`; `plain` stores without a slot and finds with the query text and keywords. Each arm reports accuracy, stale rate, mean returned tokens of one recall, and latency p50 and p95. No reader model is called, so results are deterministic and free. The default goldset is `tests/fixtures/action-goldset.jsonl` (entries `{id, arg, query, template, updates[], keywords?}`; updates go into `{v}` in order and the last value is the answer); an entry where one value is part of another is rejected as ambiguous. Seeding uses agentId `action-benchmark`, workspace `__action_benchmark__` and the inactive key `action-benchmark-key`, cleaned at the start and end of each arm.
-
-```bash
-node bin/memento.js benchmark --mode action
-node bin/memento.js benchmark --mode action --json
-```
-
-Exits with code 2 when `--baseline` comparison detects a regression. Tolerances are 2pp for recall and 15% for p95 latency. Repeated evaluations of one seeding show zero spread, but a fresh seeding moves the number by about 1pp, so a tighter tolerance would fire on noise.
-
-| Mode | Candidate set | Reproducible | Use |
-|-|-|-|-|
-| `isolated` (default) | seeded goldset only | identical across runs | attribution of a change |
-| `corpus` | competes with production fragments | varies as the corpus changes | realistic haystack check |
-
-`--repeat` seeds once and evaluates repeatedly, reporting the median and the spread across runs. Seeding is followed by a settle step that waits for morpheme registration and automatic link creation; without it, ranks shift between runs even with identical code.
+The operation scripts in `scripts/` are in the [maintenance guide](operations/maintenance.md) (Korean), the test and lint scripts in the [testing guide](testing.md) (Korean), and the release script in [CONTRIBUTING](../CONTRIBUTING.md).

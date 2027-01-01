@@ -57,7 +57,7 @@ describe("배포 매니페스트", () => {
   });
 
   test("시험과 내부 문서는 덮이지 않는다", () => {
-    for (const p of ["tests/unit/package-manifest.test.js", "docs/plans/x.md", "docs/internals.md"]) {
+    for (const p of ["tests/unit/package-manifest.test.js", "docs/plans/x.md", "docs/architecture.md"]) {
       assert.equal(covered(p), false, `${p}가 배포물에 실린다`);
     }
   });

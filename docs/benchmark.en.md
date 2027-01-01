@@ -1,8 +1,8 @@
 # Benchmark Report
 
-Results of AnchorMind on four public long-term memory benchmarks: LongMemEval-S, LoCoMo, MemBench and BEAM. The LongMemEval evaluation code is in [longmemeval-memento](https://github.com/JinHo-von-Choi/longmemeval-memento).
+AnchorMind was measured on four public long-term memory benchmarks. The LongMemEval evaluation code is in [longmemeval-memento](https://github.com/JinHo-von-Choi/longmemeval-memento).
 
-> **Every run was measured under conditions unfavorable to AnchorMind.** The conversations were cut into turns or turn pairs and stored verbatim: the chunk ingest of a plain RAG system. AnchorMind normally splits a conversation into atomic fragments of one or two facts, tags them with a type (fact, decision, preference, procedure) and keywords, updates changing values through slots, and links related fragments and sessions. None of that preprocessing was applied, so retrieval worked on rougher material than memory tools that extract facts with an LLM at write time.
+> **Every run was measured under conditions unfavorable to AnchorMind.** The conversations were cut into turns or turn pairs and stored as they were, like the chunks of a plain RAG system. Normally AnchorMind splits a conversation into fragments of one or two facts, adds a type and keywords, updates changing values through slots, and links related fragments. None of that was used here, so search had rougher material to work with than memory tools that extract facts with an LLM before saving.
 
 ## Summary
 
@@ -40,7 +40,7 @@ Accuracy is counted over all 500 questions.
 
 The official judge and MiniMax give the same verdict on 492 of 500 questions (kappa 0.940).
 
-Among the 470 questions that have an answer, 89.1% of the 431 with all evidence retrieved and 33.3% of the 39 with evidence missing were answered correctly. The first figure shows how well the answering model uses the evidence; the gap between the two shows how much retrieval affects accuracy.
+Among the 470 questions that have an answer, 89.1% of the 431 with all evidence retrieved and 33.3% of the 39 with evidence missing were answered correctly. The first figure shows how well the answering model uses the evidence. The gap between the two shows how much retrieval affects accuracy.
 
 | Question type | Questions | Every evidence session in top 10 | Accuracy (GPT-4o) |
 |-|-|-|-|
@@ -53,7 +53,7 @@ Among the 470 questions that have an answer, 89.1% of the 431 with all evidence 
 
 ### Segment search
 
-Segment search embeds each part of a long fragment separately, so an evidence sentence buried in a long body is still found. The same 499 questions were run with it off and on.
+Segment search embeds each part of a long fragment separately, so it also finds a sentence buried in a long text. The same 499 questions were run with it off and on.
 
 | Metric | Off | On |
 |-|-|-|
@@ -94,7 +94,7 @@ A benchmark of four-option questions answered from memory. Each step of the dial
 
 ## Recall ranks of the default install
 
-Measured with the embedding model a fresh install uses (`Xenova/multilingual-e5-small`, reranker off). Queries are worded differently from the stored text, and storage times are spread over a year so that recent records get no advantage.
+These figures use the embedding model from the installation guide (`Xenova/multilingual-e5-small`, reranker off). Queries are worded differently from the stored text, and storage times are spread over a year so that recent records get no advantage.
 
 | Data | Questions | Rank 1 | Top 5 | Top 10 |
 |-|-|-|-|-|
@@ -132,8 +132,8 @@ A benchmark of ten memory abilities over long conversations. Each user turn and 
 
 "Paper, best LIGHT" is the highest value among the four answering models in the paper's 1M results. In the same table the best overall RAG baseline score is 0.307.
 
-- Overall 0.418 (95% interval 0.389-0.448), above the paper's best 1M score (LIGHT 0.336) and 0.111 above the RAG baseline (0.307), which uses the same ingest format.
-- Knowledge update 0.604 and contradiction resolution 0.180 are far above the paper's best (0.414, 0.042).
+- The overall score of 0.418 (95% interval 0.389-0.448) is above the paper's best (0.336) and 0.111 above the RAG baseline (0.307), which stores the conversations the same way.
+- Knowledge update and contradiction resolution are far above the paper's best.
 - Recall latency per question is p50 1.79 s and p95 2.35 s.
 
 ### 100K
@@ -147,6 +147,6 @@ A benchmark of ten memory abilities over long conversations. Each user turn and 
 
 Preference following (0.71-0.80) and information extraction (0.71-0.74) score highest.
 
-## Retrieval regression measurement
+## Comparing before and after a change
 
-How to compare retrieval quality before and after a change with the repository goldset and evaluation set is described in the [testing guide](testing.md#검색-품질-측정) (Korean).
+To compare search quality before and after a change, follow the [testing guide](testing.md) (Korean).

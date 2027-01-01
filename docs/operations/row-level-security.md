@@ -1,119 +1,39 @@
 # 행 수준 보안 적용 절차
 
-작성자: 최진호
-작성일: 2026-08-29
+`agent_memory`의 표에는 API 키와 agent에 따라 볼 수 있는 행을 나누는 PostgreSQL 정책이 있다. 그런데 PostgreSQL은 표를 만든 소유자 계정에는 이 정책을 적용하지 않는다. 서버가 소유자 계정으로 접속하면 키 사이의 격리는 서버의 질의 조건만으로 지켜진다.
 
----
+서버를 소유자가 아닌 계정으로 접속하게 바꾸면 질의 조건에 실수가 있어도 DB가 다른 키의 기억을 돌려주지 않는다. 바꾸지 않아도 서버는 그대로 동작한다. 여러 사람이나 팀이 한 서버를 함께 쓰면 바꾸는 것을 권한다.
 
-## 현재 상태
+지금 정책이 적용되고 있는지는 관리자 화면 설정의 "확인이 필요한 것"이나 다음 명령으로 본다. 이 명령은 DB에 직접 접속하므로 서버가 있는 장비에서 실행한다.
 
-`agent_memory`의 표에는 행 수준 보안이 켜져 있고 API 키와 에이전트로 행을 나누는 정책이 걸려 있다. 그런데 PostgreSQL은 표 소유자에게 이 정책을 적용하지 않는다. 서버가 표를 만든 계정으로 접속하면 키 사이의 격리를 애플리케이션의 질의 조건(`lib/memory/keyScope.js`)만으로 지킨다.
+```bash
+anchormind health --check-rls
+```
 
-서버가 소유자가 아닌 계정으로 접속하게 바꾸면, 질의 조건이 빠지더라도 DB가 다른 키의 행을 돌려주지 않는다. `anchormind db separate-role`이 그 계정을 만들고 필요한 권한만 준다.
+## 정책이 허용하는 행
 
-지금 정책이 적용되는지는 `anchormind health --check-rls`나 관리자 화면 설정의 "확인이 필요한 것"에서 본다.
-
----
-
-## 정책이 보는 두 축
-
-| 축 | 세션 변수 | 동작 |
+| 기준 | 세션 변수 | 볼 수 있는 행 |
 |-|-|-|
-| 에이전트 | `app.current_agent_id` | 값이 일치하거나 행이 `default`이면 허용. `system`과 `admin`은 전체 허용 |
-| API 키 | `app.current_key_ids`, `app.current_key_id` | 둘 다 비어 있으면 키 범위 없음으로 보고 종전대로 동작. 값이 있으면 목록(쉼표로 잇는다) 안의 키 소유 행만 허용. 키 없는(마스터) 행은 허용하지 않는다 |
+| agent | `app.current_agent_id` | 같은 agent의 행과 `default` 행. `system`과 `admin`은 전체 |
+| API 키 | `app.current_key_ids`, `app.current_key_id` | 값에 있는 키의 행. 키가 없는 마스터 행은 보이지 않는다. 둘 다 비어 있으면 키로 나누지 않는다 |
 
-변수는 두 실행기가 설정한다.
+서버가 질의마다 이 값을 정한다. 그룹으로 기억을 함께 읽는 키는 읽을 수 있는 키가 모두 목록에 들어간다. 마스터 키 요청은 키로 나누지 않는다.
 
-- `lib/tools/db.js`의 `queryWithAgentVector`는 에이전트와 키 목록을 함께 건다.
-- `lib/tools/row-scope.js`의 `queryScoped`, `applyRowScope`, `beginScoped`는 풀로 바로 보내는 질의와 자체 트랜잭션에 키 목록이나 주체를 건다. 관리 API와 CLI의 질의는 `admin`, 백그라운드 작업(정리 주기, 임베딩 작업자, 스케줄러, 할당량 회계, 기동 점검)은 `system` 주체로 실행한다.
+## 적용 순서
 
-`row-scope.js`의 실행기는 정책이 접속 역할에 적용될 때만 설정을 건다. 표 소유자로 접속하고 FORCE가 꺼진 구성에서는 질의를 그대로 보내므로 왕복이 늘지 않는다. 적용 여부는 `row_security_active()`로 확인해 1분 동안 기억한다. FORCE를 켜거나 끄면 1분 안에 반영된다.
+### 1. 준비
 
-키 목록(`app.current_key_ids`)에는 질의의 키 격리 절이 넣은 키가 들어간다. `lib/memory/keyScope.js`의 도우미(`keyScopeClause` 등)는 절에 넣은 키 id를 바인딩 배열의 기호 속성에 적고(`lib/tools/key-scope-ids.js`), 실행기가 그 목록을 넘긴다. 그룹 공유 읽기는 자기 키와 읽을 수 있는 멤버 키가 함께 목록에 들어가므로 정책을 통과한다. 바인딩 배열을 펼쳐 새 배열을 만들면 목록이 따라가지 않으므로 같은 배열을 실행기에 넘긴다.
+- 적용 전에 [백업](backup-restore.md)한다.
+- 끝나지 않은 가져오기 작업이 있으면 먼저 끝낸다. 재개 기록이 접속 계정에 묶여 있어 계정을 바꾸면 이어서 할 수 없다. 남은 작업은 다음 질의로 본다.
+  ```sql
+  SELECT id, line FROM agent_memory.import_jobs WHERE NOT completed;
+  ```
 
-정책은 세션 변수를 `(SELECT ...)`로 감싸 질의마다 한 번만 읽는다(마이그레이션 103). 정책을 새로 쓰거나 고칠 때도 이렇게 쓴다. 감싸지 않으면 행마다 다시 읽어서, 기억이 많은 키의 검색이 두 배 가까이 느려진다.
+### 2. 스테이징에서 확인
 
-정책이 적용되면 PostgreSQL은 배열 겹침(`&&`)과 본문 낱말 검색(`@@`)의 GIN 색인을 정책보다 먼저 쓰지 않는다. API 키로 하는 검색은 키 색인으로 범위를 좁히므로 영향이 작고, 마스터 키로 하는 키워드 검색은 표 전체를 읽는다.
+운영과 구조가 같은 별도 DB에서 3단계를 먼저 해 본다. 새 계정으로 서버를 띄우고 remember, recall, context, link, amend, forget, reflect, memory_stats, 관리자 가져오기가 정상 응답하는지 본다. `agentId`를 나눠 쓴다면 각 agent의 기억이 그대로 나오는지도 본다.
 
-정책이 키 축을 보지 않는 질의는 두 가지다.
-
-- 마스터 키 요청. 키 목록이 비어 있고, 정책은 빈 값을 키 범위 없음으로 읽는다.
-- 앞선 범위 질의가 고른 id로만 쓰는 후속 문장(접근 수 갱신, 링크 기록, 삭제 뒤 참조 정리). SQL에 키 조건이 없어서 키 목록을 넘기지 않고 에이전트 축만 받는다.
-
-`queryScoped`로 보내는 요청 경로 질의는 에이전트 변수를 걸지 않는다. 그래서 정책이 적용되는 접속에서는 `default` 에이전트의 행만 읽는다. `agentId`를 나눠 쓰는 배포는 3단계에서 해당 경로의 결과를 확인한다.
-
----
-
-## 적용 절차
-
-### 1. 서버가 쓰는 계정 만들기
-
-서버의 `.env`가 있는 폴더에서 실행한다.
-
-```bash
-anchormind db separate-role --dry-run   # 실행할 SQL만 본다
-anchormind db separate-role --write     # 계정을 만들고 .env를 고친다
-```
-
-명령은 다음 일을 한다.
-
-- 로그인할 수 있고 표를 소유하지 않는 계정을 만든다(기본 이름 `memento_app`, `--role`로 바꾼다).
-- `agent_memory`의 표를 읽고 쓰는 권한, 시퀀스와 함수 권한, pgvector와 pg_trgm이 있는 스키마의 사용 권한을 준다. 앞으로 마이그레이션이 만드는 표에도 같은 권한이 붙는다.
-- 새 계정으로 접속해 정책이 적용되는지 확인한다.
-- `--write`이면 `.env`의 값을 바꾼다. `--write`가 없으면 바꿀 값을 출력한다.
-
-| 변수 | 값 |
-|-|-|
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL` | 새 계정 |
-| `MEMENTO_DB_OWNER_URL` | 지금까지 쓰던 소유자 계정의 접속 주소. 마이그레이션과 임베딩 열 변경이 쓴다 |
-| `MEMENTO_DB_REQUIRE_RLS` | `true`. 정책이 적용되지 않는 계정으로는 서버가 뜨지 않는다 |
-
-지금 계정에 계정을 만들 권한이 없으면 DB 관리자가 실행할 SQL을 출력하고 끝난다. 이미 있는 계정이면 비밀번호와 권한을 다시 맞춘다.
-
-`.env`를 바꾼 뒤 서버를 다시 시작한다. 여러 서버가 같은 DB를 쓰면 서버마다 `.env`를 바꾼다.
-
-표 전체를 다루는 명령은 소유자 계정으로 실행한다. 새 계정으로 실행하면 백업은 정책 오류로 끝나고, `scripts/`의 백필과 정리 명령은 `default` 에이전트의 행만 처리한다.
-
-- 백업(`scripts/ops/backup.sh`): `PGUSER`와 비밀번호를 소유자 계정으로 준다.
-- `scripts/`의 백필과 정리 명령: 명령 앞에 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`을 소유자 계정의 값으로 준다.
-- 마이그레이션(`npm run migrate`): `MEMENTO_DB_OWNER_URL`을 스스로 읽으므로 그대로 실행한다.
-
-### 2. 키 범위 전달 확인
-
-정책 자체는 `tests/db-concurrency/rls-key-list.test.js`가 FORCE와 소유자가 아닌 역할(NOBYPASSRLS)로 확인한다. 이 시험은 키 목록 안의 키 파편만 보이는지, 목록이 비면 키 축을 보지 않는지 본다. system 주체가 전체를 보는지, 목록 밖 키의 행을 쓸 수 없는지도 본다. 키 격리 절의 키 목록이 `queryWithAgentVector`와 `queryScoped`를 거쳐 `app.current_key_ids`로 넘어가는지도 확인한다.
-
-```
-DOTENV_CONFIG_PATH=.env.test REDIS_ENABLED=false node --experimental-test-module-mocks --test tests/db-concurrency/rls-key-list.test.js
-```
-
-두 표를 건드리는 질의가 실행기를 거치는지는 구조 검사가 본다. 풀에 바로 보내는 질의, 범위를 걸지 않은 자체 트랜잭션, 키 조건을 손으로 쓰고 키 목록을 넘기지 않는 질의가 있으면 실패한다.
-
-```
-node --test tests/structure/row-scope.test.js
-```
-
-### 3. 스테이징 검증
-
-운영과 같은 스키마의 별도 DB에서 비소유자 런타임 역할로 전 도구 경로를 돌린다. 최소한 remember, recall, context, link, amend, forget, reflect, memory_stats, 관리자 가져오기와 작업자가 정상 응답해야 한다.
-
-```bash
-anchormind health --check-rls --strict --json
-```
-
-명령은 현재 CLI의 주 DB 접속을 검사한다. `MEMENTO_DB_REQUIRE_RLS=true`로 서버를 시작하면 주 DB와 배치 DB 모두에서 정책 적용, 표 소유자 권한, 우회 역할의 접근 가능성을 검사한다. 실패하면 요청 수신을 시작하기 전에 종료 코드 78로 끝난다. 이 검사는 권한 행렬과 업무별 동작 시험을 보완한다.
-
-마이그레이션 087 이후에는 후보 런타임 역할에 `ALTER ROLE memento_app IN DATABASE memento SET app.require_row_scope = 'on';`을 적용해 키·전역·서비스 스코프가 없는 트랜잭션을 거부할 수 있다. 새 연결부터 적용된다. 켜진 연결의 기동 점검은 `required_row_scope` 정책도 확인한다. 구 버전 앱이 사용하는 DB 역할에는 기존 설정을 유지한다.
-
-TLS는 `NODE_EXTRA_CA_CERTS`에 승인된 사설 CA 파일을 지정하고 인증서 이름과 같은 `POSTGRES_HOST`에 `PGSSLMODE=verify-full`로 연결해 확인한다. 배치 DB에 별도 URL을 쓰면 해당 URL에도 검증 옵션을 적용한다. 승인한 CA와 올바른 호스트 이름으로만 연결되는지 검증한 뒤 런타임 설정을 전환한다.
-
-소유자 경로까지 RLS를 적용하는 경우에는 마이그레이션·백업·복원 절차를 먼저 검증한 뒤 아래 설정도 시험한다.
-
-```sql
-ALTER TABLE agent_memory.fragments      FORCE ROW LEVEL SECURITY;
-ALTER TABLE agent_memory.fragment_links FORCE ROW LEVEL SECURITY;
-```
-
-검증 질의:
+DB만으로 막히는지는 새 계정으로 접속해 확인한다. 아래 결과가 0이어야 한다.
 
 ```sql
 SET app.current_agent_id = 'default';
@@ -121,25 +41,74 @@ SET app.current_key_id   = '<키 A>';
 SELECT count(*) FROM agent_memory.fragments WHERE key_id = '<키 B>';
 ```
 
-결과가 0이어야 한다. 애플리케이션 필터 없이 DB만으로 막히는지를 보는 것이 목적이다.
+### 3. 서버가 쓸 계정 만들기
 
-### 4. 운영 적용
+서버의 `.env`가 있는 폴더에서 실행한다.
 
-스테이징에서 전 경로가 통과하면 검증된 비소유자 역할과 동일한 정책으로 전환하고 연결 풀을 다시 연다. `/health/ready`와 허용된 호출, 범위가 제한된 호출을 확인한다.
+```bash
+anchormind db separate-role --dry-run   # 실행할 SQL만 보기
+anchormind db separate-role --write     # 계정을 만들고 .env 고치기
+```
 
-재개 가져오기의 체크포인트는 작업을 만든 DB 역할에 연결된다. 역할 교체 전에 `agent_memory.import_jobs`의 미완료 작업을 기존 역할에서 끝내고 신규 가져오기 요청을 잠시 멈춘다. 교체 후에는 새 역할로 가져오기를 재개한다.
+이 명령은 표를 소유하지 않는 계정을 만들고 필요한 권한만 준다. 계정 이름은 `memento_app`이고 `--role`로 바꾼다. 앞으로 마이그레이션이 만드는 표에도 같은 권한이 붙는다. 만든 뒤에는 새 계정으로 접속해 정책이 적용되는지 확인한다.
 
----
+`--write`는 `.env`에서 다음 값을 바꾼다. `--write`를 빼면 바꿀 값을 화면에 출력한다.
+
+| 변수 | 값 |
+|-|-|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD` | 새 계정 |
+| `MEMENTO_DB_OWNER_URL` | 지금까지 쓰던 소유자 계정의 접속 주소. 마이그레이션과 임베딩 열 변경에 쓴다 |
+| `MEMENTO_DB_REQUIRE_RLS` | `true`. 정책이 적용되지 않는 계정이면 서버가 시작하지 않고 종료 코드 78로 끝난다 |
+
+- 지금 계정에 계정을 만들 권한이 없으면 DB 관리자가 실행할 SQL을 출력하고 종료 코드 1로 끝난다.
+- 실행할 때마다 비밀번호를 새로 만든다. 서버 여러 대가 같은 DB를 쓰면 한 번만 실행하고 나머지 서버의 `.env`에는 같은 값을 적는다.
+- `DATABASE_URL`은 바뀌지 않는다. 서버는 `POSTGRES_*`로 접속하고 `DATABASE_URL`은 일부 스크립트만 읽는다.
+- `BATCH_DATABASE_URL`을 쓰면 그 주소의 계정도 직접 바꾼다.
+
+### 4. 서버를 다시 시작하고 확인
+
+```bash
+anchormind health --check-rls --strict --json
+```
+
+`/health/ready`가 200이고, 키로 recall했을 때 그 키의 기억이 나오면 끝났다.
+
+서버와 DB 사이에 TLS를 쓰려면 `POSTGRES_HOST`를 인증서의 이름과 맞추고 `PGSSLMODE=verify-full`로 연결한다. 사설 인증 기관을 쓰면 `NODE_EXTRA_CA_CERTS`에 CA 파일을 지정한다.
+
+## 소유자 계정으로 실행할 명령
+
+표 전체를 다루는 명령은 소유자 계정으로 실행한다. 새 계정으로 실행하면 백업은 오류로 끝나고, 백필과 정리 명령은 `default` agent의 행만 처리한다.
+
+| 명령 | 방법 |
+|-|-|
+| `npm run migrate` | `MEMENTO_DB_OWNER_URL`을 읽으므로 그대로 실행한다 |
+| `scripts/ops/backup.sh`와 `PGHOST` 등을 받는 명령 | `PGUSER`와 비밀번호를 소유자 계정으로 준다 |
+| `.env`를 읽는 `scripts/`의 백필과 정리 명령 | 명령 앞에 `POSTGRES_USER`, `POSTGRES_PASSWORD`를 소유자 계정의 값으로 준다 |
+
+## 더 엄격하게 하기
+
+범위가 정해지지 않은 질의까지 막으려면 새 계정에 다음 설정을 준다. 키, 전역, 서비스 가운데 무엇인지 밝히지 않은 질의에는 행을 돌려주지 않는다. 새로 여는 연결부터 적용되므로 서버를 다시 시작한다. migration-087보다 오래된 서버가 쓰는 계정에는 주지 않는다.
+
+```sql
+ALTER ROLE memento_app IN DATABASE memento SET app.require_row_scope = 'on';
+```
+
+소유자 계정에도 정책을 적용하려면 `FORCE`를 켠다. 마이그레이션, 백업, 복원도 정책의 영향을 받으므로 스테이징에서 이 세 가지를 먼저 확인한다. 서버는 1분 안에 바뀐 상태를 알아챈다.
+
+```sql
+ALTER TABLE agent_memory.fragments      FORCE ROW LEVEL SECURITY;
+ALTER TABLE agent_memory.fragment_links FORCE ROW LEVEL SECURITY;
+```
+
+## 성능
+
+정책이 적용되면 PostgreSQL은 키워드 검색과 본문 단어 검색의 색인보다 정책을 먼저 확인한다. API 키로 하는 검색은 그 키의 기억으로 범위를 좁힌 뒤 찾으므로 차이가 작다. 마스터 키로 하는 키워드 검색은 표 전체를 읽으므로 기억이 많으면 느려진다.
 
 ## 되돌리기
 
-`.env`의 `POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`을 소유자 계정으로 되돌리고 `MEMENTO_DB_OWNER_URL`과 `MEMENTO_DB_REQUIRE_RLS`를 지운 뒤 서버를 다시 시작한다. 데이터와 표는 바뀌지 않는다. 만든 계정은 그대로 두어도 된다.
+`.env`의 `POSTGRES_USER`, `POSTGRES_PASSWORD`를 소유자 계정으로 되돌리고 `MEMENTO_DB_OWNER_URL`과 `MEMENTO_DB_REQUIRE_RLS`를 지운 뒤 서버를 다시 시작한다. 데이터와 표는 바뀌지 않는다. 만든 계정은 그대로 두어도 된다.
 
----
-
-## 확인 질의
-
-현재 상태를 보려면 다음을 쓴다.
+## 상태를 보는 질의
 
 ```sql
 SELECT c.relname, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced

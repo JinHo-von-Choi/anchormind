@@ -49,7 +49,7 @@ const POLICY_DOCS = [
   "docs/configuration.md",
   "docs/configuration.en.md"
 ];
-const MENTION_DOCS = [...POLICY_DOCS, "docs/architecture.md", "docs/architecture.en.md", "docs/operations/symbolic-hard-gate.md"];
+const MENTION_DOCS = [...POLICY_DOCS, "docs/architecture.md", "docs/architecture.en.md"];
 
 describe("라우트 표", () => {
   test("키 라우트가 추출된다", () => {

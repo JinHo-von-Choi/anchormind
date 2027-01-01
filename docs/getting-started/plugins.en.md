@@ -1,48 +1,27 @@
----
-title: "Plugin Install (Claude Code, Codex)"
-date: 2026-10-03
-author: 최진호
-updated: 2026-10-03
----
-
 # Plugin Install (Claude Code, Codex)
 
-The AnchorMind plugin installs the MCP connection, the session hooks and the skill in one step. Setting the hooks up by hand is described in [Hook Setup](hooks.en.md); the plugin ships the same hooks as a bundle. The plugin sources are `integrations/claude-code` and `integrations/codex` in the repository, and `anchormind init` turns them into a local plugin marketplace directory.
+The plugin installs everything you need to use AnchorMind in one step. If you only want the hooks, follow [Hook Setup](hooks.en.md).
 
-| Part | Claude Code | Codex |
+| What is installed | Claude Code | Codex |
 |-|-|-|
-| MCP connection | Plugin `.mcp.json` (server URL and key come from plugin settings) | Registered in `~/.codex/config.toml` (only the environment variable name of the key is written) |
-| Hooks | `SessionStart` (startup, resume, compact), `SessionEnd` | `SessionStart`, `SessionEnd` |
-| Skill | `skills/anchormind` (core memory tool rules, details through `get_skill_guide`) | None (server instructions and `get_skill_guide`) |
-| Key storage | Operating system credential store (`sensitive` setting) | Environment variable `MEMENTO_CLI_KEY` |
+| MCP connection | Included. The address and key are asked for during installation | You add it to `~/.codex/config.toml` |
+| Hooks | Load memories at session start, save a summary at session end | Same |
+| Skill | Rules for using the memory tools | The agent reads them with the `get_skill_guide` tool |
+| Where the key is kept | Operating system credential store | Environment variable `MEMENTO_CLI_KEY` |
 
-The API key is not written to any plugin file.
+The API key is never written to a plugin file.
 
 ## Preparation
 
-1. Create an API key for this purpose in the admin console. Grant read for session start injection only, or read and write to also record session end reflections. To use per project workspaces, add the workspace names to the key's `allowed_workspaces` ([Workspace selection](hooks.en.md#workspace-selection)).
-2. The hooks run `anchormind hook`, so the `anchormind` command must be on PATH. If you installed from the repository, run `npm link` in the repository root.
-3. Keep the key in a shell environment variable. Never write the key into a configuration file or on the command line.
+1. Create an API key in the admin console. Give it read and write permission and put your project names in `allowed_workspaces`. How the server picks a project from the working folder is in [Hook Setup](hooks.en.md#how-the-workspace-is-chosen).
+2. Put the `anchormind` command on PATH. Run `npm link` in the repository root, or install it with `npm install -g anchormind-mcp`. The hooks run this command.
+3. Keep the server address and key in shell environment variables.
 
    ```bash
    # ~/.bashrc, ~/.zshrc, or the environment exported by your secret manager
    export MEMENTO_CLI_REMOTE="https://memento.example.com/mcp"
    export MEMENTO_CLI_KEY="<issued API key>"
    ```
-
-## Creating the plugin files
-
-`anchormind init` is a dry-run by default. It prints the files it would create and a diff against existing files, and writes nothing.
-
-```bash
-anchormind init --target claude          # check only
-anchormind init --target claude --write  # write to ~/.anchormind/claude-code
-```
-
-- `--dir <path>` changes the location. The defaults are `~/.anchormind/claude-code` and `~/.anchormind/codex`.
-- An existing file with different content is reported as `conflict`, and without `--force` no file is written at all. Leave out `--force` to keep files you edited yourself.
-- A path that holds a directory or symbolic link is never written, even with `--force`.
-- After upgrading the server, running the same command again reports only the changed files as `conflict`. Review them, replace them with `--write --force`, and update the plugin in the harness.
 
 ## Claude Code
 
@@ -52,33 +31,26 @@ claude plugin marketplace add ~/.anchormind/claude-code
 claude plugin install anchormind@anchormind-local
 ```
 
-When the plugin is enabled, Claude Code asks for two values.
+Claude Code asks for two values when you enable the plugin.
 
-| Setting | Content | Stored in |
+| Value | Content | Stored in |
 |-|-|-|
-| `server_url` | MCP URL, for example `https://memento.example.com/mcp` | `pluginConfigs` in `settings.json` |
-| `api_key` | The issued API key | Operating system credential store |
+| `server_url` | MCP address, for example `https://memento.example.com/mcp` | `pluginConfigs` in `settings.json` |
+| `api_key` | API key | Operating system credential store |
 
-To set the values from the command line, pass them to `claude plugin configure` on standard input. The key is read from the environment variable and serialized as JSON, so it does not appear on the command line or in the shell history, and a key containing `"` or `\` still yields valid JSON.
+To set them with a command instead, pass the environment variables on standard input. The key then stays out of your shell history.
 
 ```bash
 node -e 'process.stdout.write(JSON.stringify({ server_url: process.env.MEMENTO_CLI_REMOTE, api_key: process.env.MEMENTO_CLI_KEY }))' \
   | claude plugin configure anchormind@anchormind-local --values-stdin
 ```
 
-- The MCP connection is filled from `${user_config.server_url}` and `${user_config.api_key}`.
-- Hook processes receive the same values as `CLAUDE_PLUGIN_OPTION_SERVER_URL` and `CLAUDE_PLUGIN_OPTION_API_KEY`. When both are present, `anchormind hook` uses them before the `MEMENTO_CLI_REMOTE`, `MEMENTO_CLI_KEY` pair, so the hooks and the MCP connection use the same server and key. When only one is present both are ignored with a warning. The URL and key are always a pair from one source, and the `.env` of the repository being worked on is not read.
-- If you already added the same hooks to `~/.claude/settings.json` following [Hook Setup](hooks.en.md), remove them. With both in place, injection and reflection run twice.
-- To try the plugin without installing it, run `claude --plugin-dir integrations/claude-code` from the repository.
-- Update: `anchormind init --target claude --write --force`, then `claude plugin update anchormind@anchormind-local` (applies after a restart).
+Open a new session and check that `/mcp` shows `anchormind` as connected.
 
-Check:
-
-```bash
-claude plugin validate ~/.anchormind/claude-code
-```
-
-In a new session, `/mcp` shows `anchormind` connected, and the memory injection (`[ANCHOR MEMORY]` and so on) is in the context before the first response.
+- The hooks use the same address and key. Claude Code passes them as `CLAUDE_PLUGIN_OPTION_SERVER_URL` and `CLAUDE_PLUGIN_OPTION_API_KEY`. When both are set, they take precedence over `MEMENTO_CLI_REMOTE` and `MEMENTO_CLI_KEY`.
+- If you added the [hooks](hooks.en.md) to `~/.claude/settings.json` by hand, remove them. With both in place, memories are loaded twice and the summary is saved twice.
+- To try the plugin without installing it, run `claude --plugin-dir integrations/claude-code` in the repository.
+- `claude plugin validate ~/.anchormind/claude-code` checks that the files are valid.
 
 ## Codex
 
@@ -86,32 +58,58 @@ In a new session, `/mcp` shows `anchormind` connected, and the memory injection 
 anchormind init --target codex --url "$MEMENTO_CLI_REMOTE" --write
 codex plugin marketplace add ~/.anchormind/codex
 codex plugin add anchormind@anchormind-local
+codex mcp add anchormind --url "$MEMENTO_CLI_REMOTE" --bearer-token-env-var MEMENTO_CLI_KEY
 ```
 
-1. In Codex, review and trust the plugin hooks with `/hooks`. Untrusted hooks do not run.
-2. Register the MCP server in `~/.codex/config.toml`. Write the environment variable name, not the key value.
+The last line registers the MCP server in `~/.codex/config.toml`. Written by hand, the entry looks like this.
 
-   ```toml
-   [mcp_servers.anchormind]
-   url = "https://memento.example.com/mcp"
-   bearer_token_env_var = "MEMENTO_CLI_KEY"
-   ```
+```toml
+[mcp_servers.anchormind]
+url = "https://memento.example.com/mcp"
+bearer_token_env_var = "MEMENTO_CLI_KEY"
+```
 
-   The same setting can be added with a command: `codex mcp add anchormind --url https://memento.example.com/mcp --bearer-token-env-var MEMENTO_CLI_KEY`.
-3. `MEMENTO_CLI_REMOTE` and `MEMENTO_CLI_KEY` must be present in the environment Codex runs in. Both the MCP connection and the hooks read them.
+The MCP connection is not part of the plugin because `mcp.json` in a Codex plugin does not fill environment variables into headers. You would have to write the key into the file.
 
-- The Codex plugin format (Agent Plugins) does not substitute environment variables in `mcp.json` header values and forbids secrets there, so the MCP connection that needs the key lives in `config.toml` instead of the plugin.
-- Codex hands over a file path instead of the hook output when the output exceeds about 2500 tokens, so the server keeps the Codex injection budget at 1500 tokens.
-- Update: `anchormind init --target codex --write --force`, then reinstall the plugin in Codex (`codex plugin remove anchormind@anchormind-local`, `codex plugin add anchormind@anchormind-local`).
+After installing, open `/hooks` in Codex and mark the plugin hooks as trusted. Untrusted hooks do not run. The MCP connection and the hooks both need `MEMENTO_CLI_REMOTE` and `MEMENTO_CLI_KEY` in the environment that starts Codex.
+
+## `anchormind init` Options
+
+Without `--write`, it only shows the files it would create and how they differ from existing files.
+
+| Option | What it does |
+|-|-|
+| `--target claude\|codex` | Chooses which client's plugin to create |
+| `--dir <path>` | Where to create it. Default: `~/.anchormind/claude-code`, `~/.anchormind/codex` |
+| `--url <address>` | MCP address to show in the Codex instructions |
+| `--write` | Writes the files |
+| `--force` | Also replaces existing files whose content differs. It does not replace directories or symbolic links |
+
+If an existing file differs, `init` marks it as `conflict` and stops, so files you edited are not lost.
+
+## Updating
+
+After you upgrade the server, create the plugin files again. If you edited any of them, run the command without `--write` first to see the differences.
+
+```bash
+# Claude Code (applies after a restart)
+anchormind init --target claude --write --force
+claude plugin update anchormind@anchormind-local
+
+# Codex
+anchormind init --target codex --write --force
+codex plugin remove anchormind@anchormind-local
+codex plugin add anchormind@anchormind-local
+```
 
 ## Troubleshooting
 
-| Symptom | Check |
+| Symptom | What to check |
 |-|-|
-| No memory is injected at session start | `anchormind` is on PATH (`which anchormind`), the key has read permission, the server's `MEMENTO_HOOK_ENDPOINTS` is `on` |
-| No reflection is recorded | The key has write permission; server metric `memento_hook_reflect_total{outcome}` |
-| Memories of other projects mix in | The key's `allowed_workspaces` and the [Workspace selection](hooks.en.md#workspace-selection) rules |
-| `init` stops with `conflict` | Review the diff; if you made no edits, use `--write --force` |
-| Codex hooks do not run | Whether you trusted them in `/hooks`, and whether `config.toml` sets `[features] hooks = false` |
+| No memories appear at session start | `which anchormind`, read permission on the key, `MEMENTO_HOOK_ENDPOINTS=on` on the server |
+| No summary is saved at session end | Write permission on the key, server metric `memento_hook_reflect_total{outcome}` |
+| Memories from another project are mixed in | `allowed_workspaces` and `default_workspace` on the key |
+| `init` stops with `conflict` | Look at the differences. If you made no edits, run it again with `--write --force` |
+| Codex hooks do not run | Whether you trusted them in `/hooks`, and whether `[features]` in `config.toml` has `hooks = false` |
 
-Hook response codes and error strings are in [Hook Setup](hooks.en.md#response-codes).
+The error codes that hooks return are in [Hook Setup](hooks.en.md#when-a-hook-fails).

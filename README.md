@@ -27,7 +27,7 @@
 
 ## 이게 뭔데
 
-AI 에이전트(Claude Code, Cursor, Codex 등)에 세션이 끝난 뒤에도 남는 장기 기억을 붙여 주는 MCP 서버다. 직접 호스팅하며, 기억은 PostgreSQL에 저장한다.
+AI 에이전트(Claude Code, Cursor, Codex 등)에 세션이 끝난 뒤에도 남는 장기 기억을 붙여 주는 MCP 서버다. 내 서버에 직접 설치하고 기억은 PostgreSQL에 저장한다.
 
 에이전트는 세션이 끝나면 앞선 대화를 잊는다. 짧게 말해, 다시 설명해야 한다. 프로젝트 설정, 어제 해결한 버그, 선호하는 작업 방식처럼 매번 반복하기 번거로운 내용을 AnchorMind가 짧은 단위(파편)로 저장해 두고, 다음 세션에서 필요한 것만 꺼내 준다.
 
@@ -112,7 +112,7 @@ node bin/memento.js settings seal-key --write   # 관리자 화면에 저장할 
 
 `.env`를 열고 두 가지만 바꾼다.
 
-- `MEMENTO_ACCESS_KEY`를 `change-me`가 아닌 값으로 바꾼다. 이 값은 마스터 키이며, `Authorization: Bearer` 토큰으로 쓰인다.
+- `MEMENTO_ACCESS_KEY`를 `change-me`가 아닌 값으로 바꾼다. 에이전트를 연결하고 관리자 화면에 로그인할 때 쓰는 마스터 키다.
 - 파일 끝에 있는 아래 세 줄의 주석을 푼다. 외부 API 키 없이 자연어 검색을 쓰기 위한 로컬 임베딩 설정이다.
 
 ```
@@ -129,7 +129,7 @@ node scripts/post-migrate-flexible-embedding-dims.js
 node server.js
 ```
 
-처음 실행할 때 임베딩 모델을 내려받는다. 용량은 약 120MB다.
+처음 실행하면 모순 판정 모델(약 280MB)을 내려받고, 임베딩 모델(약 120MB)은 처음 쓸 때 내려받는다.
 
 **3. 확인**
 
@@ -137,14 +137,16 @@ node server.js
 curl http://localhost:57332/health
 ```
 
-`{"status":"healthy", ...}`가 나오면 정상이다. 저장과 조회까지 한 번에 확인하려면 [First Memory Flow](docs/getting-started/first-memory-flow.md)를 따라 한다.
+`{"status":"healthy", ...}`가 나오면 정상이다. 저장과 검색까지 확인하려면 [설치 가이드](docs/INSTALL.md)의 curl 예시를 따라 한다.
 
 더 필요한 경우:
 
-- 질문에 답하면서 `.env` 만들기, 외부 임베딩 API 쓰기: [INSTALL.md](docs/INSTALL.md)
-- 설치를 AI 어시스턴트에게 맡기기: [INSTALL.md](docs/INSTALL.md#ai에게-맡기기)
+- 질문에 답하면서 `.env` 만들기, 버전과 메모리 확인: [설치 가이드](docs/INSTALL.md)
+- 설치를 AI 어시스턴트에게 맡기기: [설치 가이드의 프롬프트](docs/INSTALL.md#ai에게-맡기기)
+- 외부 임베딩 API나 다른 모델 쓰기: [임베딩](docs/embedding.md)
+- API 키 하나로 여러 프로젝트를 쓸 때 프로젝트마다 같은 문장을 따로 저장하기: [설치 가이드](docs/INSTALL.md) 4번
 - Docker로 계속 운영하기: [Production Docker](docs/operations/production-docker.md)
-- Windows: [WSL2 가이드](docs/getting-started/windows-wsl2.md)
+- Windows: [Windows 설치](docs/getting-started/windows.md)
 - 막혔을 때: [문제 해결](docs/getting-started/troubleshooting.md)
 
 ### 에이전트에 연결
@@ -158,15 +160,15 @@ claude mcp add anchormind http://localhost:57332/mcp \
   --header "Authorization: Bearer YOUR_ACCESS_KEY"
 ```
 
-`claude mcp list`에서 `Connected`가 보이면 연결된 상태다. Claude Code는 `settings.json`에 직접 적은 HTTP MCP 서버를 인식하지 않으므로, 위 명령이나 `.mcp.json`을 써야 한다.
+`claude mcp list`에서 `Connected`가 보이면 연결된 상태다. Claude Code는 `settings.json`에 직접 적은 HTTP MCP 서버를 인식하지 않으므로 위 명령이나 `.mcp.json`을 써야 한다.
 
-Cursor, Codex, Windsurf, Claude.ai Web, ChatGPT 등 다른 클라이언트 연결 방법은 [클라이언트별 연결](docs/getting-started/clients.md)에 정리되어 있다.
+Cursor, Codex, Windsurf, Claude.ai Web, ChatGPT 등 다른 클라이언트 연결 방법은 [클라이언트별 연결](docs/getting-started/clients.md)에 있다.
 
 연결한 뒤 에이전트가 기억 도구를 알아서 쓰게 하려면 [아래 FAQ](#에이전트가-기억-도구를-알아서-쓰게-하려면)를 보면 된다.
 
 ## 자주 묻는 질문
 
-질문 하나에 답 하나만 싣는다. 찾는 내용이 없으면 [문제 해결](docs/getting-started/troubleshooting.md)이나 [이슈](https://github.com/JinHo-von-Choi/anchormind/issues)를 확인한다.
+찾는 내용이 없으면 [문제 해결](docs/getting-started/troubleshooting.md)이나 [이슈](https://github.com/JinHo-von-Choi/anchormind/issues)를 확인한다.
 
 ### 이게 맞는 도구인가
 
@@ -188,7 +190,7 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 
 #### 쓰던 도구에서 옮길 이유가 있는지 어떻게 판단하나?
 
-아래 셋 중 하나라도 해당하면 써 볼 만하다. 셋 다 아니라면 지금 쓰는 도구로도 충분하다.
+아래 셋 중 하나라도 해당하면 써 볼 만하다.
 
 - 데이터를 내 서버에 둬야 한다.
 - 여러 에이전트와 기기에서 같은 기억을 써야 한다.
@@ -197,29 +199,25 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 #### 어떤 경우에 맞지 않나?
 
 - 기억할 내용이 `CLAUDE.md` 한 장에 들어갈 정도면 파일이 더 간단하다.
-- PostgreSQL(pgvector)을 운영해야 한다.
-- 검색은 사실 단위에 맞춰져 있다. 긴 추론을 합성하는 질문에는 약하다([벤치마크](#벤치마크)).
+- PostgreSQL(pgvector)을 운영하기 어려운 환경이면 다른 도구가 낫다.
+- 검색이 사실 단위에 맞춰져 있어서, 여러 대화를 모아 긴 추론을 해야 하는 질문은 상대적으로 약하다([벤치마크](#벤치마크)).
 
 ### 설치와 요구사항
 
 #### 임베딩 모델이나 OpenAI 키가 꼭 필요한가?
 
-필수는 아니다. PostgreSQL만 있어도 저장, 키워드 회상, 링크, 관리 기능은 동작한다. 다만 임베딩이 없으면 자연어 질문(`text` 질의)은 본문 어휘 채널(형태소 전문 검색)로 찾으므로, 질문의 낱말이 본문에 있는 파편만 찾는다. 낱말은 달라도 뜻이 비슷한 파편까지 찾으려면 임베딩이 있어야 해서 위 설치 절차에 로컬 임베딩을 포함했다.
+필수는 아니다. PostgreSQL만 있어도 저장, 검색, 링크, 관리 기능은 동작한다. 다만 임베딩이 없으면 질문의 낱말이 본문에 그대로 있는 기억만 찾는다. 낱말은 달라도 뜻이 비슷한 기억까지 찾으려면 임베딩이 있어야 해서 위 설치 절차에 로컬 임베딩을 넣었다.
 
 #### 임베딩은 로컬 모델과 외부 API 중 무엇을 쓰나?
 
 - 로컬 모델: `.env`에 `EMBEDDING_PROVIDER=transformers`를 둔다. API 키가 필요 없고 본문이 외부로 나가지 않는다.
 - 외부 API: OpenAI 같은 임베딩 API 키를 쓴다.
 
-한 DB 안에서 두 방식을 바꿔 가며 섞어 쓸 수는 없다. 벡터 차원이 달라지기 때문이다. 자세한 내용은 [로컬 임베딩 가이드](docs/embedding-local.md)를 본다.
+한 DB에서 두 방식을 섞어 쓸 수는 없다. 모델마다 벡터의 차원과 의미가 다르기 때문이다. 바꾸는 순서는 [임베딩](docs/embedding.md)에 있다.
 
 #### Redis가 필요한가?
 
-필요 없다. Redis를 붙이면 검색 캐시와 세션 활동 추적이 켜진다.
-
-#### Redis 없이 쓰면 달라지는 점은?
-
-새로 저장한 파편이 자연어 검색에 잡히기까지 최대 5분이 걸릴 수 있다. 서버가 5분마다 임베딩을 만들기 때문이다. 키워드 검색은 바로 된다.
+필요 없다. Redis를 붙이면 검색 캐시와 세션 활동 추적이 켜지고, 새 기억의 임베딩을 저장하자마자 만든다. 없으면 5분마다 만들기 때문에, 저장한 직후에는 키워드나 본문의 낱말로만 찾힌다.
 
 #### 로컬 모델은 메모리를 얼마나 쓰나?
 
@@ -228,11 +226,7 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 | 로컬 임베딩 (`multilingual-e5-small`) | 약 150MB | 자연어 검색 |
 | 모순 탐지용 NLI (mDeBERTa) | 약 250~280MB | 새 파편이 기존 파편과 모순되는지 판정 |
 
-두 모델을 합치면 서버 프로세스에 약 0.4GB가 더 붙는다. 재정렬 모델(리랭커)은 기본값으로 꺼져 있다. 외부 임베딩 API를 쓰면 로컬 임베딩이 차지하던 메모리는 빠진다. 구성별 수치는 [시스템 요구사항](docs/Requirements.md)에 있다.
-
-#### NLI 모델이 메모리를 쓰지 않게 할 수 있나?
-
-`NLI_SERVICE_URL`로 NLI를 별도 서비스에 맡기면 서버 프로세스에 모델이 올라가지 않는다. `MEMENTO_CONSOLIDATE_DETECT_CONTRADICT=false`는 모순 탐지만 끄는 설정이다. 서버 시작 때 모델은 그대로 로드된다.
+두 모델을 합치면 서버 프로세스에 약 0.4GB가 더 붙는다. 외부 임베딩 API를 쓰면 로컬 임베딩 몫은 빠진다. `NLI_SERVICE_URL`로 NLI를 별도 서비스에 맡기면 NLI 몫도 빠진다. `MEMENTO_CONSOLIDATE_DETECT_CONTRADICT=false`는 모순 탐지만 끄고 모델은 그대로 올린다. 그 밖의 모델은 [설치 가이드](docs/INSTALL.md)에 있다.
 
 ### 에이전트 연동
 
@@ -245,43 +239,44 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 
 #### 기억이 CLAUDE.md의 규칙과 충돌하면?
 
-주입된 기억은 시스템 프롬프트와 지침 파일보다 우선순위가 낮다. "PostgreSQL 15를 쓴다" 같은 사실은 잘 작동하지만, "테스트는 Given-When-Then으로 쓴다" 같은 행동 규칙은 충돌하면 무시될 수 있다. 짧게 말해, 행동 규칙은 `CLAUDE.md`, `AGENTS.md`, 훅, 스킬에 둔다.
+`CLAUDE.md`가 이긴다. 불러온 기억은 시스템 프롬프트와 지침 파일보다 우선순위가 낮다. "PostgreSQL 15를 쓴다" 같은 사실은 기억에 두고, "테스트는 Given-When-Then으로 쓴다" 같은 행동 규칙은 `CLAUDE.md`, `AGENTS.md`, 스킬에 둔다.
 
 #### 기억에 답이 없을 때 에이전트가 알 수 있나?
 
-`recall` 응답의 `_meta.evidence.status`를 보면 된다. `no_evidence`면 찾은 기억이 없고, `partial`이면 질문의 핵심 낱말 일부가 결과에 없다(빠진 낱말은 `uncovered_terms`). 에이전트는 빠진 낱말로 다시 찾거나 "기억에 없다"고 답한다. "몇 번", "언제" 같은 질문에는 근거를 시간순으로 정리한 표와 주제별 시간선 요약이 함께 실린다.
+`recall` 응답의 `_meta.evidence.status`를 보면 된다. `no_evidence`면 찾은 기억이 없고, `partial`이면 질문의 핵심 낱말 일부가 결과에 없다(빠진 낱말은 `uncovered_terms`). 에이전트는 빠진 낱말로 다시 찾거나 "기억에 없다"고 답한다.
 
 ### 데이터와 보안
 
-#### 내 기억은 어디에 저장되나?
+#### 내 기억이 밖으로 나가는 경우가 있나?
 
-내가 운영하는 PostgreSQL에 저장된다.
+기억은 내가 운영하는 PostgreSQL에 저장되고, 설정한 경로로만 밖으로 나간다.
 
-#### 기억이 밖으로 나가는 경우가 있나?
-
-설정한 경로로만 나간다.
-
-- 외부 임베딩 API를 쓰면 저장하는 본문이 그 API로 전송된다. 로컬 임베딩을 쓰면 밖으로 나가지 않는다.
-- 품질 평가와 자동 reflect 같은 LLM 기능은 LLM provider가 필요하다. 기본값은 `gemini-cli`이며, provider는 [바꿀 수 있다](docs/operations/llm-providers.md).
-- 키와 workspace별 `egress_policy`로 외부 LLM 제공자를 제한하고, 나가는 본문은 마스킹하며, 전송 기록을 남긴다([보안과 운영 점검](docs/operations/hardening.md)).
+- 외부 임베딩 API를 쓰면 저장하는 본문이 그 API로 전송된다. 로컬 임베딩을 쓰면 전송되지 않는다.
+- 품질 평가와 자동 회고 같은 기능은 LLM에 본문을 보낸다. 기본값은 `gemini-cli`이고 [다른 LLM으로 바꿀 수 있다](docs/operations/llm-providers.md).
+- 키나 workspace마다 `egress_policy`로 쓸 수 있는 외부 LLM을 정할 수 있다. 나가는 본문의 민감 정보는 가리고 전송 기록을 남긴다.
 
 #### 비밀번호나 토큰을 기억시켜도 되나?
 
-권하지 않는다. 저장할 때 민감 정보 패턴을 가려서 저장하지만 모든 형식을 잡지는 못한다. 비밀값은 환경 변수나 비밀 저장소에 두고, 기억에는 위치만 적는다.
+권하지 않는다. 저장할 때 비밀번호나 토큰처럼 보이는 값을 가리지만 모든 형식을 알아보지는 못한다. 비밀값은 환경 변수나 비밀 저장소에 두고, 기억에는 위치만 적는다.
 
 ### 기억의 품질
 
 #### 틀린 내용이 기억에 들어가는 것을 막을 수 있나?
 
-완전히 막을 수는 없다. 사람도 기억을 다시 떠올릴 때마다 조금씩 달라진다. 그래서 처음부터 전부 막겠다는 쪽보다, 틀린 내용이 퍼지는 범위를 줄이고 문제가 생기면 찾아 고칠 수 있게 하는 쪽으로 만들었다. 방법은 아래 네 항목에 나눠 두었다.
+완전히 막을 수는 없다. 그래서 틀린 내용이 퍼지는 범위를 줄이고, 찾아서 고치기 쉽게 만들었다.
+
+- 외부 문서에서 온 내용처럼 신뢰 등급이 낮은 기억은 세션을 시작할 때 자동으로 넣지 않는다.
+- 에이전트의 지시를 덮어쓰려는 문구는 검토 대기열로 보낸다.
+- 확실하지 않은 내용은 `assertionStatus=inferred`로 저장하고, 확인되면 `verified`, 틀렸으면 `rejected`로 바꾼다.
+- 서버는 서로 모순되는 기억을 찾아낸다. 다만 견줄 기억이 없으면 틀린 줄 알 수 없다. 그래서 중요한 기억은 앵커로 두고 사람이 확인한다.
 
 #### 틀린 기억은 어떻게 고치나?
 
-파편 단위로 저장하므로, 틀린 파편만 `amend`로 고치거나 `forget`으로 지우면 된다. 요약 하나가 통째로 틀어지는 구조는 아니다.
+파편 단위로 저장하므로 틀린 파편만 `amend`로 고치거나 `forget`으로 지우면 된다. 나머지 기억은 그대로 남는다.
 
 #### 새 내용이 기존 내용과 모순되면?
 
-서버가 모순을 감지해 옛 파편을 만료시킨다(앵커는 제외). 그냥 지우지는 않는다. `valid_to`와 `superseded_by`로 이력을 남기며, 자세한 단계는 [Internals](docs/internals.md#모순-탐지-파이프라인)에 정리돼 있다. 어느 쪽이 최신인지는 그 말을 한 시각(`mentionTime`, 없으면 저장 시각)으로 정한다.
+서버가 모순을 찾아 옛 기억을 만료시킨다(앵커는 제외). 지우지는 않고 이력으로 남긴다. 어느 쪽이 최신인지는 그 말을 한 시각(`mentionTime`, 없으면 저장 시각)으로 정한다. 판정하는 방법은 [Architecture](docs/architecture.md)에 있다.
 
 예전 값이 필요하면 `recall`에 `includeHistory: true`를 준다. 현재 값 바로 뒤에 이전 값이 붙는다. 아직 어느 쪽도 정리되지 않은 모순은 결과에 `conflicts_with`로 표시된다.
 
@@ -289,34 +284,27 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 
 그 말을 한 시각과 그 일이 일어난 시각을 따로 둔다. `remember`에 `mentionTime`과 `eventTime`을 줄 수 있고, `eventTime`을 주지 않으면 본문의 "어제", "2026-03-14", "지난주" 같은 표현에서 읽어 낸다. 일어난 순서가 필요하면 `recall`에 `order: "chronological"`을, 사건 시각으로 기간을 거르려면 `timeRange: { from, to, basis: "event" }`를 쓴다.
 
-#### 확실하지 않은 내용은 어떻게 표시하나?
-
-`assertionStatus=inferred`로 저장한다. 이후 확인되면 `verified`, 틀렸다면 `rejected`로 바꾼다.
-
-#### 처음부터 틀리게 저장된 내용도 자동으로 잡아내나?
-
-잡아내지 못한다. 서버가 찾는 것은 서로 모순되는 파편이 새로 들어오는 경우다. 중요한 기억은 앵커로 두고 사람이 확인한다. 외부 문서에서 온 내용처럼 신뢰 등급이 낮은 파편은 세션 시작 때 주입되는 ANCHOR와 CORE에 들어가지 않으며, 에이전트의 지시를 덮어쓰려는 문구는 검토 대기열로 보낸다.
-
 #### 기억이 계속 쌓이면?
 
-중복 병합, 모순 탐지, 중요도 감쇠, TTL 만료가 주기적으로 돈다. 오래 쓰이지 않은 파편은 낮은 계층으로 내려가다가 결국 사라진다. 남겨야 할 파편은 앵커로 지정하면 감쇠와 만료 대상에서 빠진다. 앵커 지정에는 `anchor` 권한이 필요하다.
+서버가 주기적으로 중복을 합치고, 오래 쓰이지 않은 기억의 중요도를 낮추다가 지운다. 꼭 남겨야 할 기억은 앵커로 지정한다. 앵커를 지정하려면 키에 `anchor` 권한이 있어야 한다. 자동으로 지우지 않게 하려면 `MEMENTO_RETENTION_MODE=manual`을 쓴다.
 
 ### 문제 해결
 
 #### 저장했는데 recall에 안 나온다
 
-- `pending_review: true`로 나오면 검토 대기 상태다([문제 해결 17번](docs/getting-started/troubleshooting.md#17-remember한-파편이-recall에-보이지-않거나-pending_review로-나옴)).
-- workspace가 다르면 보이지 않는다. 저장과 조회에 같은 `workspace`를 써야 한다.
-- 자연어 질의만 비면 임베딩이 켜져 있는지 확인한다. Redis 없이 쓰는 경우, 저장 직후 최대 5분 동안은 자연어 검색에 잡히지 않는다. 키워드 검색은 바로 된다.
+- 저장할 때와 찾을 때의 `workspace`가 같은지 본다.
+- Redis 없이 쓰면 저장한 뒤 최대 5분 동안은 키워드나 본문의 낱말로만 찾힌다.
+- `pending_review: true`로 나오면 사람의 승인을 기다리는 상태다. 관리자 화면의 **검토 대기**에서 승인한다.
 
-그 밖의 증상은 [문제 해결](docs/getting-started/troubleshooting.md)에 17개 항목으로 정리돼 있다.
+그 밖의 증상은 [문제 해결](docs/getting-started/troubleshooting.md)에 있다.
 
 #### 이름이 memento-mcp였던 것 같은데?
 
-같은 프로젝트다. 같거나 비슷한 이름의 프로젝트가 많아 AnchorMind로 이름을 바꿨다. 명령어는 `anchormind`와 `memento-mcp`를 모두 쓸 수 있고, 일부 환경 변수는 `MEMENTO_` 접두사를 그대로 쓴다.
+같은 프로젝트다. 같거나 비슷한 이름의 프로젝트가 많아 AnchorMind로 이름을 바꿨다. 명령어는 `anchormind`와 `memento-mcp`를 모두 쓸 수 있고, 환경 변수는 `MEMENTO_` 접두사를 그대로 쓴다.
+
 ## 기억의 단위
 
-기억은 한두 문장짜리 파편으로 저장된다. 파편은 7가지 유형 중 하나다.
+기억은 한두 문장짜리 파편으로 저장된다. 유형은 7가지다.
 
 | 유형 | 내용 |
 |------|------|
@@ -326,9 +314,9 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 | `preference` | 사용자의 스타일과 작업 방식 |
 | `procedure` | 배포, 빌드, 테스트 같은 반복 절차 |
 | `relation` | 엔티티 간 관계와 의존성 |
-| `episode` | 전후관계가 있는 서사(1000자, 나머지는 300자) |
+| `episode` | 앞뒤 사정이 있는 이야기. 1000자까지 저장하고 나머지 유형은 300자까지다 |
 
-주요 도구는 `context`(세션 시작 시 핵심 기억 복원), `recall`(검색), `remember`(저장), `reflect`(세션 종료 시 요약과 다른 작업에 옮겨 쓸 교훈 저장)다. 전체 도구와 사용 규칙은 [SKILL.md](SKILL.md), 기능 전체 목록은 [기능 상세](docs/capabilities.md)에 있다.
+주로 쓰는 도구는 네 가지다. `context`는 세션을 시작할 때 핵심 기억을 불러오고, `recall`은 찾고, `remember`는 저장하고, `reflect`는 세션을 마칠 때 요약과 교훈을 저장한다.
 
 ## 벤치마크
 
@@ -339,22 +327,60 @@ RAG는 이미 있는 문서를 색인해 찾아 준다. AnchorMind는 에이전�
 | MemBench (469문항) | 정확도 85.9% |
 | BEAM 1M (700문항) | 0.418, BEAM 논문 최고 0.336 |
 
-모든 측정은 대화 원문을 청크로 잘라 그대로 넣는 일반 RAG 적재로 했다. AnchorMind의 원자 파편 분해, 유형, slot, 링크 전처리를 쓰지 않은 불리한 조건이다. 측정 조건과 세부 결과는 [벤치마크 리포트](docs/benchmark.md)에 있다.
+모든 측정은 AnchorMind에 불리한 조건에서 했다. 대화를 사실 단위로 나누고 유형과 링크를 붙이는 평소 방식 대신, 일반 RAG처럼 대화 원문을 청크로 잘라 그대로 넣었다. 자세한 결과는 [벤치마크 리포트](docs/benchmark.md)에 있다.
 
 ## 문서
 
-| 할 일 | 문서 |
-|-------------|------|
-| 처음 설치하고 검증 | [시스템 요구사항](docs/Requirements.md), [Quick Start](docs/getting-started/quickstart.md), [First Memory Flow](docs/getting-started/first-memory-flow.md), [INSTALL.md](docs/INSTALL.md) |
-| 클라이언트 연결 | [클라이언트별 연결](docs/getting-started/clients.md), [Claude Code](docs/getting-started/claude-code.md), [플러그인](docs/getting-started/plugins.md), [훅](docs/getting-started/hooks.md) |
-| 문제 해결 | [Troubleshooting](docs/getting-started/troubleshooting.md) |
-| 업데이트 | [업그레이드 노트](docs/operations/upgrade-notes.md) |
-| 운영 | [보안과 운영 점검](docs/operations/hardening.md), [백업과 복구](docs/operations/backup-restore.md), [모니터링](docs/operations/monitoring.md), [관리자 콘솔](docs/admin-console-guide.md) |
-| 설정값 | [Configuration](docs/configuration.md) |
-| 전체 기능 | [기능 상세](docs/capabilities.md), [Features](docs/features.md) |
-| 인터페이스 | [API Reference](docs/api-reference.md), [CLI](docs/cli.md), [SKILL.md](SKILL.md) |
-| 내부 구조 | [Architecture](docs/architecture.md), [Internals](docs/internals.md) |
-| 변경 이력 | [CHANGELOG](CHANGELOG.md) |
+**처음 설치하고 연결할 때**
+
+| 문서 | 언제 보나 |
+|-|-|
+| [설치 가이드](docs/INSTALL.md) | 서버를 처음 띄우고 제대로 동작하는지 확인할 때 |
+| [Windows 설치](docs/getting-started/windows.md) | Windows에서 설치할 때 |
+| [클라이언트별 연결](docs/getting-started/clients.md) | Claude Code, Cursor, Codex, Claude.ai, ChatGPT 등에 연결할 때 |
+| [플러그인 설치](docs/getting-started/plugins.md) | Claude Code나 Codex가 기억을 자동으로 쓰게 할 때 |
+| [훅 설정](docs/getting-started/hooks.md) | 플러그인 없이 훅만 직접 걸 때 |
+| [임베딩](docs/embedding.md) | 임베딩 모델을 고르거나 바꿀 때 |
+| [문제 해결](docs/getting-started/troubleshooting.md) | 설치, 연결, 검색이 안 될 때 |
+
+**쓰면서 찾아볼 때**
+
+| 문서 | 언제 보나 |
+|-|-|
+| [기능 상세](docs/capabilities.md) | 어떤 기능이 있는지 훑어볼 때 |
+| [벤치마크 리포트](docs/benchmark.md) | 성능 수치와 측정 조건을 볼 때 |
+| [SKILL.md](SKILL.md) | 에이전트가 기억 도구를 쓰는 규칙을 볼 때 |
+| [CLI](docs/cli.md) | 터미널에서 검색, 점검, 내보내기를 할 때 |
+| [관리자 콘솔](docs/admin-console-guide.md) | 웹 화면에서 키, 기억, 설정을 관리할 때 |
+| [Configuration](docs/configuration.md) | 환경 변수의 뜻과 기본값을 찾을 때 |
+| [API Reference](docs/api-reference.md) | 도구 인자, 응답, HTTP 엔드포인트를 찾을 때 |
+
+**서버를 운영할 때**
+
+| 문서 | 언제 보나 |
+|-|-|
+| [Production Docker](docs/operations/production-docker.md) | Docker로 계속 띄워 둘 때 |
+| [외부 공개 전 점검](docs/operations/hardening.md) | 서버를 인터넷이나 팀 네트워크에 열기 전에 |
+| [업그레이드 노트](docs/operations/upgrade-notes.md) | 새 버전으로 올리기 전에 |
+| [백업과 복구](docs/operations/backup-restore.md) | 백업을 만들거나 되돌릴 때 |
+| [모니터링](docs/operations/monitoring.md) | 지표를 모으고 알림을 걸 때 |
+| [유지보수](docs/operations/maintenance.md) | 정리 작업이나 유지보수 스크립트를 직접 돌릴 때 |
+| [LLM 제공자](docs/operations/llm-providers.md) | 품질 평가와 자동 회고에 쓸 LLM을 정할 때 |
+| [온라인 마이그레이션](docs/operations/online-migration.md) | 기억이 많은 DB를 멈추지 않고 올릴 때 |
+| [행 수준 보안](docs/operations/row-level-security.md) | 여러 사람이 한 서버를 쓰면서 DB에서도 키를 격리할 때 |
+
+**코드를 고치거나 연동을 만들 때**
+
+| 문서 | 언제 보나 |
+|-|-|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 기여를 시작하기 전에 |
+| [Architecture](docs/architecture.md) | 서버 구조와 처리 방식을 이해할 때 |
+| [API 버전 정책](docs/api-versioning.md) | 도구, 관리 API, 내보내기 파일의 호환 범위를 확인할 때 |
+| [동시성](docs/concurrency.md) | 저장 경로의 잠금과 재시도를 바꿀 때 |
+| [마이그레이션 규약](docs/migration-conventions.md) | DB 구조를 바꾸는 파일을 만들 때 |
+| [테스트 가이드](docs/testing.md) | 테스트를 돌리거나 추가할 때 |
+| [SECURITY.md](SECURITY.md) | 보안 문제를 신고할 때 |
+| [CHANGELOG.md](CHANGELOG.md) | 버전마다 바뀐 내용을 볼 때 |
 
 ## License
 

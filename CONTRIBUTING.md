@@ -1,4 +1,93 @@
-# Contributing to Memento MCP
+# 기여 안내
+
+PR을 보내면 [기여물의 라이선스](#기여물의-라이선스-license-of-contributions)에 동의한 것으로 본다. 보안 문제는 공개 이슈 대신 [SECURITY.md](SECURITY.md)의 방법으로 알린다.
+
+## 개발 환경
+
+Node.js 24 이상과 Docker가 필요하다.
+
+```bash
+npm install
+npm test                 # DB 없이 실행된다
+```
+
+서버까지 띄우려면 PostgreSQL과 Redis를 컨테이너로 실행한다.
+
+```bash
+docker compose -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.dev.yml exec postgres \
+  psql -U memento -d memento_dev -c "CREATE EXTENSION IF NOT EXISTS vector"
+cp .env.example .env
+npm run migrate
+npm start
+```
+
+`migrate` 전에 `.env`에 다음 값을 넣는다.
+
+| 변수 | 값 |
+|-|-|
+| `POSTGRES_HOST`, `POSTGRES_PORT` | `localhost`, `35432` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `memento_dev`, `memento`, `memento_dev` |
+| `REDIS_ENABLED`, `REDIS_HOST`, `REDIS_PORT` | `true`, `localhost`, `36379` |
+| `DATABASE_URL` | `postgresql://memento:memento_dev@localhost:35432/memento_dev`. `npm run migrate`는 이 값으로 접속한다 |
+| `MEMENTO_ACCESS_KEY` | 직접 정한 키 |
+
+임베딩을 비롯한 나머지 설정은 [설치 문서](docs/INSTALL.md)에, Docker 이미지로 실행하는 방법은 [운영 Docker](docs/operations/production-docker.md)에 있다.
+
+## 코드 규칙
+
+- ES 모듈의 `import`만 쓴다. `require`는 쓰지 않는다.
+- 변수는 `const`로 선언하고 값을 바꿔야 할 때만 `let`을 쓴다.
+- SQL 값은 `$1`, `$2`로 넘긴다. 문자열에 이어 붙이지 않는다.
+- 로그는 `lib/logger.js`의 `logInfo`, `logWarn`, `logError`로 남긴다.
+- `catch`에서 오류를 조용히 버리지 않는다. 기록하거나 다시 던진다.
+- 환경 변수는 `lib/config.js`나 `config/`에서 읽는다. 다른 파일에서 꼭 읽어야 하면 `config/env-access.js`에 이유를 적는다.
+- 서로를 가져오는 순환 import를 만들지 않는다.
+
+폴더별 역할은 [아키텍처](docs/architecture.md)에 있다. 아래는 고칠 때 함께 맞춰야 하는 곳이다.
+
+| 하려는 일 | 함께 고칠 곳 |
+|-|-|
+| 기억 기능 추가 | `lib/memory/`의 맞는 하위 폴더에 모듈을 만들고 [아키텍처](docs/architecture.md)에 적는다 |
+| 환경 변수 추가 | `config/setting-list.js`에 이름과 설명을 넣어야 관리 콘솔에 나온다. 설정 문서([한국어](docs/configuration.md), [영어](docs/configuration.en.md))에도 적는다 |
+| 기능 스위치 추가 | 위 항목과 `config/switches.js`. 빠뜨리면 단위 시험이 실패한다 |
+| 지표 추가 | `lib/metrics.js`의 레지스트리에 등록하고 [모니터링](docs/operations/monitoring.md)에 적는다 |
+| DB 구조 변경 | 새 마이그레이션 파일. [마이그레이션 규약](docs/migration-conventions.md)을 따른다 |
+| 새 저장 경로 추가 | 잠금 순서를 [동시성](docs/concurrency.md)에 맞추고 그 문서에 적는다 |
+| 도구 인자 변경 | `SKILL.md`와 [API 문서](docs/api-reference.md) |
+| 관리 API 경로 추가 | `lib/admin/admin-route-table.js`와 처리 모듈. 새 모듈이면 `lib/admin/admin-handler-registry.js`에도 등록한다. 둘이 맞지 않으면 서버가 뜨지 않는다 |
+| LLM CLI 제공자 추가 | 프로세스 실행은 `lib/llm/runners/`에, 설정과 응답 처리는 `lib/llm/providers/`에 둔다 |
+
+`lib/memory/MemoryManager.js`는 요청을 `lib/memory/processors/`의 저장, 검색, 회고, 링크 담당 클래스로 넘기기만 한다. 새 동작은 담당 클래스에 넣는다. 시험에서 `MemoryManager`의 `store` 같은 공유 객체를 바꾸면 담당 클래스에도 함께 바뀐다.
+
+`ContradictionDetector`는 `MemoryManager`를 가져오지 않는다. 순환 import가 생기기 때문이다. 모순을 해소한 기록을 남기려면 생성할 때 `rememberAudit` 콜백을 넘긴다. 콜백이 없으면 기록만 남지 않고 모순은 해소된다.
+
+## 시험
+
+코드를 바꿨으면 다음 세 가지를 돌린다. DB나 LLM을 다루는 코드는 [테스트 문서](docs/testing.md)에서 추가로 돌릴 시험을 찾는다.
+
+```bash
+npm test
+npm run lint
+npm run lint:ratchet
+```
+
+- 고친 버그나 새 동작을 확인하는 시험을 `tests/unit/`에 추가한다.
+- Redis, DB, 세션 모듈을 불러오는 시험은 끝날 때 연결을 닫고 `assertCleanShutdown()`을 부른다. 빠뜨리면 시험이 끝나지 않는다. 예시는 [테스트 문서](docs/testing.md#연결과-타이머-정리하기)에 있다.
+- `lint:ratchet`이나 커버리지의 기준선은 낮추지 않는다. 꼭 필요하면 관리자의 승인을 먼저 받는다.
+
+## Pull Request
+
+`main`으로 PR을 보낸다. 보내기 전에 다음을 확인한다.
+
+- [ ] `npm test`, `npm run lint`, `npm run lint:ratchet`이 통과한다
+- [ ] PostgreSQL을 쓸 수 있으면 `npm run test:integration`도 통과한다
+- [ ] 마이그레이션을 추가했으면 `npm run lint:migrations`가 통과한다
+- [ ] 환경 변수나 스위치를 추가했으면 `npm run env-access -- --strict`와 `npm run switches -- --strict`가 통과한다
+- [ ] 위 표에서 함께 고칠 곳을 고쳤다
+- [ ] 사용자가 알아야 할 변경을 `CHANGELOG.md`의 `[Unreleased]`에 적었다
+
+커밋 메시지에는 무엇이 어떻게 바뀌는지를 한 줄로 쓴다. 예: `되살린 원문이 나눈 파편의 보관 상태를 이어받게 하기`
 
 ## 기여물의 라이선스 (License of Contributions)
 
@@ -18,127 +107,29 @@ Memento MCP is distributed under both AGPL-3.0 and a commercial license. By subm
 4. You keep the copyright to your contribution and may use it elsewhere under any terms.
 5. You confirm that you have the right to submit the contribution under these terms. If you made it as part of your work for an employer or organization, you have their permission. If it includes code written by others, state its source and license in the pull request.
 
-## Development Setup
-
-1. Clone the repository
-2. `cp .env.example .env` and configure
-3. Start PostgreSQL with pgvector: `docker-compose -f docker-compose.test.yml up -d`
-   (port 35433 by default; set `MEMENTO_TEST_DB_PORT` to publish it on another port, then run the DB tests with `POSTGRES_PORT=<port> DB_LANE_SERVER_ALLOW=localhost:<port>`)
-4. `npm install`
-5. `npm run migrate`
-6. `npm test`
-
-### Full Development Stack
-
-For a complete local environment with PostgreSQL + Redis:
-
-```bash
-docker-compose -f docker-compose.dev.yml up -d
-cp .env.example .env  # Edit DB credentials to match dev compose
-npm install
-npm run migrate
-node server.js
-```
-
-### Docker Build
-
-```bash
-docker build -t memento-mcp .
-```
-
-## Code Style
-
-- ESM imports only (no require)
-- All SQL queries use parameterized binding ($1, $2)
-- Error logging via Winston (logInfo, logWarn, logError from lib/logger.js)
-- Variables: const by default, let when mutation needed
-
-## Architecture: lib/memory/processors/
-
-`lib/memory/MemoryManager.js`는 얇은 facade이고, 실제 처리는 `lib/memory/processors/`의 MemoryRememberer / MemoryRecaller / MemoryReflector / MemoryLinker 4개 클래스가 책임별로 나눠 맡는다.
-
-- MemoryRememberer: `remember` / `batchRemember`
-- MemoryRecaller: `recall` / `context`
-- MemoryReflector: `reflect`
-- MemoryLinker: `link`, `deleteByAgent` (`graph_explore`는 `lib/tools/memory.js`의 `tool_graphExplore`가 처리)
-
-facade와 프로세서 간 공유 프로퍼티(embedder, fragmentStore 등)는 `_installSharedSync` 패턴으로 동기화된다. 외부에서 facade의 세터를 호출하면 모든 프로세서에 자동 전파되므로 외부 인터페이스는 변경이 없다.
-
-테스트에서 메서드 본문을 검증할 때는 `MemoryManager.prototype.remember.toString()` 대신 `MemoryRememberer.prototype.remember.toString()`을 사용한다.
-
-`ContradictionDetector`는 `MemoryManager`를 직접 가져오지 않는다. 모순 해소 감사 기록이 필요한 생성 경로는 `MemoryConsolidator({ rememberAudit })` 또는 `ContradictionDetector(store, { rememberAudit })`로 콜백을 주입한다. 독립 생성에서 콜백을 생략하면 감사 기록만 건너뛰며 모순 해소는 유지된다.
-
-## LLM CLI 경계
-
-- `lib/llm/providers/*CliProvider.js`: provider 계약과 설정 fallback
-- `lib/llm/runners/*.js`: CLI 바이너리 확인과 프로세스 실행
-- `lib/{agy,codex,copilot,gemini,opencode,qwen}.js`: 기존 공개 import 호환 shim
-
-새 CLI provider는 provider에서 raw runner를 직접 import한다. 다른 모듈에서 runner를 직접 호출하거나 provider에서 호환 shim을 import하면 구조 시험이 실패한다. 공개 shim 경로와 export는 호환성 때문에 유지한다.
-
-## Admin 라우트 등록
-
-라우트를 추가할 때 `lib/admin/admin-route-table.js`와 실제 처리 모듈을 함께 갱신한다. 새 처리 모듈은 `lib/admin/admin-handler-registry.js`에 명시적 순서로 등록한다. `admin-routes`와 `admin-user-auth`는 직접 처리 모듈이라 레지스트리 대상이 아니다. `/audit/export` 순서를 보존하기 위해 `admin-audit`는 `admin-export`보다 앞에 둔다.
-
-## Testing
-
-- Unit tests: `tests/unit/` (node:test runner)
-- Integration tests: `tests/integration/` — `npm run test:integration` runs via node:test
-- E2E tests: `tests/e2e/` (requires PostgreSQL)
-- DB concurrency tests: `tests/db-concurrency/` - `npm run test:db` (requires PostgreSQL; creates and drops a dedicated database per run)
-- Run all unit tests: `npm test`
-- Unit tests with coverage: `npm run test:coverage` compares line, branch and function coverage totals with `coverage-baseline.json` (tolerance 0.5 percentage points) through `scripts/check-coverage.js`. Lowering the baseline needs `--allow-decrease`
-- Import cycles: `node scripts/import-cycles.js` lists cycles of size 2 or more among relative imports under `lib`, `config`, `scripts`, `bin` and `server.js`; a unit test requires zero static and zero dynamic-inclusive cycles
-
-### 신규 unit 테스트 작성 시 lifecycle 가드 필수
-
-unit 테스트가 `lib/sessions.js`, `lib/redis.js`, `lib/memory/processors/ReflectProcessor.js` 등
-timer 또는 socket을 활성화하는 모듈을 import하면 after 훅에서 반드시 정리해야 한다.
-정리 후 `assertCleanShutdown()`을 호출하여 hang 패턴 재유입을 즉시 감지한다.
-
-```js
-import { assertCleanShutdown } from "../_lifecycle.js";
-import { redisClient }         from "../../lib/redis.js";
-
-after(async () => {
-  try { await redisClient.quit(); }    catch (_) {}
-  try {
-    const { getPrimaryPool } = await import("../../lib/tools/db.js");
-    await getPrimaryPool()?.end();
-  } catch (_) {}
-  await assertCleanShutdown();
-});
-```
-
-- prom-client default metrics는 `MEMENTO_METRICS_DEFAULT=off`로 무력화된다.
-  `npm test` 스크립트가 이 환경변수를 자동 주입한다.
-  단일 파일 실행 시에도 `MEMENTO_METRICS_DEFAULT=off node --experimental-test-module-mocks --test tests/unit/<file>.test.js`로 실행한다.
-- 회귀 가드: `tests/unit/test-lifecycle-guard.test.js`가 헬퍼 동작을 검증한다.
-- 상세 내용: `tests/README.md` §Lifecycle 가드 참조
-
-## Pull Request Checklist
-
-- [ ] `npm test` passes; with PostgreSQL available, `npm run test:integration` (integration + e2e) passes. CI runs these as separate jobs in `.github/workflows/test.yml` (unit with lint, lint ratchet, migration lint and coverage; runtime boot on Node 24 and 26; e2e; DB concurrency, reported without failing the workflow). Dependency audit runs in `.github/workflows/audit.yml`
-- [ ] `npm run lint && npm run lint:ratchet` passes
-- [ ] New migration file if DB schema changed; run `npm run lint:migrations` to verify body-only convention (see `docs/migration-conventions.md`)
-- [ ] New boolean or enum environment switch: entry in `config/switches.js`, `docs/configuration.md` and `docs/configuration.en.md` (`tests/unit/switch-ledger-structure.test.js` fails on a missing entry); `npm run switches -- --strict` exits 0
-- [ ] New environment variable: add an entry with a label and description to `config/setting-list.js` so it appears in the admin console, and read it in `lib/config.js` or `config/`; a direct read in any other file is registered with a reason in `config/env-access.js` (`npm run env-access -- --strict`, enforced by `tests/structure/env-access.test.js`)
-- [ ] `docs/features.md` ledger updated for any new or removed feature
-- [ ] `docs/concurrency.md` updated if a new write path is introduced
-- [ ] CHANGELOG.md updated
-- [ ] SKILL.md updated if tool parameters changed
-- [ ] 신규 unit 테스트에 `assertCleanShutdown()` 추가 (lifecycle 가드 — `tests/README.md` 참조)
-
-`npm run lint:ratchet` compares per-file lint metrics with `scripts/lint-baseline.json`. When a metric drops, lower the ceiling with `node scripts/lint-ratchet.js --update`; the command refuses to write if any metric grew. Raising a ceiling needs `node scripts/lint-ratchet.js --update --allow-increase`, which is reserved for the integration owner or an owner-approved regeneration.
-
-## Commit Messages
-
-Format: `[영역] 설명` (예: `[HTTP] 응답 공통 헤더 추가`, `[문서] 연결 설정 안내 현행화`)
-
 ## 릴리스
 
-`npm run release -- X.Y.Z`가 작업 트리와 HEAD의 Tests 워크플로 결과를 확인한 뒤 CHANGELOG의 [Unreleased]를 버전 절로 옮기고 package.json, package-lock.json, SKILL.md, SECURITY.md의 버전 표기를 갱신한다. lint, 마이그레이션 lint, 단위 시험이 통과하면 `release: X.Y.Z` 커밋과 annotated tag를 만들고, push와 `gh release create` 명령을 출력한다. push와 Release 생성은 출력된 명령으로 직접 한다.
+관리자가 `main`에서 실행한다. 커밋하지 않은 변경이 없고 마지막 커밋의 Tests 워크플로가 성공해야 한다.
 
-main 브랜치에서만 실행되며 다른 브랜치는 `--allow-branch`를 줘야 한다. 분리된 HEAD는 `--allow-branch`를 줘도 거부한다. lint, 시험, 커밋 중 하나가 실패하면 갱신된 파일이 그대로 남고(커밋 단계 실패면 스테이징된 채) 자동 되돌리기는 없다. `git checkout HEAD -- CHANGELOG.md package.json package-lock.json SKILL.md SECURITY.md`로 인덱스와 작업 트리를 함께 되돌린 뒤 원인을 고치고 다시 실행한다.
+```bash
+npm run release -- X.Y.Z
+```
 
-마이그레이션 파일이 포함된 릴리스는 운영에 반영하기 직전에 `scripts/ops/backup.sh --label pre-migration`으로 백업을 만든다. 라벨 벌은 일일 백업의 보관 정리에서 제외된다. 종료 코드 0과 `written:` 네 줄, 그리고 벌의 시각이 반영 직전인지 확인한 뒤에 `npm run migrate`를 실행한다. 백업이 없으면 마이그레이션을 실행하지 않는다. 절차와 복구 훈련은 `docs/operations/backup-restore.md`에 있다.
+1. `CHANGELOG.md`의 `[Unreleased]`를 새 버전 절로 옮기고 `package.json`, `package-lock.json`, `SKILL.md`, `SECURITY.md`의 버전을 바꾼다.
+2. lint, 마이그레이션 lint, 단위 시험을 돌린다.
+3. `release: X.Y.Z` 커밋과 태그를 만든다.
+4. 푸시와 GitHub Release 생성 명령을 출력한다. 이 명령은 직접 실행한다.
+
+| 옵션 | 설명 |
+|-|-|
+| `--date YYYY-MM-DD` | CHANGELOG에 적을 날짜. 기본은 오늘 |
+| `--skip-ci-check` | Tests 워크플로 결과를 확인하지 않는다 |
+| `--allow-branch` | `main`이 아닌 브랜치에서 실행한다 |
+
+2번이나 3번에서 실패하면 바뀐 파일이 그대로 남는다. 다음 명령으로 되돌리고 원인을 고친 뒤 다시 실행한다.
+
+```bash
+git checkout HEAD -- CHANGELOG.md package.json package-lock.json SKILL.md SECURITY.md
+```
+
+마이그레이션이 든 릴리스를 운영에 적용할 때는 `npm run migrate` 직전에 백업한다. 순서는 [백업과 복구](docs/operations/backup-restore.md)에 있다.

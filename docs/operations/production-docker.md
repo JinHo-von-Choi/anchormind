@@ -1,31 +1,27 @@
-# 프로덕션 Docker 배포와 재부팅 복구
+# Docker로 상시 운영하기
 
-작성자: 최진호
-작성일: 2026-08-13
+서버를 Docker Compose로 계속 켜 두고, 호스트가 재부팅된 뒤에도 사람 손 없이 다시 뜨게 하는 방법이다. 저장소의 `docker-compose.dev.yml`과 `docker-compose.test.yml`은 개발과 시험용이라 재시작 정책이 없다. 운영에는 아래 예시를 쓴다.
 
-셀프호스팅 환경에서 AnchorMind를 Docker Compose로 상시 운영할 때의 구성 예시와,
-호스트 재부팅·Docker 엔진 재시작 후 무인 복구 패턴을 다룬다.
+## 이미지
 
-저장소의 `docker-compose.dev.yml`·`docker-compose.test.yml`은 개발·테스트 전용으로
-restart 정책이 없다. 프로덕션은 아래 예시를 프로젝트 외부 경로에 복사해 사용한다.
-
-이미지는 `node` 사용자로 실행된다. 로그(`LOG_DIR=/data/logs`), 정리 보고서(`MEMENTO_REPORT_DIR=/data/reports`), 로컬 모델 캐시(`MEMENTO_MODEL_CACHE_DIR=/data/models`)는 모두 `/data` 볼륨에 쓴다. 컨테이너를 다시 만들어도 이 볼륨을 붙이면 로그와 모델이 남는다.
-
-이미지 대상은 셋이다.
+`docker build --target <대상>`이나 Compose의 `build.target`으로 고른다.
 
 | 대상 | 용도 |
 |-|-|
-| `standard`(기본) | 외부 임베딩 API를 쓰는 설치. 로컬 모델 실행 모듈이 없다 |
-| `native` | `standard`에 Rust 토크나이저 모듈을 더한다 |
-| `local-models` | 로컬 임베딩, 내장 재순위화, 내장 NLI용. `onnxruntime-node`가 glibc 바이너리만 제공해서 Debian 기반이다 |
+| `standard`(기본) | 외부 임베딩 API를 쓰는 설치. 로컬 모델을 실행하는 모듈이 들어 있지 않다 |
+| `native` | `standard`에 Rust 토크나이저 모듈을 더한 이미지 |
+| `local-models` | 로컬 임베딩, 내장 리랭커, 내장 NLI를 쓰는 설치. `onnxruntime-node`가 glibc용으로만 나와서 Debian 이미지를 쓴다 |
 
-이미지에는 `HEALTHCHECK`가 들어 있다. 30초마다 `/health/ready`(주 DB 응답 여부)를 부르고, 기동 뒤 60초(`local-models`는 300초) 동안은 실패를 세지 않는다.
+- 컨테이너는 `node` 사용자로 실행된다.
+- 로그(`LOG_DIR=/data/logs`), 정리 보고서(`MEMENTO_REPORT_DIR=/data/reports`), 로컬 모델(`MEMENTO_MODEL_CACHE_DIR=/data/models`)은 `/data` 볼륨에 쓴다. 이 볼륨을 이름 있는 볼륨으로 붙여야 컨테이너를 다시 만들어도 남는다.
+- 이미지의 `HEALTHCHECK`는 30초마다 `/health/ready`를 불러 DB가 응답하는지 본다. 시작하고 60초(`local-models`는 300초) 동안의 실패는 세지 않는다.
 
 ## Compose 예시
 
+저장소 최상위에 `docker-compose.prod.yml`로 저장하고 환경에 맞게 고친다. 같은 폴더의 `.env`에는 [INSTALL.md](../INSTALL.md)의 설정과 `POSTGRES_PASSWORD`, `REDIS_ENABLED=true`를 적는다.
+
 ```yaml
-# docker-compose.prod.yml — 환경에 맞게 조정해 사용한다.
-#   docker compose -p anchormind -f docker-compose.prod.yml up -d
+# docker compose -p anchormind -f docker-compose.prod.yml up -d --build
 services:
   postgres:
     image: pgvector/pgvector:pg15
@@ -49,7 +45,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # 인증이 필요하면: command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    # 비밀번호를 쓰려면: command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redisdata:/data
@@ -62,15 +58,16 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # DB 마이그레이션 one-shot. 앱보다 먼저 완료되어야 한다.
+  # DB 마이그레이션. 서버보다 먼저 끝나야 한다.
   migrate:
     build: .
     restart: "no"
     command: ["node", "scripts/migrate.js"]
     env_file: .env
     environment:
-      POSTGRES_HOST: postgres   # 컨테이너 내부에서는 localhost가 아니라 서비스명이다
+      POSTGRES_HOST: postgres   # 컨테이너 안에서는 localhost가 아니라 서비스 이름을 쓴다
       REDIS_HOST: redis
+      DATABASE_URL: ""          # 비워 두면 POSTGRES_* 값으로 접속한다. .env의 localhost 주소를 쓰지 않게 한다
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,9 +80,9 @@ services:
       POSTGRES_HOST: postgres
       REDIS_HOST: redis
     ports:
-      - "127.0.0.1:57332:57332"   # 외부 노출은 리버스 프록시 뒤에서만
+      - "127.0.0.1:57332:57332"   # 외부 접속은 리버스 프록시를 거친다
     volumes:
-      - app_data:/data   # 로그, 보고서, 로컬 모델 캐시
+      - app_data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -93,14 +90,13 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    # 이미지의 HEALTHCHECK는 DB만 본다. Redis 단절까지 걸러 내려면 /health의 status 값을 확인하는 검사로 덮어쓴다.
-    # /health는 Redis 단절 시 degraded 상태로도 HTTP 200을 반환하므로 status 값을 파싱해야 한다.
+    # /health는 Redis가 끊겨 degraded여도 200을 돌려주므로 status 값을 확인한다.
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:57332/health').then(r=>r.json()).then(j=>process.exit(j.status==='healthy'?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 10s
       retries: 8
-      start_period: 300s   # local-models 이미지의 첫 모델 다운로드(수 분)를 견딘다. standard는 60s로 충분하다
+      start_period: 300s   # local-models가 모델을 처음 내려받는 시간. standard는 60s면 된다
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -111,53 +107,29 @@ volumes:
   app_data:
 ```
 
-구성 원칙:
+- DB와 Redis는 호스트 포트를 열지 않는다. 서버는 `127.0.0.1`에만 열고 외부 접속은 TLS를 처리하는 리버스 프록시로 받는다. 공개하기 전에 [hardening.md](hardening.md)를 확인한다.
+- `.env`의 권한은 600으로 두고, 키를 명령줄에 적지 않는다.
+- 이미지 태그는 고정한다. 태그가 가리키는 버전이 바뀌면 재부팅 때 원하지 않은 업그레이드가 된다. PostgreSQL의 메이저 버전을 올릴 때는 볼륨을 그대로 쓸 수 없으므로 덤프하고 복원한다.
+- `pgdata`와 `redisdata` 볼륨을 백업한다. 방법은 [backup-restore.md](backup-restore.md)에 있다.
 
-- DB·Redis는 호스트 포트를 게시하지 않는다(compose 내부 네트워크 전용). 앱만 `127.0.0.1`로
-  바인딩하고, 외부 노출은 리버스 프록시에서 TLS와 함께 처리한다.
-- `.env`는 저장소 비내장일 뿐 비밀 보호 수단이 아니다. 파일 권한(600), 최소 권한 DB 계정을
-  함께 적용한다. 접근 키를 커맨드라인·로그에 싣지 않는다.
-- 이미지 태그를 고정한다. 태그가 움직이면 재부팅이 무계획 업그레이드가 된다. PostgreSQL
-  메이저 업그레이드는 볼륨 호환성 문제로 별도 절차(덤프·복원)가 필요하다.
-- `pgdata`·`redisdata` 볼륨은 백업 대상이다.
+## 네이티브 토크나이저 켜기
 
-## 네이티브 토크나이저 활성화
+`native` 이미지는 Rust 모듈로 토큰 수를 세고 한국어 형태소를 나눌 수 있다. 이미지를 쓰지 않고 호스트에서 Node로 실행하면 `npm run build:native`로 모듈을 만든다. 이 명령에는 Rust와 Cargo가 필요하고, 서버를 실행할 환경과 운영체제, 아키텍처, libc가 같은 곳에서 실행해야 한다.
 
-Alpine에서 네이티브 모듈을 쓰려면 `docker build --target native -t anchormind:native .`로 이미지를 빌드한다. Compose의 `anchormind.build`를 쓰면 `target: native`를 지정한다. 호스트에서 Node를 직접 실행하는 설치는 서비스와 동일한 OS·아키텍처·libc에서 `npm run build:native`로 모듈을 만든다. 이 명령은 Cargo와 Rust 빌드 도구가 필요하다.
+1. Compose의 `anchormind.build`에 `context: .`과 `target: native`를 적고 다시 빌드한다.
+2. `MEMENTO_TOKEN_COUNTER=native`를 켠다. 저장이나 검색을 한 번 한 뒤 `/metrics`의 `memento_tokenizer_native_active{tokenizer="cl100k"}`가 1인지 확인한다.
+3. 형태소 분석도 바꾸려면 `MEMENTO_GARU_BACKEND=native`를 켠다. 한글 본문을 저장하거나 검색한 뒤 `memento_tokenizer_native_active{tokenizer="garu"}`가 1인지 확인한다.
+4. `memento_tokenizer_fallback_total`이 늘면 모듈을 쓰지 못한 것이다. `reason` 라벨로 이유를 확인한다. 응답이 느려지거나 서버가 불안정하면 두 변수를 `js`와 `wasm`으로 되돌리고 재시작한다.
 
-1. `MEMENTO_TOKEN_COUNTER=native`로 `cl100k_base` 토큰 수 계산을 먼저 활성화한다. 배치 저장, 검색, context를 호출한 뒤 `/metrics`의 `memento_tokenizer_native_active{tokenizer="cl100k"}`가 `1`인지 확인한다.
-2. 한글 형태소 분석을 비교하려면 `MEMENTO_GARU_BACKEND=native`를 별도로 켠다. 한글이 든 본문을 저장하거나 검색한 뒤 `memento_tokenizer_native_active{tokenizer="garu"}`가 `1`인지 확인한다.
-3. `memento_tokenizer_fallback_total`이 증가하면 `reason` 라벨을 확인한다. 모듈을 쓰기 어렵거나 요청 지연이 악화되면 해당 값을 `js` 또는 `wasm`으로 되돌리고 서비스를 재시작한다. 기동이 불안정하면 직전 이미지로 재시작한다.
+## 재부팅 뒤 복구
 
-## restart 정책 선택
+`restart: unless-stopped`이면 Docker 엔진이 다시 뜰 때 컨테이너도 다시 뜬다. `docker stop`으로 멈춘 컨테이너는 멈춘 채로 둔다. `always`는 멈춰 둔 컨테이너까지 되살리므로, 점검 중에 재부팅될 수 있는 서버에는 맞지 않는다.
 
-`unless-stopped`를 기본으로 권장한다. 두 정책은 호스트 재부팅·엔진 재시작 시의 복구 동작이
-동일하고, 차이는 운영자가 `docker stop`으로 의도적으로 내린 컨테이너뿐이다 —
-`unless-stopped`는 내려둔 상태를 존중하고, `always`는 재부팅 때 되살린다. 유지보수·롤백 중
-재부팅이 끼어들 때 내려둔 스택이 되살아나면 곤란하므로 기본값은 `unless-stopped`가 안전하다.
-사람이 개입할 수 없는 완전 무인 장비라면 `always`를 선택한다.
+- Linux: `sudo systemctl enable docker`로 엔진이 부팅 때 뜨게 한다.
+- Windows(Docker Desktop): 설정에서 `Start Docker Desktop when you sign in`을 켠다. 로그인해야 엔진이 뜬다.
 
-## 재부팅 복구
+Windows에서 엔진이 가끔 뜨지 않으면 작업 스케줄러에 다음 순서를 실행하는 스크립트를 등록한다. 두 번 겹쳐 실행되지 않게 한다.
 
-Linux 호스트: `systemctl enable docker`로 엔진 자동 시작만 보장하면 restart 정책이 나머지를
-처리한다. 별도 부트스트랩이 필요 없다.
-
-Windows(Docker Desktop, WSL2 백엔드): Docker Desktop 설정의 "Start Docker Desktop when you
-sign in"을 켜면 로그인 시 엔진이 기동하고, restart 정책이 컨테이너를 복구한다. 대부분의
-환경은 이 두 가지로 충분하다.
-
-로그인 부트스트랩이 추가로 필요한 환경(엔진 기동 실패 재시도, 기동 완료 확인이 필요한 경우)은
-다음 시퀀스를 예약 작업(Task Scheduler 등)으로 구성한다:
-
-1. `docker info`가 성공할 때까지 대기하고, 실패가 지속되면 Docker Desktop을 기동한다.
-2. 고정 프로젝트명으로 `docker compose -p anchormind -f <경로> up -d`를 실행한다.
-   `--remove-orphans`는 쓰지 않는다 — 같은 프로젝트의 다른 의도적 컨테이너를 삭제할 수 있다.
-3. `/health` 응답의 `status` 값이 `healthy`가 될 때까지 대기한다. HTTP 200만 확인하면
-   Redis가 단절된 `degraded` 상태를 정상으로 오판한다.
-4. 동시 실행을 직렬화하고(뮤텍스), 로그에 자격증명을 남기지 않으며, 예약 작업의 제거·롤백
-   절차를 함께 문서화한다.
-
-이 저장소는 Windows용 부트스트랩 스크립트를 직접 유지하지 않는다. 유지보수 환경이 Linux라
-Windows 스크립트는 검증 없이 부패하기 때문이다. 위 시퀀스를 구현·검증한 스크립트의 기여(PR)는
-환영하며, 리뷰 기준은 경로 설정화, 자격증명 비내장·비로깅, 충돌 배포 시 실패 종료, 제거·롤백
-절차 문서화다.
+1. `docker info`가 성공할 때까지 기다린다. 계속 실패하면 Docker Desktop을 실행한다.
+2. `docker compose -p anchormind -f <경로> up -d`를 실행한다. `--remove-orphans`는 같은 프로젝트 이름의 다른 컨테이너를 지우므로 붙이지 않는다.
+3. `/health`의 `status`가 `healthy`가 될 때까지 기다린다. Redis가 끊긴 상태에서도 HTTP 200이 오므로 상태 코드만 보지 않는다.

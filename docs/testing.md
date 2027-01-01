@@ -1,299 +1,276 @@
-# 테스트 가이드
+# 테스트
 
-작성자: 최진호
-작성일: 2026-04-29
-수정일: 2026-10-04
-
----
-
-## 개요
-
-memento-mcp의 테스트는 네 계층으로 구성된다.
-
-- 단위 테스트 (node:test): 외부 의존성 없이 모듈 단위 검증
-- 통합 테스트: DB/Redis 연결 가능 여부를 런타임 자동 판단 또는 환경변수 활성화
-- E2E 테스트(tests/e2e): PostgreSQL(pgvector)에 마이그레이션을 적용한 상태에서 도는 전단 검증. 실제 LLM CLI 검증은 `npm run test:integration:llm`(tests/integration)이 맡는다.
-- DB 동시성 레인(tests/db-concurrency, `npm run test:db`): 실제 PostgreSQL에서 행 잠금 순서와 링크 일괄 생성의 정합, 온라인 색인과 재개형 백필, 중복 판정 범위, 작업 기억 행, outbox 작업자, 내보내기와 가져오기 왕복, 앵커 상한, 감사 체인, 검토 대기열, 키 수명, 관리자 계정, 훅 회고, 외부 전송 정책, 읽기 허가를 확인하는 직렬 레인. `npm test`에 포함되지 않는다.
-
-단위 테스트 러너는 Node.js 내장 `node:test`만 사용한다. jest 의존성은 없다.
-
----
-
-## 단위 테스트 실행
+시험은 Node.js에 들어 있는 `node:test`로 실행한다. 단위 시험은 DB나 API 키 없이 돌아가므로 저장소를 받은 뒤 바로 실행할 수 있다.
 
 ```bash
-# 전체 단위 테스트
+npm install
 npm test
-
-# 직접 실행 (MEMENTO_METRICS_DEFAULT=off 권장)
-MEMENTO_METRICS_DEFAULT=off node --experimental-test-module-mocks --test \
-  'tests/unit/*.test.js' \
-  'tests/unit/**/*.test.js'
 ```
 
-`MEMENTO_METRICS_DEFAULT=off`는 prom-client 기본 프로세스 지표(CPU, 메모리 등) 수집을 생략한다. `npm test`는 `DOTENV_CONFIG_PATH=.env.test`, `REDIS_ENABLED=false`, `CACHE_ENABLED=false`도 함께 지정한다.
-단위 테스트는 DB, Redis, EMBEDDING_API_KEY 없이 실행된다.
+## 무엇을 언제 돌리나
 
----
+코드를 바꿨으면 `npm test`, `npm run lint`, `npm run lint:ratchet`은 항상 돌린다. 나머지는 바꾼 곳에 맞춰 고른다.
 
-## 통합 테스트 실행
+| 바꾼 것 | 돌릴 것 |
+|-|-|
+| 저장, 검색, `context`의 흐름 | `npm run test:e2e` |
+| SQL, 잠금, 트랜잭션, 배경 작업 | `npm run test:db` |
+| 마이그레이션 | `npm run lint:migrations`, `npm run test:db` |
+| LLM 제공자나 CLI 호출 | `npm run test:integration:llm` |
+| 검색 순위, 유사도 기준, 임베딩 모델 | [검색 품질 측정](#검색-품질-측정) |
+| 환경 변수 | `npm run env-access -- --strict`, `npm run switches -- --strict` |
+| 모듈 사이의 import | `node scripts/import-cycles.js` |
+| Rust 토크나이저 | `npm run build:native` 뒤 `tests/unit/native-tokenizers.test.js` |
+
+| 폴더 | 확인하는 것 | 필요한 것 |
+|-|-|-|
+| `tests/unit` | 모듈 하나의 동작. 바깥 의존성은 가짜로 바꾼다 | 없음 |
+| `tests/structure` | 소스를 읽어 구조 규칙을 확인한다. 예를 들어 권한 표에 없는 관리 경로나 필터를 빠뜨린 질의를 찾는다 | 없음 |
+| `tests/integration` | 여러 모듈이나 실제 LLM, 임베딩 모델을 함께 쓸 때의 동작 | 시험마다 다르다 |
+| `tests/e2e` | 마이그레이션한 DB에서 저장부터 검색까지 | PostgreSQL |
+| `tests/db-concurrency` | 동시에 실행할 때의 교착과 정합성, 백필, 내보내기와 가져오기 | PostgreSQL |
+| `tests/fixtures` | 시험과 측정에 쓰는 자료 | |
+
+## 단위 시험
+
+파일 하나만 돌릴 때도 `npm test`와 같은 환경 변수를 준다. 빠뜨리면 운영 `.env`를 읽거나 지표 수집 타이머 때문에 시험이 끝나지 않을 수 있다.
 
 ```bash
-# 전체 통합 테스트 + E2E (glob)
-npm run test:integration
-
-# LLM E2E만 순차 실행
-npm run test:integration:llm
+DOTENV_CONFIG_PATH=.env.test MEMENTO_METRICS_DEFAULT=off REDIS_ENABLED=false CACHE_ENABLED=false \
+  node --experimental-test-module-mocks --test tests/unit/<파일>.test.js
 ```
 
-통합 테스트 상세 실행 방법과 환경변수 가드는
-[tests/integration/README.md](../tests/integration/README.md)를 참조한다.
+새 시험은 `tests/unit/<모듈 이름>.test.js`에 만든다. 소스를 읽어 규칙만 확인하는 시험은 `tests/structure`에 둔다.
 
----
+### 모듈을 가짜로 바꾸기
 
-## npm 스크립트 요약
-
-| 스크립트 | 실행 범위 |
-|--------|---------|
-| `npm test` | unit 전체와 tests/structure 구조 검사 (node:test) |
-| `npm run test:coverage` | unit 전체를 커버리지와 함께 실행하고 `coverage/lcov.info`의 줄, 분기, 함수 합계를 `coverage-baseline.json`과 비교한다. 합계가 기준선에서 허용 폭(0.5%p)을 뺀 값보다 낮으면 실패한다. 로컬 72코어에서 약 40초로 `npm test`(약 35초)보다 조금 길다. 기준선보다 오른 값은 `node scripts/check-coverage.js coverage/lcov.info --write`로 올리고, 낮추는 갱신은 소유자 승인 아래 `--write --allow-decrease`로만 한다. 숫자로 읽히지 않는 lcov 값이나 기준선 필드는 통과가 아니라 종료 코드 2로 처리한다. 이 수치는 시험 실행이 적재한 파일만 센 값이며 모든 소스 파일을 센 프로젝트 전체 수치가 아니다 |
-| `npm run test:integration` | 통합 + e2e (tests/integration/*.test.js + tests/e2e/*.test.js) |
-| `npm run test:e2e` | e2e만 |
-| `npm run test:ci` | `npm test && npm run test:integration`. 로컬 일괄 실행용 (DB 필요). CI는 아래 워크플로 작업으로 나눠 돈다 |
-| `npm run test:integration:llm` | 실제 LLM CLI 통합 시험 4종 순차 실행 |
-| `npm run test:e2e:local` | `scripts/run-e2e-tests.sh`로 테스트 DB를 띄운 뒤 e2e 실행 |
-| `npm run test:db` | tests/db-concurrency. 마이그레이션된 PostgreSQL에서 파편 행 잠금 순서(교착 0건)와 링크 일괄 생성의 `linked_to` 정합, 감쇠와 utility 묶음 갱신(잠금 순서, 무변경 재기록, 최소 변화량), 온라인 색인 스크립트, 재개형 백필, 중복 판정 범위, 작업 기억 행, outbox 작업자, 내보내기와 가져오기 왕복, 앵커 상한, 감사 체인, 검토 대기열, 키 수명, 관리자 계정, 훅 회고, 외부 전송 정책, 읽기 허가 확인. 표 전체를 갱신하는 시험은 병렬 레인에 두지 않고 이 직렬 레인에만 둔다. 실행마다 전용 데이터베이스(`dbl_<pid>_<hex>`)를 만들어 마이그레이션하고 끝나면 지운다. 서버는 POSTGRES_* 로 지정하며 로컬 호스트, 포트 35433, 사용자 memento, 비밀번호 memento_test 가 아니면 연결 전에 거부한다(다른 일회용 서버는 `DB_LANE_SERVER_ALLOW=<host:port>`). 35433을 다른 프로세스가 쓰고 있으면 `MEMENTO_TEST_DB_PORT=<포트> docker compose -f docker-compose.test.yml up -d`로 시험 컨테이너를 다른 포트에 띄우고 `POSTGRES_PORT=<포트> DB_LANE_SERVER_ALLOW=localhost:<포트>`로 실행한다. 서버에 닿지 못하면 건너뛰지 않고 실패. `npm test`에는 포함되지 않음 |
-| `npm run lint` | eslint 전체 |
-| `npm run lint:ratchet` | 무처리 catch 처리기, 복잡도, 파일 길이, 직접 환경 변수 읽기의 수치를 `scripts/lint-baseline.json`과 비교한다. 기준선보다 늘면 실패하며 기준선 상향에는 `--update --allow-increase`가 필요하다 |
-| `npm run audit:ci` | 런타임 의존성 audit-ci 검사 |
-| `npm run lint:migrations` | migration SQL body-only 규약 검사 (MIGRATION_LINT_FROM 기준) |
-| `npm run switches` | 기능 스위치의 적용 값, 기본값, 상태를 표로 출력(`scripts/switch-report.mjs`). `-- --strict`는 값이 잘못된 스위치가 있으면 종료 코드 1 |
-| `npm run env-access` | `lib`, `bin`, `config`, `server.js`의 `process.env` 읽기를 구문 분석으로 찾아 startup, runtime, cli로 분류하고 `config/env-access.js` 대장과 대조한다(`scripts/env-access-report.mjs`, 시험은 `tests/structure/env-access.test.js`). `-- --strict`는 위반이 있으면 종료 코드 1로 끝난다 |
-| `node scripts/import-cycles.js` | `lib`, `config`, `scripts`, `bin`, `server.js`의 상대 경로 import 순환 검사. 정적 import와 동적 import 포함 결과, 비리터럴 동적 import, 해석되지 않는 상대 경로를 따로 출력한다. 단위 시험(`import-cycles.test.js`)은 정적·동적 포함 순환 모두 0건을 요구한다 |
-| `npm run release -- X.Y.Z` | 작업 트리와 HEAD의 Tests 워크플로 결과를 확인한 뒤 CHANGELOG와 버전 표기를 갱신하고 `release: X.Y.Z` 커밋과 annotated tag를 만든다. main 브랜치에서만 실행한다(`scripts/release.js`, 시험은 `release-script.test.js`) |
-
-CI(.github/workflows/test.yml): `unit` 작업(lint, lint:ratchet, lint:migrations, test:coverage, 외부 서비스 없는 통합시험), `runtime-matrix` 작업(Node 24/26에서 모듈 적재와 키 미설정 기동 거부 종료 코드 78 확인), `e2e` 작업(pgvector/pgvector:pg15, migrate 후 test:e2e), `db-concurrency` 작업(같은 DB 구성에서 test:db, 제한 시간 10분, `continue-on-error`로 결과만 보고하고 워크플로 결론에는 반영하지 않음). 별도 워크플로 `.github/workflows/audit.yml`(push, pull_request, 매일 예약 실행에서 `audit:ci`), `.github/workflows/codeql.yml`(CodeQL 정적 분석), 로컬 임베딩 e2e는 `.github/workflows/e2e-local-embed.yml`이 맡는다.
-
----
-
-## mock.module 패턴 (node:test)
-
-node:test의 `mock.module`은 ESM 정적 import를 런타임에 가로채는 방식으로 동작한다.
-hoisting 없이 `before()` 훅 안에서 등록하고, `after()`에서 `mock.restoreAll()`로 해제한다.
+`mock.module`은 그 뒤에 불러오는 모듈부터 적용된다. 그래서 `before`에서 먼저 등록하고, 시험할 모듈은 그다음에 `import()`로 불러온다.
 
 ```js
-import { before, after, describe, it } from "node:test";
+import { before, after, it, mock } from "node:test";
 import assert from "node:assert/strict";
-import { mock } from "node:test";
 
-describe("example mock.module 패턴", () => {
-  before(async () => {
-    await mock.module("../../lib/redis.js", {
-      namedExports: {
-        redisClient: { get: mock.fn(async () => null), quit: mock.fn() },
-      },
-    });
+before(async () => {
+  await mock.module("../../lib/redis.js", {
+    namedExports: { redisClient: { get: mock.fn(async () => null) } }
   });
+});
 
-  after(async () => {
-    mock.restoreAll();
-  });
+after(() => mock.restoreAll());
 
-  it("stub 적용 확인", async () => {
-    const { redisClient } = await import("../../lib/redis.js");
-    assert.equal(await redisClient.get("key"), null);
-  });
+it("캐시에 없으면 null을 돌려준다", async () => {
+  const { redisClient } = await import("../../lib/redis.js");
+  assert.equal(await redisClient.get("key"), null);
 });
 ```
 
-`consolidator-metrics.test.js`는 prom-client를 `mock.module`로 완전 격리하여
-레지스트리 충돌 없이 단위 검증한다.
+### 연결과 타이머 정리하기
 
----
-
-## cleanup 표준 패턴
-
-`lib/sessions.js`, `lib/redis.js`, `lib/tools/db.js` 등 timer·socket을 활성화하는 모듈을
-import하는 단위 테스트는 `after()` 훅에서 반드시 정리해야 한다.
+`lib/redis.js`, `lib/sessions.js`, `lib/tools/db.js`처럼 연결이나 타이머를 만드는 모듈을 불러오면 시험이 끝난 뒤 정리한다. 정리하지 않으면 프로세스가 끝나지 않고 `Promise resolution is still pending`이 나온다. 다른 모듈을 거쳐 불러온 경우도 마찬가지다.
 
 ```js
 import { after } from "node:test";
-import { assertCleanShutdown } from "../_lifecycle.js";
+import { teardownTestResources, assertCleanShutdown } from "../_lifecycle.js";
 
 after(async () => {
-  try {
-    const { disconnectRedis } = await import("../../lib/redis.js");
-    await disconnectRedis();
-  } catch (_) {}
-  try {
-    const { getPrimaryPool } = await import("../../lib/tools/db.js");
-    await getPrimaryPool()?.end();
-  } catch (_) {}
-  await assertCleanShutdown();
+  await teardownTestResources();   // Redis와 PostgreSQL 연결을 닫는다
+  await assertCleanShutdown();     // 남은 연결이나 타이머가 있으면 시험이 실패한다
 });
 ```
 
-이 패턴이 누락되면 Redis/Postgres 연결이 열린 채로 프로세스가 종료되지 않는다(hang).
-`assertCleanShutdown()`은 `tests/unit/test-lifecycle-guard.test.js`가 동작을 검증한다.
+외부 연결을 많이 쓰는 통합 시험에서는 `assertCleanShutdown({ ignoreNames: ["TLSSocket"], ignoreRequests: true })`처럼 무시할 항목을 정한다.
 
-단일 파일 실행 시 환경변수 명시:
+## 시험 DB
+
+`docker-compose.test.yml`은 pgvector가 든 PostgreSQL을 포트 35433에 띄운다. 접속 값은 저장소의 `.env.test`에 있다.
 
 ```bash
-MEMENTO_METRICS_DEFAULT=off node --experimental-test-module-mocks --test \
-  tests/unit/<파일명>.test.js
+docker compose -f docker-compose.test.yml up -d
+docker compose -f docker-compose.test.yml exec postgres-test \
+  psql -U memento -d memento_test -c "CREATE EXTENSION IF NOT EXISTS vector"
+DOTENV_CONFIG_PATH=.env.test npm run migrate
+npm run test:e2e
 ```
 
----
+`npm run test:e2e:local`은 전용 컨테이너를 따로 띄워 마이그레이션과 E2E 시험을 한 번에 실행하고 컨테이너를 지운다. 포트 35433을 다른 프로그램이 쓰고 있으면 `MEMENTO_TEST_DB_PORT=35533 npm run test:e2e:local`처럼 바꾼다.
 
-## 테스트 파일 목록
+### test:db
 
-### 단위 테스트 (tests/unit/) — 선택 목록
+실행할 때마다 `dbl_`로 시작하는 DB를 만들어 마이그레이션하고 끝나면 지운다. DB를 만들고 지우므로 운영 서버에 붙지 않도록 로컬 호스트의 포트 35433, 사용자 `memento`, 비밀번호 `memento_test`가 아니면 거부한다. 서버에 닿지 못하면 건너뛰지 않고 실패한다.
 
-| 파일 | 검증 내용 |
-|---|---|
-| `embedding-worker-batch.test.js` | EmbeddingWorker._embedMany 배치화 4 시나리오 (정상/빈content/HTTP400/인덱스오류) |
-| `morpheme-batch.test.js` | MorphemeIndex 배치 임베딩 + multi-row INSERT, 순서 보존, HTTP 400 격리 재시도 |
-| `consistency-gate.test.js` | Consistency Gate SQL 조건 생성 검증 (morpheme_indexed, morphemeOnly, keyId 조합) |
-| `session-linker-batch.test.js` | SessionLinker createLinks 배치 호출, sortedKey 오름차순, cycle 격리, fallback |
-| `consolidator-metrics.test.js` | prom-client mock.module 격리, MemoryConsolidator 메트릭 카운터 증감 |
-| `recall-final-ranking.test.js` | computeRecallScore rerankerScore/fallback 분기 정렬 |
-| `lexical-match-score.test.js` | lexicalMatchScore log 스케일 정규화 및 포화 |
-| `server-time-meta.test.js` | serverTimeMeta() 4 필드 (iso, epoch_ms, display_kst, timezone) |
-| `proactive-recall-gate.test.js` | ProactiveRecall workspace·caseIdPolicy 3-값 gate |
-| `auto-link-session-gate.test.js` | autoLinkSessionFragments schema-fit 1:1 매칭 + linkSuggestions |
-| `consolidator-schema-fit-gate.test.js` | evaluateSchemaFitGate SQL 조건 3종 |
-| `reflect-meta-link-suggestions.test.js` | tool_reflect 응답 _meta.link_suggestions 구조 |
-| `link-suggestion-quality.test.js` | reflect 연결 제안의 최소 겹침, 동점, 격차, 그룹 범위, 그룹당 상한, 점수 산식 |
-| `reflect-session-reingest.test.js` | 반복 reflect 시 저장된 세션 파편 재저장 없음, WM error 해결 상태, 세션 그룹 workspace 보존 |
-| `health-live-ready.test.js` | `probeWithDeadline`, `/health/live`, `/health/ready` 처리기 응답 |
-| `watchdog-script.test.js` | `memento-watchdog.sh` 재시작 판정(생존 확인, 시작 유예, 지수 간격, 잠금, 상태 파일). 응답을 고정한 로컬 HTTP 서버와 재시작 명령 대체로 확인 |
-| `shutdown-guard.test.js` | `createShutdownGuard`의 1회 실행, 이후 신호 무시, 종료 상한 |
-| `config-env-parse.test.js` | `envInt`, `envFloat`, `envBool`, `envEnum` 파싱과 모듈 적재 시점, 호출 시점의 값 검사 |
-| `id-ordered-update.test.js` | `idOrderedUpdate.js`의 id 오름차순 묶음 갱신과 최소 변화량 계산 |
-| `gc-chunk-loop.test.js` | 만료 삭제 청크 반복이 시간 예산, 주기당 상한, 후보 소진, 청크 실패에서 멈춤(가짜 시계) |
-| `gc-expired-delete.test.js` | `FragmentGC.deleteExpired`의 청크 크기와 잠금 대기 상한, 스위치 off의 50건, 청크 실패 처리, 적체 게이지(대역 DB) |
-| `gc-single-implementation.test.js` | 만료 후보 SQL과 삭제 메서드가 `FragmentGC` 한 곳에만 있음 |
-| `gc-throughput-config.test.js` | `MEMENTO_GC_MAX_DELETE_PER_CYCLE`, `MEMENTO_GC_TIME_BUDGET_MS`, `MEMENTO_GC_THROUGHPUT`의 기본값, 허용 범위, 기동 시 설정 문제 기록 |
-| `release-script.test.js` | `scripts/release.js`의 문서 변환 함수와 임시 git 저장소 위의 전체 절차 |
-| `check-coverage.test.js` | 커버리지 하한 점검 함수(허용 폭, 기준선 갱신, 입력 오류 종료 코드) |
-| `lint-ratchet.test.js` | `scripts/lint-ratchet.js`의 기준선 비교 로직 |
-| `eslint-no-silent-catch.test.js` | `scripts/eslint-rules/no-silent-catch.js` 규칙 |
-| `import-cycles.test.js` | 정적·동적 포함 import 순환 0건, 비리터럴 동적 import와 해석되지 않는 상대 경로 0건 |
-| `llm-runner-boundary.test.js` | CLI 호환 shim의 공개 export와 provider→raw runner 경계 |
-| `contradiction-audit-dependency.test.js` | 모순 해소 감사 콜백 주입, 실패 격리, 미주입 no-op |
-| `admin-handler-registry.test.js` | 관리자 라우트 모듈 집합 정합성, 중복·누락 거부, 감사/내보내기 디스패치 순서 |
-| `monitoring-doc-structure.test.js` | `docs/operations/monitoring.md` 규칙이 참조하는 지표 이름과 라벨이 등록된 지표와 일치하는지 |
-| `ci-workflow-layout.test.js` | 의존성 감사가 별도 워크플로에서 돌고 예약 실행을 가지는지 |
-| `db-lane-guard.test.js` | DB 동시성 레인의 실행 허용 조건(로컬 시험 서버, 전용 데이터베이스 이름 형식)을 DB 없이 확인 |
+35433을 다른 프로그램이 쓰고 있으면 포트를 바꾼다.
 
-### 통합 테스트 (tests/integration/)
+```bash
+MEMENTO_TEST_DB_PORT=35533 docker compose -f docker-compose.test.yml up -d
+POSTGRES_PORT=35533 DB_LANE_SERVER_ALLOW=localhost:35533 npm run test:db
+```
 
-| 파일 | 전제 조건 |
-|---|---|
-| `db-pool-isolation.test.js` | DB 없는 환경: Pool 구조 케이스 실행, application_name SELECT skip |
-| `session-linker-deadlock.test.js` | DATABASE_URL 필수. 미설정 시 전체 skip |
-| `reflect-large-payload.test.js` | DB/Redis/API키 불필요. 항상 실행 가능 |
+동시 실행 시험의 반복 횟수는 `DB_LANE_ROUNDS`로 늘린다. 표 전체를 갱신하는 시험이 있어 파일을 하나씩 차례로 실행한다.
 
-`reflect-large-payload.test.js`는 모든 의존성을 stub으로 격리하므로 CI `unit` 작업의
-외부 서비스 없는 통합시험 단계에서 실행된다. `npm test`는 tests/unit만 실행한다.
+## 통합 시험
 
-### DB 동시성 시험 (tests/db-concurrency/)
+`npm run test:integration`은 `tests/integration`과 `tests/e2e`를 함께 돌린다. 외부 서비스가 필요한 시험은 아래 환경 변수를 줘야 실행되고 없으면 건너뛴다.
 
-| 파일 | 검증 내용 |
-|---|---|
-| `lock-order.test.js` | 접근 기록 갱신, 연결 파편 접근 기록, 임베딩 일괄 갱신, 링크 일괄 생성을 겹쳐 실행해도 교착(SQLSTATE 40P01)이 나지 않음 |
-| `linked-to-pairs.test.js` | 링크 일괄 생성 후 각 파편의 `linked_to`가 자기 쌍의 상대 id만 담고, 이미 있던 값은 중복 없이 유지됨 |
-| `score-update-lock-order.test.js` | `decayImportance`, `_updateUtilityScores`, `FragmentWriter.delete`의 `linked_to` 정리가 id 순 거래와 교착하지 않고, 묶음 감쇠의 행별 결과가 같은 기준 시각의 단일 계산과 같음 |
-| `score-update-noop.test.js` | 값이 바뀌지 않는 행을 두 번째 실행에서 다시 쓰지 않음(xmin 불변) |
-| `semantic-dedup-skip.test.js` | 의미 중복 검사가 벡터만 바뀐 묶음을 다시 검사하고, `MEMENTO_DEDUP_SKIP_UNCHANGED`를 켠 결과와 끈 결과가 같음 |
-| `split-candidates.test.js` | 긴 파편 분할의 선별 몫, 실패 사유별 대기, 실패 횟수, 본문 수정 뒤 기록 삭제 |
-| `score-update-min-delta.test.js` | `MEMENTO_DECAY_MIN_DELTA`, `MEMENTO_UTILITY_MIN_DELTA` 적용 |
-| `tuple-lock-cycle.test.js` | id 순으로 여러 행을 잠그는 쓰기 경로가 오래된 스냅숏의 키 공유 잠금이 걸린 행 버전에서도 다른 id 순 잠금 트랜잭션과 교착하지 않음(세션 순서 고정) |
-| `writer-mix.test.js` | 접근 기록, 임베딩 저장, 링크 생성, forget, 감쇠, TTL 전환, 앵커 승격과 외래키 검사를 일으키는 링크 삽입을 겹쳐 실행해 서버 교착 집계, 40P01, 잠금 충돌 재시도 지표가 모두 0. 회차 수는 `DB_LANE_ROUNDS`(기본 10) |
-| `online-index.test.js` | `scripts/ops/online-index.mjs`의 색인 생성, 재실행 건너뜀, 무효 색인 재구성, 잠금 대기 초과 뒤 재시도와 소진, 디스크 여유 거부, 확인 플래그 없는 실행 거부 |
-| `resumable-backfill.test.js` | 재개형 백필의 watermark 이어하기와 행 단위 오류 기록, 행 단위가 아닌 오류의 전파 |
-| `lexical-channel.test.js` | 마이그레이션 053이 열만 더함, tsquery 생성기 이스케이프 표의 실제 `to_tsquery` 해석, remember, amend, batch_remember의 `content_tokens` 기록, 어휘 검색의 키와 workspace 범위, NULL 행 제외, 무효 색인 비참여, 백필 스크립트 미리보기와 실행, 중단 뒤 이어하기, 읽은 뒤 본문이 바뀐 행 보존 |
-| `link-contract.test.js` | 사이클 검사의 탐색 기준, unlink로 지운 링크의 복구 규칙, 보호 관계 등급, unlink의 권한과 dryRun, 병합과 가져오기의 지운 행 처리, 활성 링크 수 |
-| `dedup-scope.test.js` | 세 색인 상태에서 insert, amend, batch_remember의 판정, 실행 중 색인 제거(42P10), 무효 상태로 남은 키 범위 색인, 마무리 스크립트, workspace 정규화, reflect workspace 백필의 같은 본문 제외 |
-| `gc-throughput.test.js` | 만료 삭제의 주기당 상한, 청크 반복, 스위치 off의 50건, 보호 대상 보존, 작업 기억 행 정리, 청크 잠금 대기 상한, 적체 게이지 |
-| `working-memory-rows.test.js` | 작업 기억 행의 기록, 조회, 보관 시간 만료, 보관량 제거, 세션 격리, 조회 대상 제외 |
-| `working-memory-exclusion.test.js` | 기억을 보여 주거나 세는 경로가 작업 기억 행을 빼고 일반 파편과 닫힌 파편은 그대로 보임 |
-| `outbox-worker.test.js` | outbox 기록의 트랜잭션 원자성, 두 작업자 동시 점유에서 이벤트마다 한 번 처리, 임대 만료 재점유, 재시도와 dead-letter, 반납, 보존 정리의 묶음 상한 |
-| `anchor-permission.test.js` | 키 권한과 살아 있는 앵커 수 조회, 권한 변경 전후 값 반환, 부여 스크립트의 dry-run과 `--apply` |
-| `anchor-quota-concurrency.test.js` | 상한 3의 키에 앵커 지정을 동시에 보내도 살아 있는 앵커가 3을 넘지 않음(단건, amend, 일괄 저장, warn과 enforce) |
-| `anchor-quota-mixed.test.js` | 앵커 상한 잠금과 다른 쓰기 경로를 섞은 동시 실행에서 교착(40P01) 0건과 상한 유지 |
-| `audit-events.test.js` | 감사 이벤트가 outbox를 거쳐 단일 해시 체인으로 승격됨. 롤백, 두 작업자 동시 기록, 재전달 멱등, 변조와 삭제 검출, 보존 정리가 마지막 행을 남김 |
-| `egress-policy.test.js` | `api_keys.egress_policy` 편집과 조회 왕복, 열이 없는 설치의 조회, 외부 전송 감사 이벤트가 본문 없이 남고 기본 처리기가 감사 로그 줄을 남김 |
-| `forget-cascade.test.js` | forget이 지운 파편을 출처로 한 사례 요약과 서버 기록 모순 해소 파편이 남지 않음, 키 범위 밖 대상은 건드리지 않음, 고아 요약 정리 스크립트 |
-| `hook-reflect.test.js` | 훅 처리기가 기록한 회고 이벤트를 두 작업자가 처리해도 같은 키, 세션, 이벤트의 reflect가 한 번만 일어남 |
-| `key-lifecycle.test.js` | 해시 이관 전후 인증 결과 동일, 이관 스크립트의 정합 확인과 재실행 안전, 회전과 폐기 |
-| `provenance.test.js` | migration-057의 열과 제약, 쓰기 경로의 출처 열 기록, context 주입 제외, 출처 열 조회 |
-| `review-queue.test.js` | 검토 대기 기록, recall 가시성, 앵커 승격 제외, 승인과 거절과 멱등 재요청, 동시 결정, 30일 자동 거절, 대량 행에서 실행 계획 |
-| `admin-users.test.js` | 부트스트랩 경쟁, 마지막 owner 경쟁, 세션 폐기 연쇄, TOTP 단계와 복구 코드의 한 번 사용 |
-| `admin-scope-filter.test.js` | 관리 질의의 workspace 범위 술어(owner는 전체, 바인딩은 그 workspace, 판정 없음은 빈 결과) |
-| `workspace-read-authz.test.js` | `recall`, `context`, `resources/read`의 workspace 허가(warn은 통과와 계수, enforce는 -32001) |
-| `import-export-roundtrip.test.js` | 시드한 데이터베이스에서 내보낸 JSONL을 두 번째 빈 데이터베이스로 가져와 행 수, `content_hash` 집합, 열 값, 링크, 이력, 집계가 시험이 계산한 값과 같음. 보통 가져오기의 변환과 거부, 되살리기, 재가져오기의 duplicates, 대상 키, dryRun, 관리 API 경로 |
+`E2E_`로 시작하는 변수는 기본이 꺼짐이고 값이 `1`일 때만 켜진다. 실제 LLM을 부르거나 실행 중인 서버에 접속하는 시험이라 따로 켜게 했다.
 
-`_guard.js`와 `_harness.js`는 시험이 아니라 허용 조건 검사와 전용 데이터베이스 준비·삭제를 맡는 도우미다.
+| 변수 | 켜지는 시험 | 확인하는 것 | 필요한 것 |
+|-|-|-|-|
+| `E2E_LLM_CLI` | `llm-cli-smoke` | gemini, codex, copilot CLI가 설치되어 있고 JSON으로 답하는지 | 세 CLI의 설치와 로그인 |
+| `E2E_LLM_TIMEOUT` | `llm-timeout` | 제공자마다 응답에 걸리는 시간과 시간 제한을 넘겼을 때 중단하는지 | gemini, codex, copilot CLI나 Ollama. 없는 제공자는 건너뛴다 |
+| `E2E_LLM_CHAIN` | `llm-chain-real` | 첫 제공자를 쓸 수 없을 때 다음 제공자로 넘어가는지 | gemini CLI 로그인. `LLM_PRIMARY`와 `LLM_FALLBACKS`는 시험이 정한다 |
+| `E2E_MORPHEME` | `morpheme-llm-real` | 실제 LLM으로 한국어와 영어 문장을 형태소로 나누는지 | `LLM_PRIMARY`, `LLM_FALLBACKS`, PostgreSQL |
+| `E2E_SESSION_REUSE` | `session-token-reuse` | 같은 키로 다시 연결하면 기존 세션을 돌려주는지 | 실행 중인 서버(`PORT`, 기본 57332), `MEMENTO_ACCESS_KEY`, `REDIS_ENABLED=true` |
+| `E2E_LOCAL_EMBED` | `local-embedding` | 로컬 임베딩 모델이 벡터를 만드는지 | 처음 실행할 때 모델을 내려받을 네트워크 |
+| `DATABASE_URL` | `session-linker-deadlock`, `toctou-remember-concurrency`, `semantic-threshold-equivalence` | 동시에 저장할 때의 교착과 중복, 유사도 검색 결과 | 마이그레이션한 시험 DB |
 
----
+`llm-timeout`이 부를 Ollama는 `OLLAMA_BASE_URL`(기본 `http://localhost:11434`)과 `OLLAMA_MODEL`(기본 `glm-5.1:cloud`)로 정한다. `semantic-threshold-equivalence`의 데이터 크기는 `EQ_ROWS`(기본 20000)와 `EQ_QUERIES`(기본 300)로 정한다.
+
+파일 하나만 돌릴 때는 `DOTENV_CONFIG_PATH=.env.test`를 함께 준다. `DATABASE_URL`만 주면 저장소의 `.env`에 있는 `POSTGRES_*`로 접속하는 코드가 있어 운영 DB에 시험 데이터가 들어갈 수 있다.
+
+```bash
+DOTENV_CONFIG_PATH=.env.test MEMENTO_METRICS_DEFAULT=off \
+  DATABASE_URL=postgresql://memento:memento_test@localhost:35433/memento_test \
+  node --experimental-test-module-mocks --test tests/integration/session-linker-deadlock.test.js
+```
+
+### LLM 시험
+
+LLM 시험 네 개는 `npm run test:integration:llm`으로 실행한다. 이 명령은 `.env.test`가 아니라 `.env`의 LLM 설정과 DB를 쓴다. `.env`가 운영 DB를 가리키면 시험용 설정 파일을 만들어 `DOTENV_CONFIG_PATH`로 지정한다.
+
+```bash
+E2E_LLM_CLI=1 E2E_LLM_TIMEOUT=1 E2E_LLM_CHAIN=1 E2E_MORPHEME=1 npm run test:integration:llm
+```
+
+여러 파일을 동시에 돌리면 CLI가 같은 설정 파일을 잠그거나 요청 한도를 넘어 실패한다. 직접 실행할 때도 `--test-concurrency=1`을 준다.
+
+| 증상 | 할 일 |
+|-|-|
+| 로그인 오류로 실패한다 | CLI마다 한 번씩 직접 로그인한다. `llm-cli-smoke`는 설치하지 않았거나 로그인하지 않은 CLI를 실패로 센다 |
+| `circuit breaker open` | 앞선 실패로 제공자가 잠시 차단된 것이다. 시험용 Redis에서 `llm:cb:`로 시작하는 키를 지운다 |
+| 시간 초과 | 처음 부르는 CLI는 응답이 느리다. 한 번 더 실행한다 |
+
+제공자 설정은 [LLM 제공자](operations/llm-providers.md)에 있다.
+
+## 정적 검사와 커버리지
+
+| 명령 | 확인하는 것 |
+|-|-|
+| `npm run lint` | ESLint 규칙 |
+| `npm run lint:ratchet` | 처리하지 않은 `catch`, 복잡도, 파일 길이, 환경 변수 직접 읽기가 `scripts/lint-baseline.json`보다 늘지 않았는지 |
+| `npm run lint:migrations` | 마이그레이션 SQL의 작성 규칙. `MIGRATION_LINT_FROM=<번호>`로 그 번호부터만 검사한다 |
+| `npm run test:coverage` | 단위 시험을 돌리고 줄, 분기, 함수 커버리지를 `coverage-baseline.json`과 비교한다. 0.5%p 넘게 낮아지면 실패한다 |
+| `npm run env-access` | `process.env`를 읽는 곳이 `config/env-access.js`에 등록됐는지. `-- --strict`를 주면 위반이 있을 때 종료 코드 1 |
+| `npm run switches` | 기능 스위치의 현재 값. `-- --strict`를 주면 잘못된 값이 있을 때 종료 코드 1 |
+| `node scripts/import-cycles.js` | 서로를 가져오는 순환 import. 하나라도 있으면 단위 시험이 실패한다 |
+| `npm run audit:ci` | 런타임 의존성의 알려진 취약점 |
+
+`lint:ratchet`의 수치가 줄었으면 `node scripts/lint-ratchet.js --update`로, 커버리지가 올랐으면 `node scripts/check-coverage.js coverage/lcov.info --write`로 기준선을 맞춘다. 기준을 느슨하게 바꾸는 `--allow-increase`와 `--allow-decrease`는 관리자와 합의한 뒤에만 쓴다. 커버리지는 시험이 불러온 파일만 센 값이다.
+
+## CI
+
+`main`과 `feat/**`에 푸시하거나 `main`으로 PR을 열면 `.github/workflows/test.yml`이 돈다.
+
+| 작업 | 하는 일 |
+|-|-|
+| `unit` | lint, 커버리지를 포함한 단위 시험, 외부 서비스 없이 도는 통합 시험 |
+| `runtime-matrix` | Node 24와 26에서 모듈을 불러오고, 키 없이 기동하면 거부하는지 확인 |
+| `native-tokenizers` | Node 26과 Alpine 이미지에서 Rust 토크나이저 실행 |
+| `e2e` | PostgreSQL에서 `npm run test:e2e` |
+| `db-correctness` | 저장, 수정, 삭제가 겹칠 때 데이터가 어긋나지 않는지. `MEMENTO_REQUIRE_TEST_DB=true`로 DB가 없으면 실패한다 |
+| `db-concurrency` | `npm run test:db`. 결과만 보여 주고 실패해도 막지 않는다 |
+
+`audit.yml`은 의존성을, `codeql.yml`은 소스를 검사한다. `e2e-local-embed.yml`은 매주 실제 로컬 임베딩 모델로 시험한다.
+
+`npm run test:ci`는 `npm test`와 `npm run test:integration`을 이어서 실행한다.
 
 ## 검색 품질 측정
 
-### 골드셋 회귀
+순위 가중치, 유사도 기준, 임베딩 모델처럼 검색 결과를 바꾸는 변경은 앞뒤로 재서 나빠지지 않았는지 확인한다.
 
-`tests/fixtures/recall-goldset.jsonl`(저장문과 패러프레이즈 질의 100쌍)을 적재하고 질의해 Recall@k, MRR, 지연을 낸다. 옵션은 [CLI 문서](cli.md#benchmark)에 있다.
+### 골드셋으로 비교하기
+
+`benchmark`는 답이 정해진 질문 100개로 `recall`을 부르고, 정답이 몇 번째에 나오는지 잰다. 옵션은 [CLI 문서](cli.md#benchmark)에 있다.
+
+데이터를 저장하고 지우므로 운영 DB가 아닌 일회용 DB에서 실행한다. 접속 대상은 `POSTGRES_*`로 정해지고 `DATABASE_URL`만 바꾸면 적용되지 않는다. 일회용 DB의 `POSTGRES_*`와 임베딩 설정을 적은 파일을 만들어 `DOTENV_CONFIG_PATH`로 지정한다. 실행을 시작하면 대상 DB가 먼저 출력된다.
 
 ```bash
-node bin/memento.js benchmark --repeat 3                                       # isolated: 골드셋 파편만 후보
-node bin/memento.js benchmark --key-scope corpus --repeat 3                     # corpus: 기존 파편과 경쟁
-node bin/memento.js benchmark --baseline scripts/baseline-recall.json           # 기준선 비교
-node bin/memento.js benchmark --goldset tests/fixtures/recall-goldset-heldout.jsonl  # 보정에 쓰지 않는 평가 자료
+export DOTENV_CONFIG_PATH=<일회용 DB 설정 파일>
+node bin/memento.js benchmark --repeat 3
+node bin/memento.js benchmark --baseline scripts/baseline-recall.json
+node bin/memento.js benchmark --goldset tests/fixtures/recall-goldset-heldout.jsonl
 ```
 
-- 회귀 판정은 isolated 모드와 기준선 비교로 한다. isolated는 회차마다 결과가 같다. corpus는 데이터가 바뀌면 함께 흔들린다.
-- 허용 하락폭은 Recall과 MRR 2pp, p95 지연 15%다. `--isolation-probe` 위반은 한 건이라도 퇴행이다.
-- 적재와 삭제를 하므로 일회용 DB나 스테이징 DB에서만 실행한다. 시작할 때 대상 host, port, database를 표준 에러에 출력한다.
+기준선보다 Recall@1, @5, @10이나 MRR이 2%p 넘게 떨어지거나 p95 지연이 15% 넘게 늘면 종료 코드 2로 끝난다. 데이터를 새로 넣을 때마다 1%p 안팎은 흔들리므로 그보다 넓게 잡은 값이다.
 
-기준선 갱신:
+| 골드셋(`tests/fixtures/`) | 내용 |
+|-|-|
+| `recall-goldset.jsonl` | 기본. 저장한 문장과 그것을 다른 말로 묻는 질문 |
+| `recall-goldset-heldout.jsonl` | 긴 대화, 영어와 식별자가 섞인 질문, 답이 없는 질문. 가중치를 이 자료에 맞추지 않고 확인용으로만 쓴다 |
+| `recall-goldset-temporal.jsonl` | 같은 주제의 다른 시점 기록 사이에서 날짜로 찾는 질문 |
+| `action-goldset.jsonl` | `--mode action`용. 여러 번 바뀐 설정의 최신 값을 찾는 질문 |
+
+결과에서 볼 값은 다음과 같다.
+
+| 항목 | 뜻 |
+|-|-|
+| `offline_recall_at_1`, `_5`, `_10` | 정답이 그 순위 안에 든 비율 |
+| `offline_mrr` | 정답 순위의 역수 평균. 1에 가까울수록 정답이 위에 나온다 |
+| `miss_stages` | 놓친 이유. `candidate`는 후보에 없었고, `ranking`은 순위에서 밀렸고, `budget`은 토큰 예산에서 잘렸다 |
+| `answered_as_partial` | 정답이 5위 안에 있는데 `evidence.status`가 `partial`로 나온 질문 수 |
+| `unanswerable` | 답이 없는 질문인데 `supported`로 나온 수 |
+| `isolation.violations` | `--isolation-probe`를 줬을 때 다른 키의 파편이 섞인 수. 0이어야 한다 |
+
+`isolated`(기본)는 골드셋끼리만 비교해 매번 같은 결과가 나오므로 변경 전후 비교에 쓴다. `corpus`는 DB의 다른 파편과도 경쟁시켜 실제 사용에 가깝지만 데이터에 따라 결과가 달라진다.
+
+처음 실행하면 `api_keys`에 비활성 키 `benchmark-harness-key`(`--mode action`은 `action-benchmark-key`)가 생긴다.
+
+### 기준선 다시 만들기
+
+임베딩 모델이 다르면 유사도 값의 범위도 달라져 비교할 수 없다. 모델을 바꾸면 두 기준선을 모두 다시 만든다. 저장소의 기준선은 `EMBEDDING_PROVIDER=transformers`, `EMBEDDING_MODEL=Xenova/multilingual-e5-small`, `EMBEDDING_DIMENSIONS=384`로 만들었다.
 
 ```bash
-export DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<throwaway_db>
-export EMBEDDING_PROVIDER=transformers EMBEDDING_MODEL=Xenova/multilingual-e5-small EMBEDDING_DIMENSIONS=384
+export DOTENV_CONFIG_PATH=<일회용 DB 설정 파일>
 npm run migrate
 node scripts/post-migrate-flexible-embedding-dims.js
-EMBEDDING_ENABLED=true node bin/memento.js benchmark --repeat 3 --save-baseline scripts/baseline-recall.json
+node bin/memento.js benchmark --repeat 3 --save-baseline scripts/baseline-recall.json
+
+node scripts/build-locomo-goldset.js --out /tmp/locomo.jsonl --conversations 2
+node bin/memento.js benchmark --goldset /tmp/locomo.jsonl --no-cleanup
+node bin/memento.js benchmark --key-scope corpus --save-baseline scripts/baseline-recall-corpus.json
 ```
 
-isolated 모드는 `api_keys`에 `benchmark-harness-key`(상태 `inactive`) 행을 만든다. 지울 때는 그 키를 참조하는 파편이 없는지 확인한 뒤 `DELETE FROM agent_memory.api_keys WHERE id = 'benchmark-harness-key' AND status = 'inactive';`를 실행한다.
+`build-locomo-goldset.js`는 공개 대화 자료 LoCoMo를 내려받아 골드셋으로 바꾼다. 비영리 라이선스(CC BY-NC 4.0) 자료이므로 만든 파일을 커밋하지 않는다. 이미 받은 파일은 `--source <파일>`로 준다.
 
-### 평가 세트 v2
+### 골드셋 항목 쓰기
 
-`scripts/measure/recall-metrics.mjs`는 `tests/fixtures/recall-eval-v2`의 질의를 대상 DB에 실행해 R@1/5/10, MRR, 토큰 예산 내 nDCG, 지연을 JSON으로 낸다. 정답은 대상 DB에 있는 파편 id와 관련도 등급이다. 세트 형식은 `tests/fixtures/recall-eval-v2/README.md`에 있다.
+한 줄에 항목 하나를 JSON으로 쓴다.
+
+| 필드 | 설명 |
+|-|-|
+| `id` | 항목 이름 |
+| `store`, `query` | 저장할 문장과 그것을 찾는 질문 |
+| `expected` | `store` 대신 쓴다. 정답인 다른 항목의 `id` 목록이고, 빈 배열이면 답이 없는 질문이다 |
+| `query_class` | 질문 종류. 결과를 종류별로 나눠 보여 준다 |
+| `mention_days_ago` | 며칠 전에 저장한 것으로 할지 |
+| `distractor` | `true`면 질문 없이 저장만 해서 경쟁시킨다 |
+| `time_range` | `recall`의 `timeRange`로 넘긴다 |
+
+`--mode action`의 항목은 `id`, `arg`, `query`, `template`, `updates`, `keywords`로 쓴다. `template`의 `{v}` 자리에 `updates`를 차례로 넣어 저장하고 마지막 값을 정답으로 본다. 한 값이 다른 값의 일부이면 판정할 수 없어 거부한다.
+
+### 실제 데이터로 비교하기
+
+운영 데이터를 복원한 일회용 DB에서 직접 쓴 질문으로 두 버전을 비교한다. 질문 파일의 형식과 쓰는 방법은 [평가 세트 안내](../tests/fixtures/recall-eval-v2/README.md)에 있다.
 
 ```bash
-node scripts/measure/recall-metrics.mjs --target localhost:35433/<복구본_DB> --out run-a.json
-node scripts/measure/recall-metrics.mjs --compare run-a.json run-b.json --out compare.json
+node scripts/measure/recall-metrics.mjs --target localhost:35433/<DB> --out before.json
+node scripts/measure/recall-metrics.mjs --target localhost:35433/<DB> --out after.json
+node scripts/measure/recall-metrics.mjs --compare before.json after.json
 ```
 
-- `--target`은 일회용 시험 서버여야 하며, 아니면 접속 전에 종료 코드 3으로 거부한다. recall이 접근 기록을 남기므로 실행마다 새 복구본에서 시작한다.
-- 비교는 질의별 짝지은 부트스트랩 95% 구간으로 하고, 구간이 0을 제외할 때만 차이로 본다. 짝지은 질의가 `--min-n`(기본 10) 미만인 묶음은 결론으로 쓰지 않는다.
+- 일회용 시험 서버가 아니면 접속하기 전에 종료 코드 3으로 거부한다.
+- `recall`은 조회 기록을 남겨 다음 결과에 영향을 준다. 실행할 때마다 새로 복원한 DB를 쓴다.
+- 기본은 임베딩 검색을 끄고 잰다. 켜려면 `--embeddings on`을 준다.
+- 95% 구간에 0이 들어 있으면 차이가 있다고 보지 않는다. 짝지은 질문이 `--min-n`(기본 10)보다 적은 묶음은 판정하지 않는다.
+- 나머지 옵션은 `--help`로 본다.
 
-### context 주석 토큰
-
-`scripts/measure/context-annotation-tokens.mjs`는 `MEMENTO_CONTEXT_ANNOTATE`를 켰을 때 context 주입 줄과 recall `format:"pack"`이 늘리는 토큰을 DB 없이 잰다.
-
-```bash
-node scripts/measure/context-annotation-tokens.mjs
-node scripts/measure/context-annotation-tokens.mjs --fragments <내보내기.jsonl> --out annotate-tokens.json
-```
-
----
-
-## 전체 테스트 현황
-
-- 시험 파일: 742개(tests/unit 654, 그중 tests/unit/symbolic 9, tests/structure 20, tests/integration 17, tests/e2e 5, tests/db-concurrency 46).
-- 단위 테스트: node:test 단일 러너. DB·Redis·EMBEDDING_API_KEY 불필요. 마지막 실행 기준 8031개 테스트(통과 8030, 건너뜀 1, 실패 0, tests/structure 포함).
-- 통합 테스트: DB/Redis 환경에서 전체 통과
-- E2E: PostgreSQL 환경에서 전체 통과(CI e2e 작업). LLM CLI 검증은 CLI 인증 환경에서 `npm run test:integration:llm`으로 수행
-- DB 동시성 레인: PostgreSQL 환경에서 `npm run test:db`로 실행. CI에서는 결과만 보고한다.
+저장된 데이터의 키워드와 형태소 색인 상태는 [유지보수 문서](operations/maintenance.md#옛-데이터-보정)의 질의로 확인한다.

@@ -1,181 +1,205 @@
 # Upgrade Notes
 
-Use this for servers that are already installed and need to move to a new version, with the existing data and setup kept in place. First install? See the [README](../../README.en.md#how-do-i-install-it).
+How to move a server you already use to a new version. For a first installation, see the [installation guide](../INSTALL.en.md).
 
 ## Common procedure
 
-Use this order every time. It keeps migrations ahead of the restart, which matters because the new code expects the new columns to exist.
-
-1. Back up. `scripts/ops/backup.sh --label pre-migration`
-2. Get the code.
+1. Back up the database. Options and recovery are in [Backup and restore](backup-restore.md) (Korean).
+   ```bash
+   scripts/ops/backup.sh --label pre-migration
+   ```
+2. Get the new code.
    ```bash
    git pull origin main
    npm install
    ```
-3. Run migrations before restarting. The new code uses the new columns.
+3. Apply the migrations. Do this before restarting the server, because the new code uses the new columns.
    ```bash
    npm run migrate
    ```
-4. Restart the service: systemd, pm2, docker, or whatever you use.
+4. Restart the server the way you run it (systemd, pm2, docker and so on).
+5. Check the state.
+   ```bash
+   anchormind health
+   ```
 
-`npm run migrate` applies only migrations that have not been applied yet, in order. Same command for old versions. It reads DB connection settings from `.env`.
+`npm run migrate` applies only the migrations that are not applied yet, in number order. The command is the same when you skip several versions. It reads the connection from `.env`, trying `MEMENTO_DB_OWNER_URL`, `DATABASE_URL` and `POSTGRES_*` in that order. A migration that fails to get its lock is not recorded as applied, so run the same command again.
 
-Most upgrades stop here. Only the cases below need extra work.
+`anchormind update` covers steps 2 and 3. Without options it only shows what it would do; with `--execute` it asks before each step and runs it. Backing up and restarting are still up to you.
+
+When a default changes, a value you set in `.env` stays in effect.
+
+Most upgrades end here. If a row in the table below applies to you, do the work in that section too.
 
 ## When extra work is needed
 
-| Situation | What to do |
-|-----------|-----------|
-| Update adds anchor permission, admin accounts, and body lexical search (migration-053 to 060) | [Section 1](#1-anchor-permission-admin-accounts-body-lexical-search-migration-053-to-060) |
-| Update changes how duplicates are judged (migration-050) | [Section 2](#2-duplicate-scope-switch-migration-050) |
-| Update introduces agent scope (migration-047) | [Section 3](#3-agent-scope-switch-migration-047) |
-| You changed the embedding provider, model or dimension | [Section 4](#4-after-changing-the-embedding-provider-model-or-dimension) |
-| Production DB has millions of rows | [Section 5](#5-very-large-production-databases) |
-| Admin accounts have workspace bindings (migration-074) | [Section 6](#6-admin-workspace-bindings-migration-074) |
-| A client connects to legacy SSE with the `?accessKey=` query key, or an OAuth client receives error responses on an unregistered `redirect_uri` | [Section 7 below](#7-switches-whose-default-is-now-reject) |
-| Update adds the slot list tool and the conflict list index (migration-090 to 093) | [Section 8](#8-slot-list-and-conflict-list-indexes-migration-090-to-093) |
-| Update adds the session workspace and admin jobs (migration-094 to 098) | [Section 9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
-| Update changes rejection responses and search ranking (migration-099 to 101) | [Section 10](#10-rejection-responses-and-search-ranking-migration-099-to-101) |
-| Update changes session request authentication and adds settings to the admin console (migration-102, 103) | [Section 11](#11-session-request-authentication-and-console-settings-migration-102-103) |
-| Your own code reads server responses, or you have stored long memories (v11.0.0) | [Section 12](#12-fields-removed-or-moved-in-search-responses-v1100) |
+`SELECT max(filename) FROM agent_memory.schema_migrations;` shows how far your database is. A migration with a higher number than that is applied in this upgrade.
+
+| Situation | Section |
+|------|-----------|
+| migration-053 to 060 are applied, and you have API keys that store anchors or existing memories | [1](#1-anchor-permission-admin-accounts-body-lexical-search-migration-053-to-060) |
+| migration-050 is applied, and you have existing memories | [2](#2-duplicate-scope-switch-migration-050) |
+| migration-047 is applied, and you have existing memories | [3](#3-agent-scope-switch-migration-047) |
+| You change the embedding provider, model, dimension or storage format | [4](#4-after-changing-the-embedding-provider-model-or-dimension) |
+| You have millions of memories or links and cannot stop writes while indexes are built | [5](#5-very-large-production-databases) |
+| migration-074 is applied, and an admin account has a workspace binding | [6](#6-admin-workspace-bindings-migration-074) |
+| A client connects to the legacy SSE with `?accessKey=`, or you have OAuth clients | [7](#7-switches-whose-default-is-now-reject) |
+| migration-090 to 093 are applied, and you have many rows or have collected tool feedback | [8](#8-slot-list-and-conflict-list-indexes-migration-090-to-093) |
+| migration-094 to 098 are applied, and you delete API keys or created the server's database role by hand | [9](#9-session-workspace-and-admin-jobs-migration-094-to-098) |
+| migration-099 to 101 are applied, and you have code that calls the tools directly | [10](#10-rejection-responses-and-search-ranking-migration-099-to-101) |
+| migration-102 and 103 are applied, and you wrote your own client or have scripts that call the admin API | [11](#11-session-request-authentication-and-console-settings-migration-102-103) |
+| You have code that reads server responses, or you have stored long memories (v11.0.0) | [12](#12-fields-removed-or-moved-in-search-responses-v1100) |
+
+The commands under `scripts/ops/` and the backfill commands in section 1 do not read `.env`, so that they never change the wrong database by accident. Set the target once before you run them. The commands below assume these values are set.
+
+```bash
+export PGHOST=<host> PGPORT=<port> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password>
+```
 
 ## 1. Anchor permission, admin accounts, body lexical search (migration-053 to 060)
 
-What changes:
+An API key now needs the `anchor` permission to store anchors, the memories that are always loaded first. Admin accounts that sign in with a password and TOTP are added, and `recall` also finds memories by words in their body.
 
-- Setting an anchor now requires the `anchor` permission on the key.
-- Admin accounts can sign in with a password and TOTP.
-- `recall` can now match words in the body text.
-
-These migrations only add columns and tables. They do not create indexes on large tables; use `scripts/ops/online-index.mjs` to build those indexes while writes continue.
-
-Order for an existing installation:
-
-1. Before deploying, grant the permission to keys that use anchors.
+1. Before you deploy, give the `anchor` permission to the keys that stored anchors in the last 90 days. Look at the targets first, then apply with `--apply`.
    ```bash
+   node scripts/grant-anchor-permission.js
    node scripts/grant-anchor-permission.js --apply
    ```
-2. Before `npm run migrate`, build the `case_events(source_fragment_id)` index. See [online-migration.md](online-migration.md#migration-053--060-배포-순서) for the command.
-3. Run `npm run migrate`.
-4. After the migration, build the body lexical index. It finishes right away on an empty table.
-   ```bash
-   node scripts/ops/online-index.mjs --dry-run --index idx_fragments_content_tokens
-   PGHOST=<host> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password> \
-     node scripts/ops/online-index.mjs --confirm --index idx_fragments_content_tokens --data-dir <data directory>
-   ```
-5. Fill in tokens and key secrets for existing fragments.
+2. On a database with many rows, build the indexes in [section 5](#5-very-large-production-databases) first.
+3. Run `npm run migrate` and restart the server.
+4. Fill the search tokens of existing memories and copy the key hashes into the new table. If either command is interrupted, run it again.
    ```bash
    node scripts/backfill-content-tokens.mjs --confirm
    node scripts/ops/backfill-key-secrets.mjs --confirm
    ```
+5. If summaries of memories you already deleted remain in the event records, replace them with `[삭제됨]` ("deleted"). A replaced summary can only be recovered from a backup.
+   ```bash
+   node scripts/purge-orphan-case-summaries.js
+   node scripts/purge-orphan-case-summaries.js --execute --i-have-a-backup
+   ```
+6. To use admin accounts, set `MEMENTO_ADMIN_SEAL_KEY`. It is a 32-byte value written as base64 or 64 hex characters; `openssl rand -hex 32` makes one. Without it, accounts that use TOTP cannot sign in (503), so keep a copy outside the server. Do not leave it in the repository or in logs.
+7. Create the first owner account by calling `POST /v1/internal/model/nothing/admin-users/bootstrap` with the master key. Until you create an account, sign in with the master key as before.
 
-A new server only needs step 4.
+Check: step 4 is done when `memento_lexical_tokens_missing` in `/metrics` gets close to 0 and `memento_api_key_lookup_total{source="legacy"}` stops growing.
 
-Notes:
+`MEMENTO_ANCHOR_PERMISSION` defaults to `warn`. When a key without the permission stores an anchor, the server stores it as a normal memory and logs a warning. That is why step 1 comes before the deploy. Watch for about two weeks, and once `memento_anchor_decision_total{outcome="downgraded",reason="permission"}` stops growing you can switch to `enforce`, which rejects the write.
 
-- Body lexical search is not used by `recall` until the index in step 4 is valid.
-- To use admin accounts, first set `MEMENTO_ADMIN_SEAL_KEY` in the environment. It must be 32 bytes, either base64 or 64-char hex; `openssl rand -hex 32` produces a valid value. Keep it in the server environment and in an offline copy, never in the repository or logs.
-- Without admin accounts, only master-key sign-in works. Create the first owner by calling `POST /v1/internal/model/nothing/admin-users/bootstrap` with the master key.
-
-Rollback is covered in [online-migration.md](online-migration.md#migration-053--060-배포-순서).
+Going back: when you return to the previous version, leave the new columns and tables in place. The old code does not read them.
 
 ## 2. Duplicate scope switch (migration-050)
 
-What changes: identical text is now judged a duplicate by key plus workspace, rather than by key alone (`MEMENTO_DEDUP_SCOPE=workspace`, the default). Workspace is part of the check.
-
-The migration does not complete the switch by itself. The old per-key indexes remain in place, so you still need to run the finishing command.
+The same text used to be stored once per API key. Now it is stored once per workspace (`MEMENTO_DEDUP_SCOPE=workspace`, the default). The per-key indexes remain after the migration, and the new rule applies only after you drop them. This is also true for a new installation.
 
 ```bash
-# Without options it only prints what it would do
-node scripts/ops/finish-dedup-scope.mjs
-
-# The actual switch. Pass the target through environment variables (this script does not read .env)
-PGHOST=<host> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password> \
-  node scripts/ops/finish-dedup-scope.mjs --confirm
+node scripts/ops/finish-dedup-scope.mjs            # show what it would do
+node scripts/ops/finish-dedup-scope.mjs --confirm  # switch
 ```
 
-To check which indexes exist now:
+Check: the switch is done when the index state printed at the end lists only `uq_frag_hash_ws_per_key` and `uq_frag_hash_ws_master` as valid. The new rule applies within a minute.
 
-```sql
-SELECT c.relname, i.indisvalid, i.indisready
-  FROM pg_index i
-  JOIN pg_class c ON c.oid = i.indexrelid
- WHERE c.relnamespace = 'agent_memory'::regnamespace
-   AND c.relname IN ('uq_frag_hash_per_key', 'uq_frag_hash_master',
-                     'fragments_new_key_id_content_hash_idx', 'fragments_new_content_hash_idx',
-                     'uq_frag_hash_ws_per_key', 'uq_frag_hash_ws_master');
-```
-
-For a large production DB, build the new index before `npm run migrate`. See the procedure and rollback notes here: [online-migration.md](online-migration.md#중복-판정-범위-전환).
+To go back to the per-key rule, set `MEMENTO_DEDUP_SCOPE=key`. [online-migration.md](online-migration.md#중복-판정-범위-전환) (Korean) has the full procedure.
 
 ## 3. Agent scope switch (migration-047)
 
-### Concept
+If you leave out `agentId` or send `default`, the memory is shared by everyone with the same key and workspace. With any other value, only that agent sees it. Normally you leave it out. `includePeerAgents=true`, which also reads other agents' memories, works only with the master key.
 
-- An `agentId` of `default`, or none, is shared memory for the same key and workspace.
-- Any other value is memory only that agent sees.
-- Ordinary clients should omit `agentId` or use `default`.
-- `includePeerAgents=true`, which also shows other agents' memory, is master-key only.
-
-### Existing clients keep working for now
-
-`MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE` defaults to `true`, so clients that already use a non-`default` `agentId` keep working. Each use writes a warning log and increments `mcp_legacy_unbound_agent_scope_total`.
-
-In this mode agents that share one API key cannot be told apart. After migrating your clients, once that counter stops growing, set it to `false` in `.env` to switch to strict mode.
-
-### Upgrade order
-
-1. Apply migration-047 (adds nullable columns).
-2. Deploy the new code to every instance and confirm the old code no longer writes.
-3. Count the work first.
+1. Run `npm run migrate`.
+2. Move every server to the new code and make sure no old code still writes to the database.
+3. Fill the agent and workspace of old change history and event records. Until then, existing change history can look empty.
    ```bash
-   memento-mcp anchor-scope --backfill-snapshots
+   anchormind anchor-scope --backfill-snapshots                               # show what is left
+   anchormind anchor-scope --backfill-snapshots --execute --approve-backfill  # fill
    ```
-4. Run the backfill.
-   ```bash
-   memento-mcp anchor-scope --backfill-snapshots --execute --approve-backfill
-   ```
+4. Reconnect the clients. Sessions that were already open can fail with `-32001`; start again from `initialize`.
 
-Both `fragment_versions` and `case_events` need this, and `migrate` warns about what remains.
+One run handles up to 1,000 batches, and `--batch-size` (1 to 10,000, default 500) sets the batch size. Run it again if rows are left. Rows whose original memory was deleted cannot be filled, so you see `SNAPSHOT_BACKFILL_INCOMPLETE` with the counts `sourceMissing` and `sourceDeleted`. Running again does not change those rows, and they stay out of query results.
 
-Until it is done, existing change history may look empty. It processes up to 1,000 batches per run, and `--batch-size` is 1 to 10,000 (default 500). If it hits the limit it exits with the committed count, so run the same command again to continue.
+`MEMENTO_ALLOW_LEGACY_UNBOUND_AGENT_SCOPE` defaults to `true`, so clients that send an `agentId` other than `default` keep working. In this mode, agents that share a key can send each other's `agentId`. Set it to `false` once `mcp_legacy_unbound_agent_scope_total` stops growing.
 
-Rows whose source is missing or deleted stay quarantined. If any exist the run fails with `SNAPSHOT_BACKFILL_INCOMPLETE` and reports `sourceMissing` and `sourceDeleted` counts. Re-running does not recover them; an administrator has to review them.
+To move existing anchors into the shared scope, write a classification file. In `{"shared": ["<id>"], "private": ["<id>"]}`, only the ids under `shared` change.
 
-### To move existing anchors into the shared scope
+```bash
+anchormind anchor-scope --classifications <file>                             # preview
+anchormind anchor-scope --classifications <file> --execute --approve-shared  # move
+```
 
-1. Preview: `memento-mcp anchor-scope --classifications <file>`. Add `--include-non-anchors` to include ordinary fragments.
-2. Execute: prepare an approval JSON with a `shared` list, then pass `--execute --approve-shared`. Items classified `private` or `unconfirmed` are not changed.
-
-### Cautions
-
-- Old sessions must reconnect and run `initialize` again. Old sessions without an authorization header may fail with `-32001`.
-- Normalization moves the agent value of fragments and version records in one transaction. Rolling back the migration does not undo normalization. Keep a separate backup if you may need to revert.
+Add `--include-non-anchors` to move memories that are not anchors too. The moved agent values stay even if you go back to the old code, so back up before you run it.
 
 ## 4. After changing the embedding provider, model or dimension
 
-If you change `EMBEDDING_PROVIDER` or `EMBEDDING_DIMENSIONS` in `.env`, make the vector column dimension match and regenerate embeddings for existing fragments. Keep them in sync.
+Vectors from different models cannot be compared, so every stored embedding has to be made again. If you change the model on the settings page of the admin console, the server keeps searching with the current embeddings while it makes the new ones, then swaps them in. With that method you do not need the commands below. The full steps for moving to a local model are in the [embedding guide](../embedding.en.md).
 
-```bash
-EMBEDDING_DIMENSIONS=<new dimension> node scripts/post-migrate-flexible-embedding-dims.js
-node scripts/backfill-embeddings.js
-```
+To change it with commands, follow these steps. The tables are locked while the columns change, so stop the server first.
 
-After re-embedding, record the current settings as the embedding profile. Do the same after switching to a different model of the same dimension: rebuild everything with `backfill-embeddings.js` above, then record. Without it, every startup warns that re-embedding is needed.
+1. Set `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` in `.env` to the new values.
+2. Match the columns to the new dimension. Existing embeddings in tables whose dimension changes are erased here.
+   ```bash
+   node scripts/post-migrate-flexible-embedding-dims.js --dry-run
+   node scripts/post-migrate-flexible-embedding-dims.js
+   ```
+   If the new model has the same dimension, this command has nothing to do, so clear the old embeddings yourself.
+   ```sql
+   UPDATE agent_memory.fragments                SET embedding = NULL;
+   UPDATE agent_memory.morpheme_dict            SET embedding = NULL;
+   UPDATE agent_memory.fragment_segment         SET embedding = NULL;
+   UPDATE agent_memory.fragment_synthetic_query SET embedding = NULL;
+   ```
+3. Make the embeddings again and record the current settings. An external embedding API charges for this step.
+   ```bash
+   node scripts/backfill-embeddings.js
+   node scripts/backfill-morpheme-dict.js
+   node scripts/backfill-fragment-segments.js --apply
+   node scripts/check-embedding-consistency.js --record
+   ```
+   Once the server is running, it makes the embeddings of synthetic queries again, 500 every 5 minutes.
 
-```bash
-node scripts/check-embedding-consistency.js --record
-```
+For a model with more than 2000 dimensions (for example `gemini-embedding-001` with 3072), the columns become `halfvec`, which needs pgvector 0.7.0 or later. To change only the storage format with `EMBEDDING_STORAGE=halfvec`, run step 2 alone. The existing values are converted, so no embedding is made again.
 
-Use the same script for models above 2000 dimensions, including Gemini `gemini-embedding-001` at 3072; for switching to a local model, follow the [local embedding guide](../embedding-local.md). No separate path is needed.
-
-To store the embedding column as halfvec, set `EMBEDDING_STORAGE=halfvec` in `.env` and run the same script. When the dimension stays the same, the script carries the existing values over to halfvec, so nothing is re-embedded. The table is locked during the conversion, so run it when writes are light.
+Check: you are done when the server starts without an `[embedding-consistency]` error or a re-embedding warning.
 
 ## 5. Very large production databases
 
-The migration-034 bundle runs `CREATE UNIQUE INDEX` inside a transaction. This can lock busy tables. On tables with millions of rows, run these two statements by hand before `npm run migrate` to reduce locking; if the indexes already exist, the migration skips them.
+While `npm run migrate` builds an index, nothing can be written to that table. If the table is too large for that, build the indexes online before `npm run migrate`. The migration skips an index that already exists.
+
+```bash
+node scripts/ops/online-index.mjs --dry-run --index <index name>
+node scripts/ops/online-index.mjs --confirm --index <index name> --data-dir <PostgreSQL data directory>
+```
+
+You can give `--index` more than once. If the database is on another machine, use `--free-bytes <free bytes>` instead of `--data-dir`. If it stops because of a long open transaction such as a backup, wait for that to finish and run the same command again. All options are in [online-migration.md](online-migration.md) (Korean).
+
+Build only the indexes of the migrations applied in this upgrade.
+
+| Migration | Index names | Do first |
+|-|-|-|
+| 050 | `uq_frag_hash_ws_per_key`, `uq_frag_hash_ws_master` | |
+| 054 | `idx_ce_source_fragment_id` | |
+| 065 | `idx_fragments_world_time` | A below |
+| 085 | `idx_fragment_links_part_of_from`, `idx_fragment_links_part_of_to` | |
+| 092 | `idx_fragments_slot` | B below |
+| 093 | `idx_fragment_links_contradicts` | |
+| 100 | `idx_fragments_content_tokens` | C below |
+
+These commands create only the columns and the function that the indexes use. It is fine for `npm run migrate` to run the same statements again later.
+
+```bash
+# A. columns for 065
+psql -1 -c "SET LOCAL lock_timeout = '3s'" -c "ALTER TABLE agent_memory.fragments
+  ADD COLUMN IF NOT EXISTS mention_time TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS event_time TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS event_time_end TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS event_time_precision TEXT"
+
+# B. function used by 092
+psql -1 -f lib/memory/migrations/migration-091-fragment-slots-function.sql
+
+# C. column for 100
+psql -1 -f lib/memory/migrations/migration-053-content-tokens.sql
+```
+
+On an old database where migration-034 is not applied yet, run this SQL yourself in `psql`.
 
 ```sql
+ALTER TABLE agent_memory.fragments ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_fragments_idempotency_tenant
   ON agent_memory.fragments (key_id, idempotency_key)
   WHERE idempotency_key IS NOT NULL AND key_id IS NOT NULL;
@@ -185,116 +209,94 @@ CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS idx_fragments_idempotency_master
   WHERE idempotency_key IS NOT NULL AND key_id IS NULL;
 ```
 
-To confirm, run `\d agent_memory.fragments` in psql and check that both indexes appear.
+migration-037 drops the vector index and builds it again, so you cannot build it in advance. If 037 is applied in this upgrade, plan a maintenance window.
 
-migration-072 sets the `fragments` fillfactor to 90. The setting applies to newly written pages, so on a table with many existing rows the HOT ratio of recall's access-count updates rises gradually. To apply it at once, rewrite the table in a maintenance window. `VACUUM FULL` holds an exclusive lock for the whole run, so on a production database that cannot stop writes use a tool that holds locks briefly, such as [pg_repack](https://reorg.github.io/pg_repack/).
+Check: the indexes you built must not appear in this query. An index that appears here failed while it was being built.
+
+```sql
+SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+ WHERE c.relnamespace = 'agent_memory'::regnamespace AND NOT i.indisvalid;
+```
+
+### Faster access updates right away (migration-072)
+
+migration-072 leaves 10% of each `fragments` page free (fillfactor 90), so that recall can update access records without touching the indexes. It applies to newly written pages, so the effect appears slowly when you have many rows. To apply it now, rewrite the table with [pg_repack](https://reorg.github.io/pg_repack/). Do not use `VACUUM FULL`, which locks the table until it finishes. `n_tup_hot_upd / n_tup_upd` in `pg_stat_user_tables` shows the effect.
 
 ```bash
 pg_repack --table=agent_memory.fragments --no-order <connection options>
 ```
 
-Check the effect with `n_tup_hot_upd / n_tup_upd` in `pg_stat_user_tables`.
-
-migration-085 creates the partial indexes `idx_fragment_links_part_of_from` and `idx_fragment_links_part_of_to` on `fragment_links`. With millions of links, build them before `npm run migrate` with `node scripts/ops/online-index.mjs --confirm --index idx_fragment_links_part_of_from --index idx_fragment_links_part_of_to` (give the target and `--data-dir` or `--free-bytes`). The migration skips indexes that already exist.
-
 ## 6. Admin workspace bindings (migration-074)
 
-From migration-074, a workspace binding on an admin account must carry a group scope. Existing bindings that name only a workspace remain but grant nothing, so those accounts cannot see that workspace after the upgrade. Find them with the query below.
+A workspace binding on an admin account must now name a key group too. Each key picks its own workspace names, so a name alone would also open the memories of other keys that use the same name. Existing bindings without a group remain but grant nothing, so those accounts cannot see the workspace.
 
-```sql
-SELECT u.username, b.role, b.workspace
-  FROM agent_memory.admin_role_bindings b
-  JOIN agent_memory.admin_users u ON u.id = b.user_id
- WHERE b.workspace IS NOT NULL AND b.group_id IS NULL;
-```
+1. Find the accounts.
+   ```sql
+   SELECT u.username, b.role, b.workspace
+     FROM agent_memory.admin_role_bindings b
+     JOIN agent_memory.admin_users u ON u.id = b.user_id
+    WHERE b.workspace IS NOT NULL AND b.group_id IS NULL;
+   ```
+2. If there is no group yet, create one with the keys that use that workspace.
+3. On the admin accounts screen of the console, enter the binding again under ROLES as `role@g:<group id>/<workspace>`. `PUT /v1/internal/model/nothing/admin-users/:id/roles` does the same.
 
-For each account found, set the binding again under ROLES on the admin accounts screen of the admin console, in the form `role@g:<group id>/<workspace>`. If there is no group yet, first create one with the keys that use that workspace. The same change can be made with `PUT /v1/internal/model/nothing/admin-users/:id/roles`.
-
-## Working with migration files directly
-
-- To apply one file by hand: `psql $DATABASE_URL -f lib/memory/migrations/<file>`. Use `npm run migrate` when you can; it also records history and handles the opclass replacement.
-- migration-046 does not exist. The gap is deliberate.
-- If you added a new migration file, run `npm run lint:migrations` first. Conventions are in [migration-conventions.md](../migration-conventions.md).
-- Name rollback SQL `rollback-migration-NNN-*.sql`. `migrate` only picks up `migration-*.sql`, so files with the `rollback-` prefix never run automatically.
-- Optional cleanup: preview with `node scripts/cleanup-noise.js --dry-run`, then remove noise fragments with `--execute`. For old installations that need one-time embedding normalization, run `node scripts/normalize-vectors.js`.
+Check: the query in step 1 returns no rows.
 
 ## 7. Switches whose default is now reject
 
-Two switch defaults change. Installs that set a value in `.env` keep that value.
-
 | Switch | Old default | New default | What changes |
 |-|-|-|-|
-| `MEMENTO_OAUTH_REDIRECT_CHECK` | `warn` | `enforce` | An error response from `/authorize` returns 400 JSON instead of redirecting to an unregistered `redirect_uri` |
-| `MEMENTO_SSE_QUERY_KEY` | `allow` | `deny` | Legacy SSE `GET /sse?accessKey=` gets 401. Clients send the key in the `Authorization: Bearer` header |
+| `MEMENTO_OAUTH_REDIRECT_CHECK` | `warn` | `enforce` | When `redirect_uri` is not registered, `/authorize` returns 400 JSON instead of redirecting there |
+| `MEMENTO_SSE_QUERY_KEY` | `allow` | `deny` | `GET /sse?accessKey=` gets 401. Clients send the key in the `Authorization: Bearer` header |
 
-To keep the old behavior, set `MEMENTO_OAUTH_REDIRECT_CHECK=warn` and `MEMENTO_SSE_QUERY_KEY=allow` in `.env` and restart.
+If a client cannot be changed yet, set `MEMENTO_OAUTH_REDIRECT_CHECK=warn` and `MEMENTO_SSE_QUERY_KEY=allow` in `.env` and restart.
 
 ## 8. Slot list and conflict list indexes (migration-090 to 093)
 
-migration-092 creates a partial index on `fragments` and migration-093 one on `fragment_links`. On a large installation `npm run migrate` blocks writes to the table while it builds them, so build them first with `scripts/ops/online-index.mjs`. The condition of the migration-092 index uses the function `agent_memory.fragment_slots` that migration-091 creates, so run 091 first.
+On a database with many rows, build `idx_fragments_slot` and `idx_fragment_links_contradicts` before `npm run migrate`, following [section 5](#5-very-large-production-databases). `idx_fragments_slot` uses the function from migration-091, so create the function first. With few rows, the common procedure is enough.
 
-1. Back up. `scripts/ops/backup.sh --label pre-migration`
-2. Create the function.
-   ```bash
-   psql $DATABASE_URL -f lib/memory/migrations/migration-091-fragment-slots-function.sql
-   ```
-3. Build the two indexes.
-   ```bash
-   node scripts/ops/online-index.mjs --dry-run --index idx_fragments_slot --index idx_fragment_links_contradicts
-   PGHOST=<host> PGDATABASE=<db> PGUSER=<user> PGPASSWORD=<password> \
-     node scripts/ops/online-index.mjs --confirm --index idx_fragments_slot --index idx_fragment_links_contradicts --data-dir <data directory>
-   ```
-4. Run `npm run migrate` and restart the service. 091 recreates the function with the same definition, and the `IF NOT EXISTS` statements in 092 and 093 skip the indexes already built.
+From this version, `tool_feedback` stores tool names without the server prefix (`anchormind_mcp_`, `anchormind.` and so on). Fix the names stored earlier with this command.
 
-A small installation can follow the common steps and just run `npm run migrate`.
-
-From this version feedback tool names are stored without the server prefix (`anchormind_mcp_`, `anchormind.` and so on). To fix names already stored, check the count with `node scripts/normalize-feedback-tool-names.js`, then run it with `--execute`.
+```bash
+node scripts/normalize-feedback-tool-names.js            # show how many would change
+node scripts/normalize-feedback-tool-names.js --execute  # fix them
+```
 
 ## 9. Session workspace and admin jobs (migration-094 to 098)
 
-Follow the common procedure. Check these points first.
-
-- If you used `MEMENTO_API_KEY_DELETE_GUARD=false` to delete keys that still have fragments, move or empty them first with `key transfer` or `key purge`, and remove the setting from your environment file.
-- If you run the server under a separate runtime role, grant it SELECT, INSERT, UPDATE and DELETE on `admin_jobs`, `admin_job_items` and `fragment_trash` after the migration ([row-level-security.md](row-level-security.md)).
-- Migrations 094 to 098 wait at most 3 seconds for locks on `fragments` and `fragment_links`. If one fails to get its lock, run `npm run migrate` again.
-- When fragments point to keys that were already deleted, the foreign key stays `NOT VALID`. New writes and key deletions are still checked.
+- An API key that still has memories cannot be deleted. First move them to another key with `anchormind key transfer`, or empty the key with `anchormind key purge`. Remove `MEMENTO_API_KEY_DELETE_GUARD` from `.env` if it is there.
+- If you created the server's database role by hand, grant it SELECT, INSERT, UPDATE and DELETE on `admin_jobs`, `admin_job_items` and `fragment_trash` after the migration. A role created by `anchormind db separate-role` gets them automatically.
+- If memories point to keys that were already deleted, migration-094 creates the foreign key as `NOT VALID`. New memories and key deletions are still checked.
 
 ## 10. Rejection responses and search ranking (migration-099 to 101)
 
-### Switches with a new default
+On a database with many rows, build `idx_fragments_content_tokens` before `npm run migrate`, following [section 5](#5-very-large-production-databases).
 
-Installs that set a value in `.env` keep that value.
+### Switches with a new default
 
 | Switch | Old behavior | New default | What changes |
 |-|-|-|-|
-| `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | `enforce` | A call that does not match the tool's input schema is not executed; the response names the wrong arguments and how to fix them |
-| `MEMENTO_MISSING_WORKSPACE` | `warn` | `reject` | remember, batch_remember and reflect are not stored when no workspace is known. Store memories meant for every project with `workspace: ""` |
-| `MEMENTO_CONTENT_OVERFLOW` | cut and store | `reject` | Content over 300 characters (1,000 for episode) is not stored. `truncate` cuts and stores as before |
+| `MEMENTO_TOOL_ARGS_VALIDATION` | `warn` | `enforce` | A call that does not match the input schema is not executed; the response names the wrong arguments and how to fix them |
+| `MEMENTO_MISSING_WORKSPACE` | `warn` | `reject` | remember, batch_remember and reflect are not stored when the workspace is unknown |
+| `MEMENTO_CONTENT_OVERFLOW` | cut and store | `reject` | Content over 300 characters (1,000 for episode) is not stored. `truncate` cuts it and stores it |
 | `MEMENTO_INPUT_ERROR_FORMAT` | JSON-RPC error | `tool` | Rejections arrive as a tool result with `isError: true`. Set `protocol` if a client handles `-32602` or `-32003` itself |
 
-The workspace comes from the call argument, then the session, then the key's `default_workspace`. If a key serves a single project, give the key a `default_workspace` and calls without the argument are stored.
+The workspace comes from the call argument, then the session, then the key's `default_workspace`. If a key serves one project, give the key a `default_workspace`. Store memories meant for every project with `workspace: ""`.
 
 ### Response shape
 
-- `context(structured=true)` returns each fragment once, under `core`, `working`, `anchors` or `learning`. The top-level `fragments` list is gone and `rankedInjection.items` carries only rank and id, without content. Clients that read content from those two lists should read it from the four sections. Empty fields, default values and internal columns (`keywords`, `ttl_tier`, `access_count` and so on) are left out.
+- `context(structured=true)` returns each memory once, under `core`, `working`, `anchors` or `learning`. The top-level `fragments` list is gone and `rankedInjection.items` has only the rank and id, so read the content from those four sections. Fields that are empty or have the default value, and internal columns such as `keywords`, `ttl_tier` and `access_count`, are left out.
 - `importance_capped` in a remember response means the importance was lowered because of the type or the content length.
-
-### Migrations
-
-- migration-099 separates learned similarity thresholds by embedding model. Values learned earlier are not used; new values apply after 50 searches.
-- migration-100 creates the content lexical index. On a large installation build it before `npm run migrate`, following [online-migration.md](online-migration.md#본문-어휘-채널). An index that already exists is skipped.
-- migration-101 adds the `insufficiency_reason` column to `tool_feedback`.
-- All three wait at most 3 seconds for locks. If one fails to get its lock, run `npm run migrate` again.
 
 ### Search ranking
 
-Similarity now weighs 0.6 instead of 0.3 in the ranking, and recency 0.1 instead of 0.3, so an old memory that matches the question ranks first. If you edited `ranking` in `config/memory.js`, review the values against [configuration.en.md](../configuration.en.md#per-model-semantic-thresholds-semanticsearchmodelcalibration).
+In the ranking, similarity now weighs 0.6 instead of 0.3 and recency 0.1 instead of 0.3. An old memory that matches the question therefore comes first. If you edited `ranking` in `config/memory.js`, review the values against the [configuration guide](../configuration.en.md).
+
+The similarity threshold that search learns by itself is now kept per embedding model. Values learned earlier are not used, and new values apply after 50 searches.
 
 ## 11. Session request authentication and console settings (migration-102, 103)
 
 ### Security settings whose default is now reject
-
-Installs that set a value in `.env` keep that value.
 
 | Switch | Old default | New default | What changes |
 |-|-|-|-|
@@ -302,9 +304,9 @@ Installs that set a value in `.env` keep that value.
 | `MEMENTO_RESERVED_AGENT_IDS` | `warn` | `enforce` | API-key requests that use `system` or `admin` as `agentId` are rejected |
 | `MEMENTO_SESSION_ID_POLICY` | `warn` | `enforce` | A session ID in the query string gets 400, and recovery of a session ID that is not a UUID gets 404 |
 
-`MEMENTO_SESSION_CREDENTIAL_CHECK=enforce` (default) now also rejects session requests without a credential with 401. Clients that sent the key only on the first `initialize` must send `Authorization: Bearer <key>` on every request. If a client cannot be changed yet, or you use the legacy SSE with `MEMENTO_SSE_QUERY_KEY=allow`, set `MEMENTO_SESSION_CREDENTIAL_CHECK=warn`.
+`MEMENTO_SESSION_CREDENTIAL_CHECK=enforce` (default) now also rejects session requests without a key with 401. Clients that sent the key only on the first `initialize` must send `Authorization: Bearer <key>` on every request. If you cannot change a client yet, or you use the legacy SSE with `MEMENTO_SSE_QUERY_KEY=allow`, set `MEMENTO_SESSION_CREDENTIAL_CHECK=warn`.
 
-This query finds the keys with allowed workspaces. If a client of such a key was reading a workspace outside the list, add it to the list in the key detail of the admin console.
+This query finds the keys that have allowed workspaces. If a client of such a key also read a workspace outside the list, add it to the list in the key detail of the admin console. `memento_workspace_read_authz_total` shows whether anything was rejected.
 
 ```sql
 SELECT id, name, allowed_workspaces, default_workspace
@@ -314,32 +316,28 @@ SELECT id, name, allowed_workspaces, default_workspace
 
 ### Session ids in the admin API
 
-`GET /sessions` and the log and search event responses return a 16-character reference instead of the session id. The session detail, reflect and terminate paths take this reference. Scripts that called the admin API with a session id should use the value from the list.
+`GET /sessions`, the logs and the search event responses return a 16-character reference instead of the session id. The session detail, reflect and terminate paths take this reference too. Scripts that called the admin API with a session id should use the value from the list.
 
 ### Settings
 
-- migration-102 creates the tables that hold settings saved in the admin console. Until you save something there, `.env` and environment variables are used as before.
-- migration-103 makes the row-level security policies read their session variables once per query instead of once per row. The visible rows stay the same, and searches get faster on servers that connect as a role that does not own the tables.
-- Values saved in the console take precedence over `.env`. The order and the ways back are in [configuration.en.md](../configuration.en.md#changing-settings-in-the-admin-console).
-- When the database cannot be reached at startup, the server waits for it instead of exiting. Meanwhile `/health/live` returns 200 and `/health/ready` 503.
+- Settings saved in the admin console take precedence over `.env`. Until you save something there, `.env` and environment variables are used as before. How to go back is in the [configuration guide](../configuration.en.md).
 - To save secrets such as LLM API keys in the console, create a seal key with `anchormind settings seal-key --write` and restart the server. An existing `MEMENTO_ADMIN_SEAL_KEY` is used as is.
-- `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS` and `SSE_RETRY_MS` are no longer read. A warning appears at startup while they are set. With `MEMENTO_CONFIG_STRICT=true`, remove them from `.env` or the server does not start.
+- When the database cannot be reached at startup, the server waits for it instead of exiting. Meanwhile `/health/live` returns 200 and `/health/ready` 503.
+- `CACHE_DB_TTL`, `FRAGMENT_DEFAULT_LIMIT`, `RATE_LIMIT_MAX_REQUESTS` and `SSE_RETRY_MS` are no longer read. A warning appears at startup while they are set, and with `MEMENTO_CONFIG_STRICT=true` the server does not start, so remove them from `.env`.
 - Installs that set `LLM_TOKEN_BUDGET_INPUT` or `LLM_TOKEN_BUDGET_OUTPUT` stop calling LLMs once the limit is reached, until the next period.
 - `.env.example` is the only example environment file. Scripts that copied `.env.example.minimal` need the new name.
 
 ### Separating the database role
 
-PostgreSQL does not apply row-level security while the server connects as the table owner. `anchormind db separate-role --write` creates a separate role for the server. The server works as before without it. Steps are in [row-level-security.md](row-level-security.md).
+PostgreSQL does not apply row-level security while the server connects as the table owner. `anchormind db separate-role --write` creates a separate role for the server. The server works as before without it. Steps are in [Row-level security](row-level-security.md) (Korean). migration-103 makes searches faster on servers separated this way.
 
 ## 12. Fields removed or moved in search responses (v11.0.0)
 
-There is no database migration and no new setting. Restart the server and the update is applied. If you only connect agents such as Claude Code or Cursor, you do not need the code changes below.
+There is no database migration and no new setting. Restart the server and the update is applied. If you only connect agents such as Claude Code or Cursor, you have no code to change either.
 
 ### Fields no longer in search results
 
-Recall results no longer contain `age_days`, `access_count` or `confidence`. Fields with an empty value are left out too.
-
-If you need one of them, name it in `fields`. With `fields`, **only the fields you name** are returned, so list every field you use.
+Recall results no longer contain `age_days`, `access_count`, `confidence` or fields with an empty value. If you need one, name it in `fields`. With `fields`, **only the fields you name** are returned, so list every field you use.
 
 ```json
 { "text": "deployment steps", "fields": ["id", "content", "created_at", "access_count"] }
@@ -356,7 +354,7 @@ Fields named in `fields` keep their full values. Response JSON no longer has lin
 
 ### Moved guidance
 
-All guidance from the server is now in `_meta.hints`.
+All guidance from the server is in `_meta.hints`.
 
 | Read before | Read now |
 |-|-|
@@ -367,15 +365,21 @@ Replace the parts marked `<<…>>` in `example` with real values before sending 
 
 ### Linked memories shown with results
 
-Memories that the server linked automatically because their content is similar are no longer shown with search results. Pass `linkRelationType="related"` to recall if you need them.
+Memories that the server linked automatically because their content is similar are not shown with search results. Pass `linkRelationType="related"` to recall if you need them.
 
 ### Restoring memories that lost details when split
 
-The server splits a long memory into several shorter ones. In earlier versions, file names, paths or identifiers were sometimes lost in the process.
+The server splits a long memory into several shorter ones. In earlier versions, file names, paths or identifiers were sometimes lost in the split. From v11.0.0, a memory is not split if any of these would be lost. Restore memories split earlier with this command.
 
 ```bash
 anchormind cleanup --lossy-splits            # list memories that lost details
 anchormind cleanup --lossy-splits --execute  # go back to the memory as it was before the split
 ```
 
-From v11.0.0, a memory is not split if any of these would be lost.
+## Working with migration files directly
+
+- The header comment of each SQL file in `lib/memory/migrations/` says what the migration changes. Number 046 was never used, so there is no such file.
+- To apply a single file, use `psql -1 "$DATABASE_URL" -f lib/memory/migrations/<file>`. It leaves no record of being applied, so use `npm run migrate` when you can.
+- Name a rollback SQL file `rollback-migration-NNN-*.sql`. `npm run migrate` runs only `migration-*.sql`.
+- Rules for writing a new migration file are in [migration-conventions.md](../migration-conventions.md) (Korean).
+- To normalize very old embeddings once, run `node scripts/normalize-vectors.js`. `node scripts/cleanup-noise.js`, which finds and deletes memories with almost no content, is described in [Maintenance](maintenance.md) (Korean).

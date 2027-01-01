@@ -1,144 +1,95 @@
 # Capabilities
 
-Reference list for features, response metadata, optional modules, and the tech stack. Start with the [README](../README.en.md) flow and FAQ. For environment variables, see [configuration.en.md](configuration.en.md); for module inputs and outputs, see [features.md](features.md).
+The names in parentheses are the environment variables that turn each feature on or off. Defaults and detailed settings are in [Configuration](configuration.en.md). Tool arguments and responses are in the [API Reference](api-reference.en.md).
 
-## Feature list
+## Putting Memory In and Taking It Out
 
-Names in parentheses are the environment variables that turn each feature on or off. Values and defaults are listed in [configuration.en.md](configuration.en.md).
+- `remember`: saves a fact of one or two sentences as a fragment. The quota check and the save run in one transaction, so concurrent saves cannot go over the quota (`MEMENTO_REMEMBER_ATOMIC`).
+- `batch_remember`: saves many fragments at once. With `async: true` it answers right away, works in the background and retries up to 3 times on failure. Check progress with `batch_status`.
+- `recall`: searches by keyword, words in the text and meaning together, and returns only the memories you need.
+- `context`: returns core memories in one call at session start. With `view: "index"` it lists only first sentences, so more fit in the same budget. Open the full text with `recall(ids=[...])`.
+- `reflect`: saves a summary at session end. Summaries of consecutive sessions are linked with `preceded_by`, so the order of the work is kept.
+- Lessons: put the situation (`cue`), the lesson (`lesson`) and the evidence (`evidence`) in the `lessons` of `reflect`, and the lesson can be found later in a similar situation. `context` shows lessons one line each (`MEMENTO_LESSON_INDEX`, `MEMENTO_LESSON_INDEX_LIMIT`).
+- Lesson reliability: report how a lesson worked in `lessons_applied` as `helped`, `failed` or `not_applicable`. A lesson that fails more often than it helps becomes `contested` and no longer appears in `context`.
+- No repeats: fragments you already received from `context` are left out of `recall` results, and `alreadySeen` shows only their id and first sentence. This saves tokens.
+- Dry runs and retries: `dryRun: true` returns the expected result without saving. With `idempotencyKey`, sending the same request again saves it only once.
 
-### Putting memory in and taking it out
+## Finding the Right Memory
 
-- `remember`: splits important material into one- or two-sentence fragments and stores them. With `MEMENTO_REMEMBER_ATOMIC=true`, the quota check and insert run in a single transaction.
-- `batch_remember`: stores many fragments at once. With `async: true`, the server handles them in the background and retries failures up to 3 times. Check progress with `batch_status(jobId)`.
-- `recall`: searches in three steps (keyword, morpheme, meaning) and returns only what is needed. Scopes such as workspace, caseId and affect apply the same way to all three steps.
-- `context`: restores core memory in one call at session start. With `agentId=X`, it returns X's memory plus shared memory; without it, it returns shared memory only. `view: "index"` is a list showing only the first sentence of each fragment, so more fit in the same budget; open a body with `recall(ids=[...])`.
-- `reflect`: saves a summary at session end. Episodes from consecutive sessions are linked automatically with `preceded_by`, preserving the flow of experience.
-- Lessons: pass `{cue, lesson, evidence}` items in `reflect` `lessons`. The lesson is stored as a procedure and the cue (the situation it applies to) is registered as an extra search phrase, so a later `recall` describing a similar situation finds the lesson. Items with an empty field are not stored.
-- Lesson outcomes: pass applied lesson ids and their result (`helped`, `failed`, `not_applicable`) in `reflect` `lessons_applied`; each lesson counts once per session. A lesson's reliability is the mean of Beta(1+helped, 1+failed), and a lesson whose failures from different sessions outnumber its successes becomes `contested` and leaves the context. `recall` returns lessons with `lesson_outcome`.
-- Lesson list: `context` shows lessons from earlier work, one line each. If a line matches your situation, open the content with `recall(ids=[...])` (`MEMENTO_LESSON_INDEX`, `MEMENTO_LESSON_INDEX_LIMIT`).
-- No repeats: fragments received from `context` at session start are left out of `recall` results, and up to 5 of them appear in `alreadySeen` with only their id and first sentence. If you need the content again, open it with `recall(ids=[...])`.
+- Word search in the text: finds a memory by words in its text even if you forgot to add keywords. It works with embeddings off (`MEMENTO_LEXICAL_CHANNEL`).
+- Local embeddings: finds memories with similar meaning without an external API. The default model is `Xenova/multilingual-e5-small` with 384 dimensions (`EMBEDDING_PROVIDER=transformers`).
+- Choosing within the budget: candidates and the fragments linked to them are scored together and chosen within `tokenBudget`, so linked memories are not crowded out.
+- Similar cases: `recall(caseMode=true)` returns past cases of a similar problem, from the goal to how it ended.
+- Search depth: `depth: "high-level"` finds only decisions and episodes, and `"tool-level"` finds only procedures, errors and facts. The default is `"detail"`.
+- Affect tags: add `affect` (neutral, frustration, confidence, surprise, doubt, satisfaction) and filter by it.
+- Searching by time: when something was said (`mentionTime`) and when it happened (`eventTime`) are stored separately. If you do not give them, they are read from dates in the text (`MEMENTO_EVENT_TIME_EXTRACT`). Filter a period with `timeRange.basis: "event"` and sort by when things happened with `order: "chronological"`.
+- Checking the evidence: `_meta.evidence` reports the evidence status (`no_evidence`, `partial`, `conflicting`, `supported`) and the question words missing from the results. This helps the agent avoid making up what is not in memory.
+- Changed values and conflicts: with `includeHistory`, the previous value follows the current one. Unsettled contradictions are marked with `conflicts_with`.
+- Responses that are easy to quote: `recall(format: "pack")` returns blocks with the source and saved date. Memories in `context` also show the saved date and confirmation status (`MEMENTO_CONTEXT_ANNOTATE`).
+- What to do next: when nothing is found or a call is rejected, the server gives the reason and an example of the next call. Fill in the `<<…>>` parts and send it.
+- Rechecking unanswered questions: when you save the answer to a question that found nothing before, the server searches again with the same question. If it still does not come up, the server tells you which words to add as keywords.
+- Topic digests: builds a timeline per topic and a list of user preferences, and returns them with questions that span many conversations. It does not use an LLM (`MEMENTO_DIGEST`).
 
-### Making search accurate
+## Keeping Memory Tidy
 
-- Spreading activation: pass `contextText` to `recall` to describe what you are working on. Related fragments come first (`ENABLE_SPREADING_ACTIVATION`).
-- Body lexical search: finds fragments by words in the text. It works with embeddings off, but it needs the GIN index (`MEMENTO_LEXICAL_CHANNEL`).
-- Selecting within the budget: candidates, including linked fragments, are scored before selection within `tokenBudget`.
-- Anchor token budget: anchors are injected on every call, so their total is measured separately. The `context` response `budget.anchor` reports the use and anchors to unmark, and a new anchor mark that would exceed the budget is warned about or withdrawn (`MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET`, `MEMENTO_ANCHOR_TOKEN_BUDGET_MODE`).
-- Answer pack: `recall(format: "pack")` returns quotable blocks with source and saved date. Lines injected by `context` also include saved date and verification status (`MEMENTO_CONTEXT_ANNOTATE`).
-- Local embeddings: `EMBEDDING_PROVIDER=transformers` creates embeddings without an external API. The default model is `Xenova/multilingual-e5-small` (384 dimensions).
-- Embedding model check: at startup the provider and model of the stored embeddings (`embedding_profile`) are compared with the current settings, with a warning that re-embedding is needed when a different model of the same dimension is configured.
-- Affect tags: tag fragments with `affect` (neutral, frustration, confidence, surprise, doubt, satisfaction) and filter searches by that tag.
-- What to do next: when a search finds nothing or a call is rejected, the server explains why and shows the next call as an example. Fill in the parts marked `<<…>>` and send it.
-- Rechecking unanswered questions: when an answer that could not be found is stored later, the server searches again with the same question. If the answer still does not come up, the server suggests adding the words of the question to its keywords. The questions are deleted when the session ends.
-- Time awareness: when something was said (`mentionTime`) and when it happened (`eventTime`) are stored separately; without them, dates are read from the content. `recall` filters by event time (`timeRange.basis: "event"`) and sorts by the order of events (`order: "chronological"`) (`MEMENTO_EVENT_TIME_EXTRACT`).
-- Evidence check: `_meta.evidence` in the `recall` response reports the evidence status (`no_evidence`, `partial`, `conflicting`, `supported`) and the question words missing from the results. Questions such as "how many" or "when" also get the evidence as a time-ordered table.
-- Changed values and conflicting memories: `includeHistory` adds the previous value after the current one, and unsettled contradictions are marked with `conflicts_with`.
+- Automatic cleanup: merges duplicates, finds contradictions, lowers the importance of memories unused for a long time and deletes expired ones (`MEMENTO_GC_THROUGHPUT`, `MEMENTO_EMA_DECAY`).
+- Turning cleanup off: you can turn it off for a key, a workspace or the whole installation (`MEMENTO_RETENTION_MODE=manual`). Memories in that scope are deleted only by `forget` or by a retention period set by an administrator. Set it in the admin console or with `anchormind retention`.
+- Keeping split pieces together: if any piece of a split memory is still in use, the others are kept too. This prevents a single leftover piece from being found without its context (`MEMENTO_RETENTION_PROTECT_PART_OF`).
+- Automatic links: memories with overlapping keywords are linked when they are saved, so finding one also brings up the related ones.
+- Duplicate check: if the same text already exists in the workspace, no new fragment is created and `duplicate_of` gives the id of the existing one (`MEMENTO_DEDUP_SCOPE`).
+- Deleting everything together: `forget` also deletes the copies in case summaries and contradiction records made from that memory, in the same transaction (`MEMENTO_FORGET_CASCADE`).
+- Telling used memories apart: memories the agent points to directly, through `fragment_judgments` in `tool_feedback`, a `verified` confirmation or a lesson result, are recorded separately from memories that were only shown. Set it to `on` to let `context` use this record for ranking (`MEMENTO_USE_SIGNAL`; the default `shadow` only records). The server sometimes adds a request for feedback to write responses (`MEMENTO_FEEDBACK_SAMPLING`).
+- Daily metrics: saves, for each key, how many memories were actually used, how many lessons helped and how many went unused for 30 days in `memory_daily_metrics`.
 
-### Keeping memory tidy by itself
+## Deciding Who Can See What
 
-- Verification reward: verifying a fragment with a caseId through `amend(assertionStatus="verified")` raises the importance of that verification's evidence fragments (`rejected` lowers it). The change is scaled by evidence confidence, and verifying a case again does not pile up on other evidence (`MEMENTO_CASE_BACKPROP_ENABLED`).
-- Automatic cleanup: duplicate merging, contradiction detection, importance decay and TTL expiry run periodically. Expiry cleanup runs in chunks of 100 per cycle (`MEMENTO_GC_THROUGHPUT`).
-- Retention mode: automatic cleanup can be turned off for a whole key, one workspace or the whole installation (`MEMENTO_RETENTION_MODE=manual`). Fragments in that scope are never deleted, closed by merge or supersession, or demoted from permanent automatically; they are removed only by forget or by a retention period set by an administrator. It is set with Cleanup Settings in the admin console or `memento-mcp retention`, and turning it back on comes with a preview and a waiting period before cleanup resumes.
-- part_of group protection: expired deletion, permanent demotion and compression leave pieces of a live part_of group (the pieces of a split fragment, or parent and child fragments linked with part_of) alone, even where automatic cleanup is on. This keeps the remaining pieces from being retrieved without their context. It is on by default; `MEMENTO_RETENTION_PROTECT_PART_OF=false` turns it off.
-- Link adjustment: as `tool_feedback` accumulates, link weights between fragments change. Contradicting links are quarantined automatically (`ENABLE_RECONSOLIDATION`).
-- Per-fragment judgments and use events: `tool_feedback` `fragment_judgments` records relevance per fragment. Relevant judgments, `amend(assertionStatus="verified")`, lesson helped and failed results, links made with the link tool and lesson evidence, where the agent names a fragment id, are recorded as use events separately from exposure counts. shadow (default) only records them; on makes the context temperature boost follow use events (`MEMENTO_USE_SIGNAL`).
-- Activation decay: non-anchor fragments with no access for more than 60 days get `ema_activation` 0, and those idle 30 to 60 days get it halved. Changed values are restored by a consolidation cycle rollback (`MEMENTO_EMA_DECAY`).
-- Daily metrics: the consolidation cycle stores per-key observed use rate, feedback report rate, lesson return rate, lesson helped rate and 30-day unused rate for the finished day, and once a day checks whether lessons are found by their own cue and whether similar procedures overlap, in `memory_daily_metrics`.
-- Duplicate judgment: identical text counts as one within a key and workspace. If it already exists, the `remember` response includes the existing fragment id in `duplicate_of` (`MEMENTO_DEDUP_SCOPE`).
-- Cascading delete: `forget` also deletes case summaries built from that fragment and body copies in contradiction-resolution records, all in the same transaction (`MEMENTO_FORGET_CASCADE`).
-- Morpheme index check: fragments with unfinished morpheme indexing are left out of morpheme search automatically.
-- Topic digests: consolidation builds a time-ordered timeline per topic and a list of user preferences, attached to questions that span many conversations. No LLM call, not counted toward the quota (`MEMENTO_DIGEST`).
+- Workspaces: one key can keep separate memories for each project or client. If the current workspace has too little evidence, memories from other workspaces you can read appear separately under `other_workspaces`. The key's `allowed_workspaces` sets what it can read (`MEMENTO_WORKSPACE_READ_AUTHZ`).
+- Mode presets: `recall-only`, `write-only`, `onboarding` or `audit` shortens the tool list a session sees. Set it with the key's `default_mode` or the `X-Memento-Mode` header.
+- API key management: set an expiry time, allowed address ranges and an owner. When you rotate a key, the old and new keys can work side by side for a while, so connections do not break.
+- Admin accounts: each role (owner, admin, reviewer, auditor, viewer, service) can do different things. Admins sign in with a password and TOTP (`MEMENTO_ADMIN_USERS`).
+- Anchor limits: anchors are loaded into every session, so only keys with permission can create them, and each key has a maximum number (`MEMENTO_ANCHOR_PERMISSION`). The total tokens used by anchors are also managed separately (`MEMENTO_CONTEXT_ANCHOR_TOKEN_BUDGET`, `MEMENTO_ANCHOR_TOKEN_BUDGET_MODE`).
+- Source and trust tier: the `origin` in `remember` and the key's permissions decide the trust tier (0 to 3). Memories at tier 1 or lower, such as external documents, are not loaded at session start (`MEMENTO_PROVENANCE`).
+- Review queue: text that tries to override the agent's instructions and anchor requests without permission wait until a person approves them. Items with no decision after 30 days are rejected (`MEMENTO_REVIEW_QUEUE`).
 
-### Deciding who can see what
+## Saving and Sending Safely
 
-- Workspace isolation: keeps separate memory per project or client under one key. If no workspace is given, the session workspace applies, then the key's `default_workspace`; if none exists, only global memory is read. When the current workspace has too little evidence, recall adds results from other readable workspaces under `other_workspaces`. Reading everything (`allWorkspaces=true`) requires a master key; facts confirmed in another workspace then carry a `workspace_warning` to check them again.
-- Mode presets: restrict the tools a key can use to `recall-only`, `write-only`, `onboarding` or `audit`. Set the mode with the `X-Memento-Mode` header or the key's `default_mode`.
-- Anchor permission and read authorization: setting an anchor is limited by the `anchor` permission and a per-key cap (`MEMENTO_ANCHOR_PERMISSION`). The workspace targeted by a read is checked against the key's `allowed_workspaces` (`MEMENTO_WORKSPACE_READ_AUTHZ`).
-- Admin permissions and admin accounts: every admin API route declares the capability it needs, based on role (owner, admin, reviewer, auditor, viewer, service). Admins sign in with a password and TOTP (`MEMENTO_ADMIN_USERS`). `GET /me` shows your own capabilities and scope.
-- API key lifetime: each key can have an expiry time, allowed address ranges, an owner and a kind. Rotation with an overlap period, revocation and access-review sign-off are handled in the admin API and console.
-- Provenance and trust tier: a fragment's `trust_tier` (0 to 3) comes from the `origin` claim in `remember` and the key's cap. Tier 1 or below is excluded from ANCHOR and CORE injection, and `recall` responses include the source (`MEMENTO_PROVENANCE`).
-- Review queue: text that tries to override agent instructions, low-trust anchors, preferences and procedures, and anchor requests without permission are stored for review instead of being rejected. Approve or reject them through the admin API; undecided items are rejected automatically after 30 days (`MEMENTO_REVIEW_QUEUE`).
+- Checks before saving: every way of saving masks sensitive data and checks length, policy rules, workspace and anchor permission (`MEMENTO_WRITE_GATE`, `MEMENTO_SENSITIVE_SCAN`). Policy violations produce a warning, or a rejection for keys with `symbolic_hard_gate` on.
+- Audit log: admin actions, logins, memory writes and external transfers are recorded in a hash chain, so later changes to the log show up. Check it in the admin console or with `anchormind audit verify` (`MEMENTO_AUDIT_DB`).
+- External transfer policy: `egress_policy` sets which external LLMs each key and workspace can use, masks outgoing text and records each transfer (`MEMENTO_EGRESS_POLICY`).
+- Reliable follow-up work: work to do after a save is recorded in the same transaction as the save, so it is picked up again even if the server stops midway (`MEMENTO_OUTBOX`).
+- Working memory without Redis: without Redis, `remember(scope=session)` is saved in PostgreSQL (`MEMENTO_WM_PG_FALLBACK`).
 
-### Keeping storage safe
+## Integrations and Operations
 
-- Write gate: `remember`, `amend`, `batch_remember`, writes derived from reflect, import, and the CLI's local `remember` all pass the same checks: normalization, sensitive-data masking, per-type length limits, policy rules, workspace permission and anchor permission. Violations appear in `validation_warnings` and are rejected only for keys with `symbolic_hard_gate=true` (`MEMENTO_WRITE_GATE`, `MEMENTO_SENSITIVE_SCAN`).
-- Audit hash chain: admin changes, admin authentication, memory writes, anchors, gate rejections, review decisions and external transmissions are recorded in a hash-linked table. Query and verify it through the admin API, the admin console, or `anchormind audit verify` (`MEMENTO_AUDIT_DB`).
-- LLM egress policy: a per-key and per-workspace `egress_policy` restricts external LLM providers, masks outgoing text and records transmissions (`MEMENTO_EGRESS_POLICY`).
-- Working memory without Redis: when Redis is not ready, `remember(scope=session)` is stored as a PostgreSQL row. The `working_memory` field in the response tells you which storage path was used (`MEMENTO_WM_PG_FALLBACK`).
-- Transactional outbox: events are recorded in the same transaction as the change. A worker then delivers them to per-topic handlers, with retry, dead-letter storage and retention cleanup (`MEMENTO_OUTBOX`).
+- OAuth: Claude.ai, Claude Desktop and ChatGPT connect with OAuth ([Connecting Clients](getting-started/clients.en.md)).
+- Hooks and plugins: Claude Code and Codex load memories at session start and save a summary at the end (`MEMENTO_HOOK_ENDPOINTS`, [Plugin Install](getting-started/plugins.en.md)).
+- Admin console: browse memories, the knowledge graph, the review queue, API keys, metrics and settings on the web ([Admin console](admin-console-guide.md), Korean).
+- Metrics: `/metrics` reports server status in Prometheus format ([Monitoring](operations/monitoring.md), Korean).
+- Export and import: moves fragments, links and edit history as JSONL ([API versioning policy](api-versioning.en.md)).
+- Embedding model check: the server warns at startup if the stored embeddings were made by a different model than the one configured now.
 
-### Integration and operations
+## Features to Turn On When You Need Them
 
-- OAuth: Claude.ai Web and ChatGPT Web connect through RFC 7591 dynamic client registration. Reconnecting with the same token resumes the existing session instead of creating a new one.
-- Hooks and plugins: `POST /hooks/{client}/{event}` and `anchormind hook` connect session-start injection and session-end retrospectives for Claude Code and Codex. `anchormind init --target claude|codex` builds the plugin (`MEMENTO_HOOK_ENDPOINTS`). Installation: [Plugin install](getting-started/plugins.en.md).
-- Admin console: memory browsing, knowledge graph, statistics, API key groups and status filters, daily-limit editing.
-- Export and import: export format version 2 JSONL includes all fragment columns, links and revision history. Import writes through the same write gate to a chosen target key. Compatibility rules: [api-versioning.en.md](api-versioning.en.md).
-- Migration lint: `npm run lint:migrations` catches number collisions and convention violations in new migration files before commit.
+These features use more model calls or change how memories are ranked, so they are off by default.
 
-The full MCP tool list is in [SKILL.md](../SKILL.md).
+| Environment variable | What you gain |
+|-|-|
+| `ENABLE_SPREADING_ACTIVATION` | Describe your current work in the `contextText` of `recall` and related memories come first |
+| `MEMENTO_RERANKER_ENABLED` | A separate model re-sorts the results for a more accurate order |
+| `MEMENTO_SEGMENT_EMBEDDING_ENABLED`, `MEMENTO_SEGMENT_SEARCH` | Finds sentences buried in long texts. Turn on both |
+| `MEMENTO_SYNTHETIC_QUERY_ENABLED` | An LLM writes likely questions when you save, so differently worded questions still match |
+| `ENABLE_RECONSOLIDATION` | Adjusts the strength of links between memories from `tool_feedback` |
+| `MEMENTO_CASE_BACKPROP_ENABLED` | Confirming the conclusion of a case as `verified` also raises the importance of the memories behind it |
+| `MEMENTO_SESSION_LESSONS` | An LLM suggests lessons from recently finished cases. They are used after a person approves them |
+| `MEMENTO_SYMBOLIC_ENABLED` | Uses rules to check contradictions and links and to explain search results. Turn on each part with `MEMENTO_SYMBOLIC_*` |
 
-## Usage patterns
+## What Each Setup Can Do
 
-AnchorMind is optimized for fact caching. When narrative context matters:
+| Setup | What works |
+|-|-|
+| PostgreSQL | Saving, search by keyword and by words in the text, links, admin features |
+| With embeddings | Finds memories that mean the same thing in different words |
+| With Redis | Keyword search cache, session activity tracking, embedding right after a save |
+| With an LLM | Quality evaluation, splitting long memories, automatic session summaries |
 
-- Use the `episode` type to store narratives that preserve "why" behind decisions
-- Add `contextSummary` when storing facts to get context alongside recall results
-- A dual-memory setup works well: fact retrieval via AnchorMind, context restoration via your main memory system (e.g., MEMORY.md)
-
-## API response meta
-
-`recall` / `context` responses include a `_meta: { searchEventId, hints, serverTime }` field. `serverTime` exposes the server's current time on every response to counter LLM clients anchoring to their training cutoff.
-
-```json
-{
-  "fragments": [...],
-  "_meta": {
-    "searchEventId": 1234,
-    "hints": [
-      { "signal": "no_results", "suggestion": "...", "example": { "tool": "recall", "arguments": { "text": "<<보낸 text 그대로>>" } } }
-    ],
-    "serverTime": {
-      "iso"        : "2026-05-15T06:32:11.000Z",
-      "epoch_ms"   : 1747291931000,
-      "display_kst": "2026년 5월 15일 (목) 15:32",
-      "timezone"   : "Asia/Seoul"
-    }
-  }
-}
-```
-
-Successful `remember` / `amend` / `forget` responses carry a `feedback_sampled` signal in `_meta.hints` with a fixed probability. Fill in the `<<…>>` parts of its `example` and call `tool_feedback` to rate the result (disable with `MEMENTO_FEEDBACK_SAMPLING=false`).
-
-`remember` / `link` / `unlink` / `forget` / `amend` accept a `dryRun: true` parameter that returns the expected result with no side effects. `POST /mcp` responses for API-key sessions carry `X-RateLimit-Limit` / `X-RateLimit-Remaining` / `X-RateLimit-Resource: fragments` headers (fragment quota); they are omitted for the master key or when the quota is null. `recall` accepts a `fields` array that picks the keys of each returned fragment. It can select keys of the default response plus `keywords`, `valid_to`, `affect` and `ema_activation`; linked-fragment markers and warning fields are attached regardless of `fields`. The supported keys are listed in the `fields` description of the recall schema. `remember` / `batchRemember` accept an `idempotencyKey` parameter (max 128 chars) that prevents duplicate storage within the same key_id scope. `content` on `remember`, `batchRemember` items, and `amend` is not stored once it exceeds the storage limit (300 characters, 1000 for episode); the response says how to fix it. `overflow: "truncate"` cuts and stores it, but content over 4000 characters is still rejected. `batchRemember` rejects only the offending item and stores the rest.
-
-## Symbolic Verification Layer
-
-Optional explainability, advisory link integrity, polarity conflict detection, and policy-rule soft gating. 8 core modules plus 2 rule files. All flags are off by default.
-
-## Smart Recall
-
-- ProactiveRecall: During `remember()`, links fragments that share enough keyword overlap.
-- CaseRewardBackprop: On case verification events, pushes importance back to the evidence fragments.
-- SearchParamAdaptor: Tunes search thresholds from usage patterns.
-- CBR (Case-Based Reasoning): `recall(caseMode=true)` retrieves goal → events → outcome flows from similar cases, so past resolution patterns can be reused.
-- depth filter: Sets recall depth for the Planner/Executor role (`"high-level"` / `"detail"` / `"tool-level"`).
-- recall response `key_id`: Each returned fragment includes the identifier of the tenant that owns it.
-- Reconsolidation: `tool_feedback` updates `fragment_links` weight/confidence in real time (`ENABLE_RECONSOLIDATION=true`).
-- Spreading Activation: `recall(contextText=...)` pre-activates `ema_activation` for contextually related fragments, using the conversation context (`ENABLE_SPREADING_ACTIVATION=true`).
-
-`fragments.id` uses the `frag-{16-char hex}` text format. It is not a UUID, so handle ID generation and parsing carefully outside the system.
-
-The `/metrics` endpoint provides Prometheus-compatible metrics. Master-key authentication is required when `MEMENTO_ACCESS_KEY` is set. Collection and visualization are left to the operator, while scrape jobs and alert rules for a shared Prometheus instance are documented in [docs/operations/monitoring.md](operations/monitoring.md).
-
-## Tech stack
-
-- Node.js 24+
-- PostgreSQL 14+ (pgvector extension)
-- Redis 6+ (optional)
-- OpenAI Embedding API (optional) or `EMBEDDING_PROVIDER=transformers` (local zero-cost mode)
-- garu-ko / built-in Porter stemmer / @node-rs/jieba / kuromoji (local morpheme analysis, per-language CPU routing; default `MEMENTO_MORPHEME_TOKENIZER=local`)
-- 18 LLM providers (CLI: gemini-cli, agy-cli, codex-cli, copilot-cli, qwen-cli, opencode-cli / HTTP: openai, anthropic, gemini, groq, openrouter, xai, ollama, vllm, deepseek, mistral, cohere, zai), optional, used for quality evaluation and auto-reflect; chain-configurable via LLM_PRIMARY / LLM_FALLBACKS (default `gemini-cli`)
-- @huggingface/transformers + ONNX Runtime (NLI contradiction classification + local embeddings, CPU-only)
-- MCP Protocol 2025-11-25
-
-With PostgreSQL alone, storage, keyword-array recall, links, and admin features work. Without embeddings, natural-language `text` recall searches through the body lexical channel. Fragments whose body contains words from the question become candidates and are ranked by lexical score, importance and recency. Redis adds L1 cascade search and SessionActivityTracker, and either the OpenAI API or `EMBEDDING_PROVIDER=transformers` adds L3 semantic search and automatic linking.
+AnchorMind supports 18 LLM providers, and `LLM_PRIMARY` and `LLM_FALLBACKS` set the order ([LLM providers](operations/llm-providers.md), Korean). Morphological analysis runs locally and handles Korean, English, Chinese and Japanese (`MEMENTO_MORPHEME_TOKENIZER`). Required versions are in the [Installation Guide](INSTALL.en.md).
