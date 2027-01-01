@@ -126,6 +126,18 @@ export function renderEnrollment(card, enrollment) {
 }
 
 /**
+ * 로그인이 실패한 까닭. 키나 비밀번호가 틀린 것과 잠시 뒤 다시 하면 되는 것을 구분한다.
+ *
+ * @param {{ status: number }} res
+ * @returns {string}
+ */
+function loginFailure(res) {
+  if (res.status === 429) return "요청이 너무 많습니다. 1분쯤 뒤에 다시 로그인하세요.";
+  if (res.status === 0 || res.status >= 500) return "서버가 응답하지 않습니다. 잠시 뒤에 다시 로그인하세요.";
+  return "AUTHENTICATION FAILED";
+}
+
+/**
  * 관리자 계정 로그인 구역.
  *
  * @param {HTMLElement} card
@@ -163,6 +175,7 @@ function appendAccountLogin(card) {
       state.userSession = true;
       return enterApp();
     }
+    error.textContent = loginFailure(res);
     error.classList.add("visible");
     btn.disabled = false;
   }
@@ -214,7 +227,7 @@ export function renderLogin({ notice = "" } = {}) {
     if (res.ok) {
       enterApp();
     } else {
-      errEl.textContent = "AUTHENTICATION FAILED";
+      errEl.textContent = loginFailure(res);
       errEl.classList.add("visible");
       state.masterKey = "";
       btn.disabled = false;

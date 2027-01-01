@@ -40,12 +40,12 @@ const { renderMetricsView } = await import("../../assets/admin/modules/metrics.j
 const SAMPLE_DATA = {
   cards: {
     activeSessions:          12,
-    authDeniedRate5m:        0.005,
+    authDeniedRate5m:        2,
     rbacDeniedRate5m:        0.0,
     tenantBlockedTotal:      3,
     rpcLatencyP50:           45,
     rpcLatencyP99:           230,
-    toolErrorRate5m:         0.002,
+    toolErrorRate5m:         7,
     symbolicGateBlocked:     0,
     oauthTokensIssuedRate1h: 8
   },
@@ -98,6 +98,27 @@ describe("renderMetricsView — 카드 grid", () => {
     assert.equal(cards.length, 9, "metrics-card 9개");
   });
 
+  test("최근 5분 카드는 비율이 아니라 건수를 보여 주고 건수로 주의를 표시한다", () => {
+    const container = makeContainer();
+    renderMetricsView(container, { data: SAMPLE_DATA });
+
+    const card = flatQuery(container, ".metrics-card").find(el => el.children.some(c => c.textContent === "TOOL ERRORS 5m"));
+    assert.ok(card.children.some(c => c.textContent === "7건"));
+    assert.ok(card.className.includes("metrics-card--warn"));
+  });
+
+  test("기간 단추를 눌러도 그래프 색이 그대로다", () => {
+    const container = makeContainer();
+    const ts        = new Date().toISOString();
+    renderMetricsView(container, { data: { ...SAMPLE_DATA, timeseries: { activeSessions: [{ ts, value: 1 }, { ts, value: 2 }] } } });
+
+    const stroke = () => flatQuery(container, ".metrics-card-sparkline")[0].children[0].children[1]._attrs.stroke;
+    const before = stroke();
+    const button = flatQuery(container, "button").find(b => b.textContent === "30m");
+    button._listeners.click.forEach(fn => fn());
+    assert.equal(stroke(), before);
+  });
+
   test("tenantBlockedTotal>0 이면 해당 카드에 metrics-card--warn 또는 metrics-card--critical 클래스가 붙는다", () => {
     const container = makeContainer();
     renderMetricsView(container, { data: SAMPLE_DATA }); /* tenantBlockedTotal=3 → warn */
@@ -117,8 +138,7 @@ describe("renderMetricsView — 카드 grid", () => {
     renderMetricsView(container, { data: { ...SAMPLE_DATA, cards: { ...SAMPLE_DATA.cards, tenantBlockedTotal: 0 } } });
 
     /* tenantBlockedTotal 카드 자체는 warn 기준이 v>0이므로 0이면 stateClass 없음.
-       나머지 카드는 sample 값이 임계 미만이므로 warn/critical이 없어야 한다.
-       단, authDeniedRate5m=0.005 → 0.5% < warn 기준 5% 이므로 정상 */
+       나머지 카드도 위험 기준 미만이므로 critical이 없어야 한다. */
     const critCards = flatQuery(container, ".metrics-card--critical");
     assert.equal(critCards.length, 0, "critical 카드 없음");
   });

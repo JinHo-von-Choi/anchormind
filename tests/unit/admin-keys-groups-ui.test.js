@@ -115,6 +115,16 @@ describe("renderKeyInspector", () => {
     assert.ok(idCard);
   });
 
+  test("Last Active는 만든 시각이 아니라 마지막으로 쓴 시각이다", () => {
+    const lastActive = (key) => {
+      const panel = renderKeyInspector({ id: "k1", name: "K", key_prefix: "m_k", status: "active", created_at: "2024-01-01T00:00:00Z", ...key });
+      const row   = flatQuery(panel, ".justify-between").find(el => el.children[0]?.textContent === "Last Active");
+      return row.children[1].children[0].textContent;
+    };
+    assert.equal(lastActive({ last_used_at: null }), "-");
+    assert.match(lastActive({ last_used_at: "2026-12-31T12:00:00Z" }), /2026/);
+  });
+
   test("REVOKE KEY + DELETE PERMANENTLY 버튼", () => {
     const key = { id: "k1", name: "K", key_prefix: "m_k", status: "active" };
     const panel = renderKeyInspector(key);

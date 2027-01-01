@@ -76,7 +76,9 @@ export function renderSparkline(container, data, opts = {}) {
   svg.setAttribute("height",   String(height));
   svg.setAttribute("viewBox",  `0 0 ${width} ${height}`);
   svg.setAttribute("xmlns",    SVG_NS);
-  svg.className = "metrics-sparkline__svg";
+  svg.setAttribute("class",    "metrics-sparkline__svg");
+  /* 카드 폭에 맞춰 늘이고, 선 굵기는 그대로 둔다 */
+  svg.setAttribute("preserveAspectRatio", "none");
 
   /* fill 영역 */
   const polygon = document.createElementNS(SVG_NS, "polygon");
@@ -91,6 +93,7 @@ export function renderSparkline(container, data, opts = {}) {
   polyline.setAttribute("fill",         "none");
   polyline.setAttribute("stroke",       stroke);
   polyline.setAttribute("stroke-width", "1.5");
+  polyline.setAttribute("vector-effect", "non-scaling-stroke");
   polyline.setAttribute("stroke-linejoin", "round");
   polyline.setAttribute("stroke-linecap",  "round");
   svg.appendChild(polyline);

@@ -322,7 +322,7 @@ export function renderKeyTable(keys) {
   const thead = document.createElement("thead");
   thead.className = "bg-white/5 border-b border-white/5";
   const hRow = document.createElement("tr");
-  ["Name", "Prefix", "Status", "Groups", "Created Date", "Usage (24h)", "Fragments", ""].forEach(h => {
+  ["Name", "Prefix", "Status", "Groups", "Created Date", "Usage Today", "Fragments", ""].forEach(h => {
     const th = document.createElement("th");
     th.className = "px-6 py-4 text-[10px] font-bold text-slate-400 tracking-widest uppercase font-label";
     th.textContent = h;
@@ -405,24 +405,10 @@ export function renderKeyTable(keys) {
     td5.textContent = fmtDate(k.created_at);
     tr.appendChild(td5);
 
-    /* Usage sparkline */
+    /* Usage today */
     const td6 = document.createElement("td");
-    td6.className = "px-6 py-4";
-    const usageWrap = document.createElement("div");
-    usageWrap.className = "flex items-end gap-0.5 h-6";
-    const usage = k.usage_today ?? 0;
-    const heights = [2, 4, 3, 5, 6];
-    heights.forEach((h, i) => {
-      const bar = document.createElement("div");
-      bar.className = "w-1 bg-primary/" + (20 + i * 20);
-      bar.style.height = (usage > 0 ? h : 1) + "px";
-      usageWrap.appendChild(bar);
-    });
-    const usageCount = document.createElement("span");
-    usageCount.className = "ml-2 text-xs font-mono text-primary font-bold";
-    usageCount.textContent = fmt(usage);
-    usageWrap.appendChild(usageCount);
-    td6.appendChild(usageWrap);
+    td6.className = "px-6 py-4 text-xs font-mono text-primary font-bold";
+    td6.textContent = fmt(k.usage_today ?? 0);
     tr.appendChild(td6);
 
     /* Fragments quota */
@@ -557,8 +543,8 @@ export function renderKeyInspector(key, container) {
     : fmt(inspFragCount) + " / Unlimited";
 
   [
-    { label: "Total Usage",  value: fmt(key.usage_today ?? 0) + " req" },
-    { label: "Last Active",  value: fmtDate(key.created_at) },
+    { label: "Usage Today",  value: fmt(key.usage_today ?? 0) + " req" },
+    { label: "Last Active",  value: fmtDate(key.last_used_at) },
     { label: "Fragments",    value: fragDisplayVal, fragQuota: true }
   ].forEach(f => {
     const row = document.createElement("div");
@@ -636,14 +622,14 @@ export function renderKeyInspector(key, container) {
 
   /* Permissions — toggle */
   const permRow = document.createElement("div");
-  permRow.className = "flex justify-between items-center";
+  permRow.className = "flex flex-wrap justify-between items-center gap-2";
   const permLabel = document.createElement("span");
   permLabel.className = "text-[10px] font-bold text-slate-500 uppercase tracking-wider";
   permLabel.textContent = "PERMISSIONS";
   permRow.appendChild(permLabel);
 
   const permBtns = document.createElement("div");
-  permBtns.className = "flex gap-1";
+  permBtns.className = "flex flex-wrap gap-1";
   KEY_PERMISSION_TOGGLES.forEach(p => {
     const btn = document.createElement("button");
     const active = (key.permissions || []).includes(p);

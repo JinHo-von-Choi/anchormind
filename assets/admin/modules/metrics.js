@@ -4,6 +4,7 @@
  * 작성자: 최진호
  * 작성일: 2026-04-20
  * 수정일: 2026-04-20 (SVG sparkline + 시간 범위 토글)
+ * 수정일: 2027-01-02 (발생 건수 카드, 그래프 설명)
  */
 
 import { api }                                from "./api.js";
@@ -19,6 +20,16 @@ import { createAutoRefresh }                  from "./auto-refresh.js";
  */
 let _timeRangeMin = 5;
 
+/** 건수 카드가 세는 기간(초)과 화면이 쓰는 섹션 */
+const SUMMARY_QUERY = "windowSec=300&include=cards,tools,errors,timeseries";
+
+/** 카드 상태별 그래프 색 */
+const SPARK_COLORS = {
+  critical: { stroke: "#cc7755", fill: "rgba(204,119,85,0.12)" },
+  warn    : { stroke: "#c4a06a", fill: "rgba(196,160,106,0.12)" },
+  normal  : { stroke: "#aa8855", fill: "rgba(170,136,85,0.15)" }
+};
+
 /* ── API ─────────────────────────────────────────────────── */
 
 /**
@@ -28,18 +39,27 @@ let _timeRangeMin = 5;
  * @returns {Promise<{ ok: boolean, status: number, data: any }>}
  */
 export async function fetchMetricsSummary(opts = {}) {
-  return api("/metrics-summary", { signal: opts.signal });
+  return api("/metrics-summary?" + SUMMARY_QUERY, { signal: opts.signal });
 }
 
 /* ── 카드 렌더링 ─────────────────────────────────────────── */
 
 /**
+ * 그래프 하나를 지금 고른 시간 범위로 그린다.
+ *
+ * @param {HTMLElement} wrap - dataset에 sparklineKey와 sparklineState가 있는 영역
+ * @param {object|null} timeseries
+ */
+function drawSparkline(wrap, timeseries) {
+  const points = filterByWindow(timeseries?.[wrap.dataset.sparklineKey] ?? [], _timeRangeMin * 60 * 1000);
+  renderSparkline(wrap, points, { width: 160, height: 40, ...SPARK_COLORS[wrap.dataset.sparklineState] });
+}
+
+/**
  * 카드 정의 배열을 받아 2×4 grid DOM을 반환한다.
  *
- * sparklineKey: timeseries 응답 키. 설정된 카드에는 하단 sparkline 영역이 추가된다.
- *   - activeSessions  → timeseries.activeSessions
- *   - rpcLatencyP50   → timeseries.httpRps        (요청률과 latency P50은 연관도 높음)
- *   - rpcLatencyP99   → timeseries.toolLatencyP95 (nearest match: tool call latency)
+ * sparklineKey: timeseries 응답 키. 설정된 카드에는 하단에 그래프와 그 설명(sparklineLabel)이 붙는다.
+ * 지연 시간 카드의 그래프는 카드 값과 다른 지표(초당 요청 수, 도구 응답 시간)라서 설명으로 구분한다.
  *
  * @param {object} cards      - 응답의 cards 객체
  * @param {object} timeseries - 응답의 timeseries 객체 (없으면 sparkline 생략)
@@ -47,14 +67,14 @@ export async function fetchMetricsSummary(opts = {}) {
  */
 function renderCardGrid(cards, timeseries) {
   const CARD_DEFS = [
-    { key: "activeSessions",        label: "ACTIVE SESSIONS",       unit: "",      icon: "groups",               warn: (_v) => false,       critical: (_v) => false,  sparklineKey: "activeSessions"  },
-    { key: "rpcLatencyP50",         label: "RPC LATENCY P50",       unit: "ms",    icon: "speed",                warn: (v) => v > 200,     critical: (v) => v > 500,  sparklineKey: "httpRps"         },
-    { key: "rpcLatencyP99",         label: "RPC LATENCY P99",       unit: "ms",    icon: "timer",                warn: (v) => v > 500,     critical: (v) => v > 1000, sparklineKey: "toolLatencyP95"  },
-    { key: "toolErrorRate5m",       label: "TOOL ERROR RATE 5m",    unit: "%",     icon: "error_outline",        warn: (v) => v > 0.01,    critical: (v) => v > 0.05 },
-    { key: "authDeniedRate5m",      label: "AUTH DENIED RATE 5m",   unit: "%",     icon: "lock",                 warn: (v) => v > 0.05,    critical: (v) => v > 0.2 },
-    { key: "rbacDeniedRate5m",      label: "RBAC DENIED RATE 5m",   unit: "%",     icon: "admin_panel_settings", warn: (v) => v > 0.02,    critical: (v) => v > 0.1 },
+    { key: "activeSessions",        label: "ACTIVE SESSIONS",       unit: "",      icon: "groups",               warn: (_v) => false,       critical: (_v) => false,  sparklineKey: "activeSessions", sparklineLabel: "세션 수" },
+    { key: "rpcLatencyP50",         label: "RPC LATENCY P50",       unit: "ms",    icon: "speed",                warn: (v) => v > 200,     critical: (v) => v > 500,  sparklineKey: "httpRps",        sparklineLabel: "초당 HTTP 요청 수" },
+    { key: "rpcLatencyP99",         label: "RPC LATENCY P99",       unit: "ms",    icon: "timer",                warn: (v) => v > 500,     critical: (v) => v > 1000, sparklineKey: "toolLatencyP95", sparklineLabel: "도구 응답 시간 P95" },
+    { key: "toolErrorRate5m",       label: "TOOL ERRORS 5m",        unit: "건",    icon: "error_outline",        warn: (v) => v >= 5,      critical: (v) => v >= 20 },
+    { key: "authDeniedRate5m",      label: "AUTH DENIED 5m",        unit: "건",    icon: "lock",                 warn: (v) => v >= 10,     critical: (v) => v >= 50 },
+    { key: "rbacDeniedRate5m",      label: "RBAC DENIED 5m",        unit: "건",    icon: "admin_panel_settings", warn: (v) => v >= 5,      critical: (v) => v >= 20 },
     { key: "tenantBlockedTotal",    label: "TENANT BLOCKED",        unit: "",      icon: "block",                warn: (v) => v > 0,       critical: (v) => v > 10 },
-    { key: "oauthTokensIssuedRate1h", label: "OAUTH TOKENS /1h",   unit: "",      icon: "key",                  warn: (_v) => false,       critical: (_v) => false },
+    { key: "oauthTokensIssuedRate1h", label: "OAUTH TOKENS 1h",     unit: "건",    icon: "key",                  warn: (_v) => false,       critical: (_v) => false },
     { key: "symbolicGateBlocked",   label: "SYMBOLIC BLOCKED",      unit: "",      icon: "filter_alt_off",       warn: (v) => v > 0,       critical: (v) => v > 5 }
   ];
 
@@ -64,9 +84,7 @@ function renderCardGrid(cards, timeseries) {
   CARD_DEFS.forEach(def => {
     const raw = cards?.[def.key] ?? 0;
 
-    /* rate 계열은 % 변환, latency는 그대로 */
-    const isRate     = def.unit === "%";
-    const displayVal = isRate ? fmtPct(raw) : (def.unit === "ms" ? fmtMs(raw) : fmt(raw));
+    const displayVal = def.unit === "ms" ? fmtMs(raw) : fmt(raw) + def.unit;
 
     let stateClass = "";
     if (def.critical(raw))    stateClass = "metrics-card--critical";
@@ -101,24 +119,16 @@ function renderCardGrid(cards, timeseries) {
 
     /* sparkline 영역 — sparklineKey가 있고 timeseries 데이터가 존재하는 카드만 */
     if (def.sparklineKey && timeseries) {
-      const raw  = timeseries[def.sparklineKey] ?? [];
-      const data = filterByWindow(raw, _timeRangeMin * 60 * 1000);
-
       const sparkWrap = document.createElement("div");
       sparkWrap.className = "metrics-card-sparkline";
-      sparkWrap.dataset.sparklineKey = def.sparklineKey;
+      sparkWrap.dataset.sparklineKey   = def.sparklineKey;
+      sparkWrap.dataset.sparklineState = def.critical(raw) ? "critical" : def.warn(raw) ? "warn" : "normal";
+      drawSparkline(sparkWrap, timeseries);
 
-      renderSparkline(sparkWrap, data, {
-        width:  160,
-        height: 40,
-        stroke: stateClass === "metrics-card--critical" ? "#cc7755"
-              : stateClass === "metrics-card--warn"     ? "#c4a06a"
-              : "#aa8855",
-        fill:   stateClass === "metrics-card--critical" ? "rgba(204,119,85,0.12)"
-              : stateClass === "metrics-card--warn"     ? "rgba(196,160,106,0.12)"
-              : "rgba(170,136,85,0.15)"
-      });
-
+      const caption = document.createElement("p");
+      caption.className = "metrics-card-sparkline__label";
+      caption.textContent = def.sparklineLabel;
+      card.appendChild(caption);
       card.appendChild(sparkWrap);
     }
 
@@ -368,12 +378,7 @@ export function renderMetricsView(container, viewState = {}) {
       /* sparkline 영역만 재렌더링 — 카드 DOM을 전부 재생성하지 않음 */
       const grid = container.querySelector(".metrics-card-grid");
       if (grid) {
-        grid.querySelectorAll(".metrics-card-sparkline").forEach(wrap => {
-          const key  = wrap.dataset.sparklineKey;
-          const raw  = data?.timeseries?.[key] ?? [];
-          const pts  = filterByWindow(raw, _timeRangeMin * 60 * 1000);
-          renderSparkline(wrap, pts, { width: 160, height: 40 });
-        });
+        grid.querySelectorAll(".metrics-card-sparkline").forEach(wrap => drawSparkline(wrap, data?.timeseries));
       }
       /* 버튼 active 상태 갱신 */
       rangeGroup.querySelectorAll(".metrics-time-range-btn").forEach(b => {
