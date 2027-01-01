@@ -15,7 +15,7 @@
  * 호출 조건: EMBEDDING_DIMENSIONS 변경 또는 EMBEDDING_PROVIDER 전환 시
  * 빈도: 조건부 1회
  * 의존: DATABASE_URL, EMBEDDING_DIMENSIONS
- * 관련 문서: docs/operations/upgrade-notes.md#버전별-업그레이드-절차, docs/operations/maintenance.md
+ * 관련 문서: docs/operations/upgrade-notes.md, docs/operations/maintenance.md
  *
  * 사용:
  *   node scripts/post-migrate-flexible-embedding-dims.js --dry-run   # 판정만 출력
@@ -28,8 +28,10 @@
  * - fragments는 서버 스케줄러(processOrphanFragments, 5분 주기·배치 500)가 자동
  *   재임베딩을 시작하므로 변환 직후부터 임베딩 API 비용이 발생한다. 비용 통제가
  *   필요하면 변환 전 서버를 내리거나 스케줄러를 비활성화하라.
- * - morpheme_dict는 자동 재임베딩 경로가 없다. 변환 후 반드시
- *   node scripts/backfill-morpheme-dict.js 를 별도 실행하라.
+ * - fragment_synthetic_query(예상 질문과 교훈 단서)도 같은 주기에 서버가 저장된 질문 문구로 다시 임베딩한다.
+ * - morpheme_dict와 fragment_segment는 자동 재임베딩 경로가 없다. 변환 후
+ *   node scripts/backfill-morpheme-dict.js 와, 구간 색인을 쓰면
+ *   node scripts/backfill-fragment-segments.js --apply 를 별도 실행하라.
  * - halfvec 열에도 실행 경로의 ::vector 값은 암묵 변환으로 비교, 대입되고 HNSW halfvec 색인을 쓴다
  *   (pgvector 0.8, 쓰기, 백필, 형태소 등록, 의미 검색 질의 형태로 확인).
  */
@@ -64,19 +66,19 @@ async function migrateTable(client, { table, indexName, dropIndexName, whereClau
   const currentDesc = current
     ? `${current.udtName}(${current.declaredDim ?? "무차원"})`
     : "컬럼 없음";
-  console.log(`migration-007: ${table} — 현재 ${currentDesc}, 목표 ${spec.colType}`);
+  console.log(`embedding-dims: ${table} — 현재 ${currentDesc}, 목표 ${spec.colType}`);
 
   if (!current) {
-    console.log(`migration-007: ${table} — embedding 컬럼 없음, 스킵`);
+    console.log(`embedding-dims: ${table} — embedding 컬럼 없음, 스킵`);
     return { table, action: "skip" };
   }
   if (!mismatch) {
-    console.log(`migration-007: ${table} — 이미 ${spec.colType}, 스킵`);
+    console.log(`embedding-dims: ${table} — 이미 ${spec.colType}, 스킵`);
     return { table, action: "skip" };
   }
 
   if (DRY_RUN) {
-    console.log(`migration-007: ${table} — [dry-run] 변환 필요 (${mismatch.reason}: ${mismatch.detail})`);
+    console.log(`embedding-dims: ${table} — [dry-run] 변환 필요 (${mismatch.reason}: ${mismatch.detail})`);
     return { table, action: "would-convert", mismatch };
   }
 
@@ -88,7 +90,7 @@ async function migrateTable(client, { table, indexName, dropIndexName, whereClau
   const keepValues = mismatch.reason === "type_mismatch" && current.declaredDim === spec.dims;
   try {
     await client.query("BEGIN");
-    console.log(`migration-007: ${table} — 변환 중: ${mismatch.detail} (${keepValues ? "값 형변환 유지" : "임베딩 데이터 NULL 초기화"})`);
+    console.log(`embedding-dims: ${table} — 변환 중: ${mismatch.detail} (${keepValues ? "값 형변환 유지" : "임베딩 데이터 NULL 초기화"})`);
     await client.query(`DROP INDEX IF EXISTS ${SCHEMA}.${indexName ?? dropIndexName}`);
     await client.query(
       `ALTER TABLE ${SCHEMA}.${table}
@@ -110,7 +112,7 @@ async function migrateTable(client, { table, indexName, dropIndexName, whereClau
     throw new Error(`${table} 변환 실패(롤백됨): ${err.message}`, { cause: err });
   }
 
-  console.log(`migration-007: ${table} → ${spec.colType} 완료`);
+  console.log(`embedding-dims: ${table} → ${spec.colType} 완료`);
   return { table, action: "converted", keptValues: keepValues };
 }
 
@@ -161,8 +163,9 @@ async function convertAll(client) {
     }
     console.log("\n마이그레이션 완료.");
     if (converted.some(r => !r.keptValues)) {
-      console.log("- fragments: 서버 스케줄러가 5분 주기로 자동 재임베딩한다 (비용 발생 인지).");
-      console.log("- morpheme_dict: node scripts/backfill-morpheme-dict.js 를 별도 실행하라.");
+      console.log("- fragments, fragment_synthetic_query: 서버를 켜면 5분마다 500개씩 다시 임베딩한다. 유료 API면 비용이 든다.");
+      console.log("- morpheme_dict: node scripts/backfill-morpheme-dict.js 를 실행한다.");
+      console.log("- fragment_segment: 긴 본문의 구간 색인을 쓰면 node scripts/backfill-fragment-segments.js --apply --limit=100000 을 실행한다.");
     } else {
       console.log("- 저장 형식만 바뀌어 기존 임베딩을 그대로 옮겼다. 재임베딩은 필요 없다.");
     }
